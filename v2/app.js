@@ -209,6 +209,8 @@
     $('#stName').textContent = state.user.name || '—';
     $('#stUser').textContent = state.user.username;
     $('#stRole').textContent = ROLE_LABEL[state.user.role] || '';
+    const emp = $('#stEmpno');
+    if (emp) emp.textContent = state.user.empno || '—';
     const ver = $('#stVer');
     if (ver) ver.textContent = APP_VERSION;
     show('scr-settings');
@@ -528,8 +530,9 @@
     let RECORDS = [];
     function setRecords(list) { RECORDS = list || []; }
     let PROFILE_NAME = '';
-    const PROFILE = { get: () => ({ name: PROFILE_NAME || (state.user && state.user.name) || '', empno: (state.user && state.user.empno) || '' }) };
-    function setProfileName(n) { PROFILE_NAME = String(n || ''); }
+    const PROFILE = { get: () => ({ name: PROFILE_NAME || (state.user && state.user.name) || '', empno: PROFILE_EMPNO || (state.user && state.user.empno) || '' }) };
+    let PROFILE_EMPNO = '';
+    function setProfileName(n, empno) { PROFILE_NAME = String(n || ''); PROFILE_EMPNO = String(empno || ''); }
     function tsAll() {
       const out = {};
       (RECORDS || []).forEach((r) => {
@@ -1530,9 +1533,9 @@ const CU_FORM_ITEMS = [
           cv = await RootExport.tsFormCanvas(String(r.date).slice(0, 7), {});
         } else if (r.kind === 'custody') {
           const cu = payloadOf(r);
-          RootExport.setProfileName(cu.coord || '');
+          RootExport.setProfileName(cu.coord || '', cu.coord_empno || '');
           cv = await RootExport.cuFormCanvas(cu);
-          RootExport.setProfileName('');
+          RootExport.setProfileName('', '');
         } else {
           cv = await recordCanvas(r);
         }
@@ -1731,6 +1734,37 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- سجل جديد: نفس فورمات النسخة القديمة ---------- */
+  async function askEmpno(force) {
+    if (state.user.empno && !force) return;
+    if ($('#empnoAsk')) return;
+    const el = document.createElement('div');
+    el.id = 'empnoAsk';
+    el.className = 'picker';
+    el.innerHTML = '<div class="picker-box">' +
+      '<h3>الرقم الوظيفي</h3>' +
+      '<p class="hint" style="margin:0 4px 10px;font-size:14px">اكتب رقمك الوظيفي عشان يظهر في تايم شيت وفورمة تصفية العهدة.</p>' +
+      '<div class="field"><input id="empnoInput" inputmode="numeric" maxlength="30" placeholder="مثال: 1024" value="' + esc(state.user.empno || '') + '" style="width:100%"></div>' +
+      '<button class="btn btn-primary btn-wide" data-emp="save">حفظ</button>' +
+      '<button class="btn btn-ghost btn-wide" data-emp="later">بعدين</button>' +
+      '</div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', async (ev) => {
+      const b = ev.target.closest ? ev.target.closest('[data-emp]') : null;
+      if (!b) return;
+      const what = b.getAttribute('data-emp');
+      if (what === 'save') {
+        const v = ($('#empnoInput') || {}).value || '';
+        try {
+          const d = await api('/api/me', { method: 'PATCH', body: { empno: v.trim() } });
+          if (d && d.user) { state.user.empno = d.user.empno; }
+          toast('اتحفظ الرقم الوظيفي');
+        } catch (e) { toast(e.message || 'مش قادر أحفظ'); }
+      }
+      el.remove();
+      renderNew();
+    });
+  }
+
   function openNew(kind) {
     const kinds = allowedKinds();
     state.newKind = kinds.includes(kind) ? kind : kinds[0];
@@ -1752,6 +1786,12 @@ const CU_FORM_ITEMS = [
     else if (k === 'timesheet') html = tsFormHTML();
     else if (k === 'custody') html = custodyFormHTML();
     else html = handoverFormHTML();
+    if (!state.user.empno) {
+      html = '<div class="sheet" id="empnoCard"><h3>الرقم الوظيفي</h3>' +
+        '<div class="field"><label>رقمك الوظيفي</label><input id="empnoInput" inputmode="numeric" maxlength="30" placeholder="مثال: 1024" value="' + esc(state.user.empno || '') + '"></div>' +
+        '<button class="btn btn-soft btn-wide" id="empnoSave">حفظ الرقم الوظيفي</button>' +
+        '<div class="hint" style="margin-top:6px">الرقم بيظهر في تايم شيت وفورمة تصفية العهدة.</div></div>' + html;
+    }
     html += '<div class="sec" style="padding:0 14px 24px">' +
       '<button class="btn btn-primary btn-wide" id="nwSave">' + esc(SAVE_LABEL[k] || 'حفظ') + '</button>' +
       (k === 'survey' ? '<button class="btn btn-ghost btn-wide" id="nwExport" style="margin-top:8px">تصدير ملف السيرفي</button>' : '') +
@@ -1760,6 +1800,18 @@ const CU_FORM_ITEMS = [
     if (k === 'survey') bindSurveyForm();
     if (k === 'timesheet') bindTsForm();
     if (k === 'custody') bindCustodyForm();
+    const empSave = $('#empnoSave');
+    if (empSave) {
+      empSave.onclick = async () => {
+        const v = (($('#empnoInput') || {}).value || '').trim();
+        try {
+          const d = await api('/api/me', { method: 'PATCH', body: { empno: v } });
+          if (d && d.user) state.user.empno = d.user.empno;
+          toast('اتحفظ الرقم الوظيفي');
+          renderNew();
+        } catch (e) { toast(e.message || 'مش قادر أحفظ'); }
+      };
+    }
     $('#nwSave').onclick = saveNew;
     const ex = $('#nwExport');
     if (ex) ex.onclick = exportSurveyFile;
@@ -2033,6 +2085,8 @@ const CU_FORM_ITEMS = [
       if (!sel) return;
       const list = Array.isArray(d.coordinators) ? d.coordinators : [];
       state.coordList = list;
+      state.coordMap = {};
+      list.forEach((u) => { state.coordMap[u.name || u.username] = u.empno || ''; });
       if (!list.length) {
         sel.innerHTML = '<option value="">مفيش كوردينيتور مسجل — ضيفه من الإدارة</option>';
         return;
@@ -2140,7 +2194,7 @@ const CU_FORM_ITEMS = [
       const any = items.some((it) => it.amount || it.note) || notes || site || ibt;
       if (!any) { msg.textContent = 'مفيش أي مبلغ أو ملاحظة — اكتب حاجة الأول'; return; }
       if ((state.coordList || []).length && !coord) { msg.textContent = 'اختار الكوردينيتور الأول'; return; }
-      payload = { id: 'cu-' + now.toString(36), date, ibt, site, coord, items, total, notes, ts: now };
+      payload = { id: 'cu-' + now.toString(36), date, ibt, site, coord, coord_empno: ((state.coordMap || {})[coord] || ''), items, total, notes, ts: now };
       title = 'تصفية عهدة' + (site ? ' — موقع ' + site : (ibt ? ' — ' + ibt : ''));
       ref = site || ibt;
       recDate = date;
@@ -2526,6 +2580,8 @@ const CU_FORM_ITEMS = [
     $('#nwBack').addEventListener('click', goHome);
     $('#stBack').addEventListener('click', goHome);
     $('#stOut').addEventListener('click', logout);
+    const empBtn = $('#stEmpBtn');
+    if (empBtn) empBtn.onclick = () => askEmpno(true);
     const upd = $('#stUpdate');
     if (upd) upd.onclick = async () => {
       const r = await checkUpdate(true);
@@ -2613,7 +2669,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '22';
+  const APP_VERSION = '23';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
