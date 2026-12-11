@@ -31,11 +31,20 @@
   };
   const KIND_ICON = { survey: 'س', timesheet: 'ت', custody: 'ع', handover: 'تس' };
   const FIELDS = [
-    ['site', 'رقم الموقع'], ['bldg', 'ارتفاع المبنى'], ['it', 'مكان غرفة IT'],
-    ['pole_h', 'ارتفاع البولة المراد تركيبها'], ['pole_p', 'مكان البولة'],
-    ['mat', 'طريقة رفع الماتريال'], ['data_len', 'طول كابل الداتا المتوقع'],
-    ['power_len', 'طول كابل الباور'], ['earth', 'الايرث سيستم'], ['earth_len', 'طول كابل الايرث'],
-    ['pipes', 'كميات المواسير'], ['flex', 'كميات فليكسبل'], ['ladder', 'سلم بحارى'], ['fence', 'سور معدنى'],
+    ['site', 'رقم الموقع', 'مثال: 1240'],
+    ['bldg', 'ارتفاع المبنى', 'مثال: 4 أدوار / 14 متر'],
+    ['it', 'مكان غرفة IT', 'مثال: الدور الأول - الناحية الشمالية'],
+    ['pole_h', 'ارتفاع البولة المراد تركيبها', 'مثال: 12 متر'],
+    ['pole_p', 'مكان البولة', 'مثال: على السطح - الركن الشمالي'],
+    ['mat', 'طريقة رفع الماتريال', 'مثال: ونش / سقالة / حبل'],
+    ['data_len', 'طول كابل الداتا المتوقع', 'مثال: 35 متر'],
+    ['power_len', 'طول كابل الباور', 'مثال: 20 متر'],
+    ['earth', 'الايرث سيستم', 'مثال: إيرث سيستم جديد / قائم'],
+    ['earth_len', 'طول كابل الايرث', 'مثال: 25 متر'],
+    ['pipes', 'كميات المواسير', 'مثال: 30 متر مواسير PVC'],
+    ['flex', 'كميات فليكسبل', 'مثال: 15 متر فليكسبل'],
+    ['ladder', 'سلم بحارى', 'مثال: يحتاج سلم بحاري 3 متر'],
+    ['fence', 'سور معدنى', 'مثال: سور معدني جديد حول الشيلتر'],
   ];
   const GROUPS = [
     ['بيانات الموقع', ['site', 'bldg', 'it']],
@@ -236,7 +245,7 @@
         esc(KIND_LABEL[k]) + (n ? ' <span style="opacity:.75">(' + n + ')</span>' : '') + '</button>';
     }).join('');
     const bk = $('#hmBackHub');
-    if (bk) bk.onclick = () => { state.mode = 'section'; state.section = state.kind; state.q = ''; renderHome(); };
+    if (bk) bk.onclick = () => { state.mode = 'section'; state.section = state.kind; state.q = ''; setRoute('section/' + state.section); renderHome(); };
     $$('#hmTabs .tab[data-kind]').forEach((b) => b.addEventListener('click', () => {
       state.kind = b.getAttribute('data-kind');
       loadRecords();
@@ -291,7 +300,7 @@
           '<button class="btn btn-soft btn-wide" id="secList">' + esc(meta.listBtn) + '</button>' +
         '</div>' +
       '</div>';
-    $('#secBackHub').onclick = () => { state.mode = 'hub'; renderHome(); };
+    $('#secBackHub').onclick = () => { state.mode = 'hub'; setRoute('home'); renderHome(); };
     const nb = $('#secNew');
     if (nb) nb.onclick = () => openNew(k);
     $('#secList').onclick = () => {
@@ -339,8 +348,13 @@
       ins.onclick = doInstall;
       if (installEvt) ins.classList.remove('hidden');
     }
-    $$('#hmBody [data-sec]').forEach((b) => {
-      b.onclick = () => { state.section = b.getAttribute('data-sec'); state.mode = 'section'; renderHome(); };
+    $$('#hmBody [data-sec]').forEach((btn) => {
+      btn.onclick = () => {
+        state.section = btn.getAttribute('data-sec');
+        state.mode = 'section';
+        setRoute('section/' + state.section);
+        renderHome();
+      };
     });
   }
 
@@ -449,108 +463,278 @@
   }
 
   const inpStyle = 'min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;min-width:0';
+  const TS_NUMS = ['0.5', '1', '1.5', '2', '2.5', '3', '3.5', '4', '4.5', '5'];
+  const TS_WHY = ['تطبيق', 'بونص', 'عمل في إجازة رسمية', 'نزلة'];
+  const RATES = { bonus: 70, travel: 150 };
+  const AR_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  function toAr(n) { return String(n).replace(/[0-9]/g, (d) => AR_DIGITS[+d]); }
+  function taStyle() { return 'width:100%;' + inpStyle + ';height:auto;padding:10px;font-family:inherit'; }
+
+  function dateField(value, hint) {
+    return '<div class="field"><label>التاريخ</label>' +
+      '<div class="row" style="gap:8px;align-items:center">' +
+        '<input id="nwDate" type="date" value="' + esc(value) + '" style="flex:1;' + inpStyle + '">' +
+        '<button class="btn btn-sm btn-soft" id="nwToday" type="button">اليوم</button>' +
+      '</div><div class="hint" id="nwDateHint">' + esc(hint || '') + '</div></div>';
+  }
+  function bindToday() {
+    const b = $('#nwToday');
+    if (b) b.onclick = () => { const d = $('#nwDate'); if (d) d.value = todayISO(); };
+  }
+
+  /* ---------- سجل جديد: نفس فورمات النسخة القديمة ---------- */
+  function openNew(kind) {
+    const kinds = allowedKinds();
+    state.newKind = kinds.includes(kind) ? kind : kinds[0];
+    state.newPhotos = [];
+    setRoute('new/' + state.newKind);
+    show('scr-new');
+    renderNew();
+  }
+
+  const SAVE_LABEL = { survey: 'حفظ', timesheet: 'حفظ اليوم', custody: 'حفظ التصفية', handover: 'حفظ' };
 
   function renderNew() {
-    const kinds = allowedKinds();
     const k = state.newKind;
     $('#nwSub').textContent = KIND_LABEL[k] || '';
     let html = '';
-    const allTypes = ['survey', 'timesheet', 'custody', 'handover'];
-    html += '<div class="sheet"><h3>النوع</h3><div class="row" style="flex-wrap:wrap">' +
-      allTypes.map((x) => {
-        if (!kinds.includes(x)) {
-          return '<button class="btn btn-disabled" style="flex:1 1 40%" disabled>' + esc(KIND_LABEL[x]) + '<span class="soon">متاح قريبًا</span></button>';
-        }
-        return '<button class="btn ' + (k === x ? 'btn-primary' : 'btn-ghost') + '" style="flex:1 1 40%" data-nk="' + x + '">' + esc(KIND_LABEL[x]) + '</button>';
-      }).join('') +
-      '</div></div>';
-    html += '<div class="sheet"><h3>الأساسيات</h3>';
-    if (k === 'timesheet') {
-      html += '<div class="field"><label>الشهر</label><input id="nwMonth" type="month" value="' + thisMonth() + '"></div>' +
-        '<div class="grouphead">أيام الشهر</div><div id="nwDays"></div>' +
-        '<div style="height:8px"></div><button class="btn btn-soft" id="nwAddDay">+ أضف يوم</button>';
-    } else {
-      html += '<div class="field"><label>التاريخ</label><input id="nwDate" type="date" value="' + todayISO() + '"></div>' +
-        '<div class="field"><label>رقم الموقع</label><input id="nwSite" inputmode="numeric" placeholder="مثال: 1240"></div>';
-    }
-    if (k === 'survey') {
-      GROUPS.forEach((g) => {
-        html += '<div class="grouphead">' + esc(g[0]) + '</div>';
-        g[1].forEach((key) => {
-          if (key === 'site') return;
-          const label = (FIELDS.find((x) => x[0] === key) || [key, key])[1];
-          html += '<div class="field"><label>' + esc(label) + '</label><input data-f="' + key + '"></div>';
-        });
+    if (k === 'survey') html = surveyFormHTML();
+    else if (k === 'timesheet') html = tsFormHTML();
+    else if (k === 'custody') html = custodyFormHTML();
+    else html = handoverFormHTML();
+    html += '<div class="sec" style="padding:0 14px 24px">' +
+      '<button class="btn btn-primary btn-wide" id="nwSave">' + esc(SAVE_LABEL[k] || 'حفظ') + '</button>' +
+      (k === 'survey' ? '<button class="btn btn-ghost btn-wide" id="nwExport" style="margin-top:8px">تصدير ملف السيرفي</button>' : '') +
+      '<div class="msg" id="nwMsg"></div></div>';
+    $('#nwBody').innerHTML = html;
+    if (k === 'survey') bindSurveyForm();
+    if (k === 'timesheet') bindTsForm();
+    if (k === 'custody') bindCustodyForm();
+    $('#nwSave').onclick = saveNew;
+    const ex = $('#nwExport');
+    if (ex) ex.onclick = exportSurveyFile;
+  }
+
+  /* ---------- سيرفي ---------- */
+  function surveyFormHTML() {
+    let h = '<div class="sheet"><h3>تاريخ السيرفي</h3>' + dateField(todayISO(), '') + '</div>';
+    let n = 0;
+    GROUPS.forEach((g) => {
+      h += '<div class="sheet"><h3>' + esc(g[0]) + '</h3>';
+      g[1].forEach((key) => {
+        const f = FIELDS.find((x) => x[0] === key);
+        if (!f) return;
+        n++;
+        h += '<div class="field"><label><span class="num">' + toAr(n) + '</span> ' + esc(f[1]) + '</label>' +
+          '<input data-f="' + key + '" placeholder="' + esc(f[2] || '') + '" autocomplete="off"></div>';
       });
-    }
-    if (k === 'custody') {
-      html += '<div class="field"><label>IBT-Code</label><input id="nwIbt" placeholder="اختياري"></div>' +
-        '<div class="grouphead">البنود</div><div class="cu-list" id="nwItems">' +
+      h += '</div>';
+    });
+    h += '<div class="sheet"><h3>ملاحظات</h3><div class="field">' +
+      '<textarea id="nwNotes" rows="3" placeholder="أي ملاحظات على الموقع، عوائق، احتياجات خاصة..." style="' + taStyle() + '"></textarea></div></div>';
+    h += '<div class="sheet"><h3>الصور <span class="hint" id="nwPhotoCount">٠ صورة</span></h3>' +
+      '<button class="btn btn-soft btn-wide" id="nwAddPhoto" type="button">📷 إضافة صورة</button>' +
+      '<input type="file" id="nwFilePhotos" accept="image/*" multiple class="hidden">' +
+      '<div id="nwPhotos" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px"></div>' +
+      '<div class="hint" id="nwPhotoEmpty">مفيش صور لسه — اضغط «إضافة صورة»</div></div>';
+    return h;
+  }
+
+  function paintPhotos() {
+    const box = $('#nwPhotos');
+    if (!box) return;
+    const list = state.newPhotos || [];
+    box.innerHTML = list.map((p, i) =>
+      '<div style="position:relative">' +
+        '<img src="' + p.src + '" alt="" style="width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">' +
+        '<button type="button" data-del="' + i + '" style="position:absolute;top:-6px;left:-6px;width:24px;height:24px;border-radius:50%;border:0;background:#d33;color:#fff;font-weight:700">✕</button>' +
+      '</div>').join('');
+    const cnt = $('#nwPhotoCount');
+    if (cnt) cnt.textContent = toAr(list.length) + ' صورة';
+    const emp = $('#nwPhotoEmpty');
+    if (emp) emp.classList.toggle('hidden', list.length > 0);
+    $$('#nwPhotos [data-del]').forEach((b) => {
+      b.onclick = () => { state.newPhotos.splice(+b.getAttribute('data-del'), 1); paintPhotos(); };
+    });
+  }
+
+  async function compressImage(file, max, q) {
+    const im = await new Promise((res, rej) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); res(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('صورة غير مقروءة')); };
+      img.src = url;
+    });
+    const w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height;
+    const sc = Math.min(1, max / Math.max(w0, h0));
+    const w = Math.max(1, Math.round(w0 * sc)), h = Math.max(1, Math.round(h0 * sc));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(im, 0, 0, w, h);
+    return c.toDataURL('image/jpeg', q);
+  }
+
+  function bindSurveyForm() {
+    bindToday();
+    paintPhotos();
+    $('#nwAddPhoto').onclick = () => $('#nwFilePhotos').click();
+    $('#nwFilePhotos').onchange = async (ev) => {
+      const files = Array.from(ev.target.files || []);
+      ev.target.value = '';
+      for (const f of files) {
+        if ((state.newPhotos || []).length >= 6) { toast('٦ صور بالكتير في السجل الواحد'); break; }
+        try {
+          const src = await compressImage(f, 1280, 0.6);
+          state.newPhotos.push({ src, ts: Date.now() });
+          paintPhotos();
+        } catch (e) { toast('مش قادر أقرا الصورة دي'); }
+      }
+    };
+  }
+
+  /* ---------- تايم شيت: يوم واحد ---------- */
+  function numSelect(id, label, offText, onText, hintId) {
+    return '<div class="field"><label>' + esc(label) + '</label>' +
+      '<select id="' + id + '"><option value="">' + esc(offText) + '</option><option value="yes">' + esc(onText) + '</option></select></div>' +
+      '<div class="field hidden" id="' + id + 'NumWrap"><label>العدد</label><select id="' + id + 'Num">' +
+        TS_NUMS.map((n) => '<option value="' + n + '"' + (n === '1' ? ' selected' : '') + '>' + toAr(n.replace('.', '٫')) + '</option>').join('') +
+      '</select></div><div class="hint" id="' + hintId + '"></div>';
+  }
+
+  function tsFormHTML() {
+    return '<div class="sheet"><h3>التاريخ</h3>' + dateField(todayISO(), '') +
+        '<div class="field"><label>نوع اليوم</label><select id="nwKind">' +
+          Object.keys(TS_KINDS).map((k) => '<option value="' + k + '">' + esc(TS_KINDS[k]) + '</option>').join('') +
+        '</select></div></div>' +
+      '<div class="sheet hidden" id="nwHours"><h3>الساعات</h3>' +
+        '<div class="field"><label>من</label><input id="nwFrom" type="time" value="09:00"></div>' +
+        '<div class="field"><label>إلى</label><input id="nwTo" type="time" value="17:00"></div></div>' +
+      '<div class="sheet hidden" id="nwCourseWrap"><h3>الكورس</h3><div class="field"><label>اسم الكورس</label>' +
+        '<input id="nwCourse" maxlength="40" placeholder="مثال: سيفتي"></div></div>' +
+      '<div id="nwWork">' +
+        '<div class="sheet"><h3>الشغل</h3>' +
+          '<div class="field"><label>الموقع</label><input id="nwSite" maxlength="80" placeholder="اسم الموقع أو العميل"></div>' +
+          '<div class="field"><label>المدينة</label><input id="nwGov" maxlength="40" placeholder="اسم المدينة"></div></div>' +
+        '<div class="sheet"><h3>الإضافات</h3>' +
+          numSelect('nwBonus', 'حافز إنتاج', 'بدون حافز', 'حافز إنتاج', 'nwBonusHint') +
+          numSelect('nwTravel', 'بدل سفر', 'بدون بدل سفر', 'بدل سفر', 'nwTravelHint') +
+          '<div class="field"><label>يوم إضافي</label><select id="nwExtra"><option value="">بدون يوم إضافي</option><option value="yes">يوم إضافي</option></select></div>' +
+          '<div class="field hidden" id="nwExtraNumWrap"><label>العدد</label><select id="nwExtraNum">' +
+            TS_NUMS.map((n) => '<option value="' + n + '"' + (n === '1' ? ' selected' : '') + '>' + toAr(n.replace('.', '٫')) + '</option>').join('') +
+          '</select></div>' +
+          '<div class="field hidden" id="nwExtraWhyWrap"><label>السبب</label><select id="nwExtraWhy">' +
+            TS_WHY.map((w) => '<option value="' + esc(w) + '">' + esc(w) + '</option>').join('') +
+          '</select></div>' +
+        '</div></div>' +
+      '<div class="sheet"><h3>ملاحظات</h3><div class="field">' +
+        '<textarea id="nwNotes" rows="3" placeholder="أي ملاحظات على اليوم" style="' + taStyle() + '"></textarea></div></div>';
+  }
+
+  function bindTsForm() {
+    bindToday();
+    const sync = () => {
+      const kind = ($('#nwKind') || {}).value || 'work';
+      $('#nwWork').classList.toggle('hidden', kind !== 'work');
+      $('#nwHours').classList.toggle('hidden', !(kind === 'work' || kind === 'course'));
+      $('#nwCourseWrap').classList.toggle('hidden', kind !== 'course');
+      const bonus = ($('#nwBonus').value || '') === 'yes';
+      const travel = ($('#nwTravel').value || '') === 'yes';
+      const extra = ($('#nwExtra').value || '') === 'yes';
+      $('#nwBonusNumWrap').classList.toggle('hidden', !bonus);
+      $('#nwTravelNumWrap').classList.toggle('hidden', !travel);
+      $('#nwExtraNumWrap').classList.toggle('hidden', !extra);
+      $('#nwExtraWhyWrap').classList.toggle('hidden', !extra);
+      const bN = bonus ? (Number($('#nwBonusNum').value || 0) || 0) : 0;
+      const tN = travel ? (Number($('#nwTravelNum').value || 0) || 0) : 0;
+      $('#nwBonusHint').textContent = bN ? ('= ' + money(bN * RATES.bonus) + ' جنيه') : '';
+      $('#nwTravelHint').textContent = tN ? ('= ' + money(tN * RATES.travel) + ' جنيه') : '';
+    };
+    ['#nwKind', '#nwBonus', '#nwTravel', '#nwExtra', '#nwBonusNum', '#nwTravelNum'].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.onchange = sync;
+    });
+    sync();
+  }
+
+  /* ---------- تصفية العهدة ---------- */
+  function custodyFormHTML() {
+    return '<div class="sheet"><h3>البيانات</h3>' + dateField(todayISO(), '') +
+        '<div class="field"><label>IBT-Code</label><input id="nwIbt" maxlength="30" placeholder="IBT-Code"></div>' +
+        '<div class="field"><label>Site ID</label><input id="nwSite" maxlength="30" placeholder="رقم الموقع"></div>' +
+        '<div class="field"><label>الاسم والرقم الوظيفي</label><div class="kv" style="border:0;padding:0"><span class="v" id="nwWho">—</span></div></div>' +
+        '<div class="field"><label>الكوردينيتور</label><select id="nwCoord"><option value="">—</option></select></div>' +
+      '</div>' +
+      '<div class="sheet"><h3>البنود</h3><div class="cu-list" id="nwItems">' +
         CU_ITEMS.map((name, i) => (
           '<div class="cu-row" data-i="' + i + '">' +
           '<div class="cu-nm"><b>' + (i + 1) + '</b>' + esc(name) + '</div>' +
           '<input class="cu-amt" inputmode="decimal" placeholder="0" value="">' +
           '<input class="cu-note" maxlength="80" placeholder="ملاحظات" value="">' +
           '</div>'
-        )).join('') + '</div>' +
-        '<div class="kv" style="margin-top:10px"><span class="k">الإجمالي</span><span class="v" id="nwTotal">0</span></div>';
-    }
-    if (k === 'handover') {
-      html += '<div class="field"><label>الكوردينيتور</label><input id="nwCoord" placeholder="اختياري"></div>';
-    }
-    html += '<div class="field" style="margin-top:12px"><label>ملاحظات</label><textarea id="nwNotes" rows="3" style="width:100%;' + inpStyle + 'height:auto;padding:10px"></textarea></div></div>' +
-      '<div class="sec" style="padding:0 14px"><button class="btn btn-primary" id="nwSave">حفظ السجل</button><div class="msg" id="nwMsg"></div></div>';
-    $('#nwBody').innerHTML = html;
+        )).join('') +
+      '</div><div class="kv" style="margin-top:10px"><span class="k">إجمالي المبلغ</span><span class="v" id="nwTotal">0.00</span></div></div>' +
+      '<div class="sheet"><h3>ملاحظات عامة</h3><div class="field">' +
+        '<textarea id="nwNotes" rows="3" placeholder="أي ملاحظات على التصفية" style="' + taStyle() + '"></textarea></div></div>';
+  }
 
-    $$('#nwBody [data-nk]').forEach((b) => { b.onclick = () => { state.newKind = b.getAttribute('data-nk'); renderNew(); }; });
-
-    if (k === 'custody') {
-      const recalc = () => {
-        let sum = 0;
-        $$('#nwItems .cu-amt').forEach((inp) => {
-          const v = parseFloat((inp.value || '').replace(/[^0-9.\-]/g, ''));
-          if (isFinite(v)) sum += v;
-        });
-        const el = $('#nwTotal');
-        if (el) el.textContent = money(sum);
-        return sum;
-      };
+  function bindCustodyForm() {
+    bindToday();
+    const who = $('#nwWho');
+    if (who) who.textContent = (state.user && state.user.name ? state.user.name : '—') + (state.user && state.user.empno ? (' — ' + state.user.empno) : '');
+    const recalc = () => {
+      let sum = 0;
       $$('#nwItems .cu-amt').forEach((inp) => {
-        inp.addEventListener('input', recalc);
-        inp.addEventListener('focus', () => { try { inp.select(); } catch (e) {} });
+        const v = parseFloat((inp.value || '').replace(/[^0-9.\-]/g, ''));
+        if (isFinite(v)) sum += v;
       });
-      recalc();
-    }
+      const el = $('#nwTotal');
+      if (el) el.textContent = sum.toFixed(2);
+      return sum;
+    };
+    $$('#nwItems .cu-amt').forEach((inp) => {
+      inp.addEventListener('input', recalc);
+      inp.addEventListener('focus', () => { try { inp.select(); } catch (e) {} });
+    });
+    recalc();
+    api('/api/coordinators').then((d) => {
+      const sel = $('#nwCoord');
+      if (!sel) return;
+      const list = Array.isArray(d.coordinators) ? d.coordinators : [];
+      sel.innerHTML = '<option value="">—</option>' + list.map((u) => '<option value="' + esc(u.name || u.username) + '">' + esc(u.name || u.username) + '</option>').join('');
+      if (state.user && state.user.role === 'coordinator') sel.value = state.user.name || '';
+    }).catch(() => {});
+  }
 
-    if (k === 'timesheet') {
-      const box = $('#nwDays');
-      const addDay = () => {
-        const row = document.createElement('div');
-        row.className = 'day-row';
-        row.style.cssText = 'border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px';
-        row.innerHTML =
-          '<div class="irow">' +
-            '<input class="day" placeholder="يوم" inputmode="numeric" data-day>' +
-            '<select data-kind>' +
-              Object.keys(TS_KINDS).map((kk) => '<option value="' + kk + '">' + esc(TS_KINDS[kk]) + '</option>').join('') +
-            '</select>' +
-          '</div>' +
-          '<div class="irow">' +
-            '<input placeholder="الموقع" data-site>' +
-            '<input class="hh" placeholder="من" data-from>' +
-            '<input class="hh" placeholder="إلى" data-to>' +
-          '</div>' +
-          '<div class="row">' +
-            '<label class="hint" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-bonus>حافز</label>' +
-            '<label class="hint" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-travel>بدل سفر</label>' +
-          '</div>';
-        box.appendChild(row);
-      };
-      $('#nwAddDay').onclick = addDay;
-      addDay();
-    }
+  function handoverFormHTML() {
+    return '<div class="sheet"><h3>تسليم موقع</h3>' + dateField(todayISO(), '') +
+      '<div class="field"><label>رقم الموقع</label><input id="nwSite" placeholder="مثال: 1240"></div>' +
+      '<div class="field"><label>الكوردينيتور</label><input id="nwCoord" placeholder="اختياري"></div>' +
+      '<div class="field"><label>ملاحظات</label><textarea id="nwNotes" rows="3" style="' + taStyle() + '"></textarea></div></div>';
+  }
 
-    $('#nwSave').onclick = saveNew;
+  async function exportSurveyFile() {
+    const msg = $('#nwMsg');
+    msg.textContent = '';
+    const date = ($('#nwDate') ? $('#nwDate').value : '') || todayISO();
+    const f = {};
+    $$('#nwBody [data-f]').forEach((inp) => {
+      const v = (inp.value || '').trim();
+      if (v) f[inp.getAttribute('data-f')] = v;
+    });
+    if (!Object.keys(f).length) { msg.textContent = 'اكتب بيانات السيرفي الأول'; return; }
+    const now = Date.now();
+    const rec = { v: 1, id: 'srv-' + now.toString(36), date, f, notes: ($('#nwNotes') ? $('#nwNotes').value : '').trim(), photos: (state.newPhotos || []).map((p) => p.src), createdAt: now, updatedAt: now };
+    const blob = new Blob([JSON.stringify(rec, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'سيرفي-' + date + '.json';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+    toast('اتصدّر ملف السيرفي');
   }
 
   async function saveNew() {
@@ -561,7 +745,6 @@
     const now = Date.now();
     const notes = ($('#nwNotes') ? $('#nwNotes').value : '').trim();
     const date = ($('#nwDate') ? $('#nwDate').value : '') || todayISO();
-    const site = ($('#nwSite') ? $('#nwSite').value.trim() : '');
     let payload, title, ref, recDate;
 
     if (k === 'survey') {
@@ -570,11 +753,41 @@
         const v = (inp.value || '').trim();
         if (v) f[inp.getAttribute('data-f')] = v;
       });
-      if (site) f.site = site;
       if (!Object.keys(f).length && !notes) { msg.textContent = 'اكتب بيانات السجل الأول'; return; }
-      payload = { v: 1, id: 'srv-' + now.toString(36), date, f, notes, photos: [], createdAt: now, updatedAt: now };
-      title = site ? 'موقع ' + site : 'سيرفي';
-      ref = site || f.site || '';
+      const photos = (state.newPhotos || []).map((p) => p.src);
+      payload = { v: 1, id: 'srv-' + now.toString(36), date, f, notes, photos, createdAt: now, updatedAt: now };
+      title = 'سيرفي' + (f.site ? ' — موقع ' + f.site : ' — ' + fmtDate(date));
+      ref = f.site || '';
+      recDate = date;
+    } else if (k === 'timesheet') {
+      const kind = ($('#nwKind') ? $('#nwKind').value : 'work') || 'work';
+      const d = { ts: now, kind };
+      if (kind === 'work') {
+        d.site = ($('#nwSite').value || '').trim();
+        d.from = $('#nwFrom').value || '';
+        d.to = $('#nwTo').value || '';
+        d.gov = ($('#nwGov').value || '').trim();
+        d.notes = notes;
+        d.bonus = ($('#nwBonus').value || '') === 'yes' ? 'yes' : '';
+        d.bonusNum = d.bonus ? ($('#nwBonusNum').value || '') : '';
+        d.travel = ($('#nwTravel').value || '') === 'yes' ? 'yes' : '';
+        d.travelNum = d.travel ? ($('#nwTravelNum').value || '') : '';
+        d.extra = ($('#nwExtra').value || '') === 'yes' ? 'yes' : '';
+        d.extraNum = d.extra ? ($('#nwExtraNum').value || '') : '';
+        d.extraWhy = d.extra ? ($('#nwExtraWhy').value || '') : '';
+        const hasAny = d.site || d.notes || d.extra || d.bonus || d.travel;
+        if (!hasAny) { msg.textContent = 'اليوم فاضي — مفيش حاجة تتحفظ'; return; }
+      } else if (kind === 'course') {
+        d.course = ($('#nwCourse').value || '').trim();
+        d.from = $('#nwFrom').value || '';
+        d.to = $('#nwTo').value || '';
+        d.notes = notes;
+      } else {
+        d.notes = notes;
+      }
+      payload = d;
+      title = (TS_KINDS[kind] || 'تايم شيت') + ' — ' + fmtDate(date);
+      ref = date;
       recDate = date;
     } else if (k === 'custody') {
       const items = [];
@@ -584,49 +797,29 @@
         const note = (r.querySelector('.cu-note').value || '').trim();
         items.push({ name: CU_ITEMS[i], amount: isFinite(amt) ? amt : 0, note });
       });
-      const any = items.some((it) => it.amount || it.note);
-      if (!any && !notes && !site) { msg.textContent = 'اكتب مبلغ في بند أو ملاحظة'; return; }
       const total = items.reduce((a, b) => a + (Number(b.amount) || 0), 0);
-      payload = { id: 'cu-' + now.toString(36), date, ibt: ($('#nwIbt') ? $('#nwIbt').value : '') || '', site, coord: '', items, total, notes, ts: now };
-      title = 'تصفية عهدة' + (site ? ' — موقع ' + site : '');
-      ref = site;
+      const ibt = ($('#nwIbt') ? $('#nwIbt').value : '').trim();
+      const site = ($('#nwSite') ? $('#nwSite').value : '').trim();
+      const coord = ($('#nwCoord') ? $('#nwCoord').value : '') || '';
+      const any = items.some((it) => it.amount || it.note) || notes || site || ibt;
+      if (!any) { msg.textContent = 'مفيش أي مبلغ أو ملاحظة — اكتب حاجة الأول'; return; }
+      payload = { id: 'cu-' + now.toString(36), date, ibt, site, coord, items, total, notes, ts: now };
+      title = 'تصفية عهدة' + (site ? ' — موقع ' + site : (ibt ? ' — ' + ibt : ''));
+      ref = site || ibt;
       recDate = date;
-    } else if (k === 'handover') {
+    } else {
+      const site = ($('#nwSite') ? $('#nwSite').value : '').trim();
       if (!site && !notes) { msg.textContent = 'اكتب رقم الموقع أو ملاحظة'; return; }
       payload = { id: 'ho-' + now.toString(36), date, site, coord: ($('#nwCoord') ? $('#nwCoord').value : '') || '', notes, ts: now };
       title = 'تسليم موقع' + (site ? ' — موقع ' + site : '');
       ref = site;
       recDate = date;
-    } else {
-      const month = ($('#nwMonth') ? $('#nwMonth').value : '') || thisMonth();
-      const days = {};
-      $$('#nwDays .day-row').forEach((r) => {
-        const dnum = parseInt((r.querySelector('[data-day]').value || '').replace(/[^0-9]/g, ''), 10);
-        if (!dnum || dnum < 1 || dnum > 31) return;
-        const kind = r.querySelector('[data-kind]').value;
-        const row = { kind };
-        const s = (r.querySelector('[data-site]').value || '').trim();
-        const from = (r.querySelector('[data-from]').value || '').trim();
-        const to = (r.querySelector('[data-to]').value || '').trim();
-        if (s) row.site = s;
-        if (from) row.from = from;
-        if (to) row.to = to;
-        if (r.querySelector('[data-bonus]').checked) { row.bonus = 'yes'; row.bonusNum = '1'; }
-        if (r.querySelector('[data-travel]').checked) { row.travel = 'yes'; row.travelNum = '1'; }
-        days[dnum] = row;
-      });
-      const count = Object.keys(days).length;
-      if (!count) { msg.textContent = 'ضيف يوم واحد على الأقل'; return; }
-      payload = { month, days };
-      title = 'تايم شيت ' + month + ' (' + count + ' يوم)';
-      ref = month;
-      recDate = month + '-01';
     }
 
     btn.disabled = true;
     try {
       const d = await api('/api/records', { method: 'POST', body: { kind: k, id: payload.id, date: recDate, ref, title, payload } });
-      toast('اتحفظ السجل');
+      toast(k === 'timesheet' ? 'اليوم اتحفظ' : (k === 'custody' ? 'التصفية اتحفظت' : 'اتحفظ السجل'));
       state.kind = k;
       state.section = k;
       state.mode = 'list';
@@ -654,7 +847,7 @@
       $('#rcSub').textContent = KIND_LABEL[r.kind] + ' · ' + fmtDate(r.date);
       let html = '';
       if (r.kind === 'survey') html = renderSurvey(p, r);
-      else if (r.kind === 'timesheet') html = renderTimesheet(p);
+      else if (r.kind === 'timesheet') html = renderTimesheet(p, r);
       else if (r.kind === 'custody') html = renderCustody(p);
       else html = renderHandover(p, r);
       $('#rcBody').innerHTML = html;
@@ -695,7 +888,31 @@
     return out;
   }
 
-  function renderTimesheet(p) {
+  function kvRow(k, v) {
+    return '<div class="kv"><span class="k">' + esc(k) + '</span><span class="v">' + esc(v) + '</span></div>';
+  }
+
+  function renderTimesheet(p, r) {
+    if (p && p.days) return renderTimesheetMonth(p);
+    const kind = TS_KINDS[p.kind] || TS_KINDS.work;
+    let out = '<div class="sheet"><h3>تايم شيت</h3>' +
+      kvRow('نوع اليوم', kind) + kvRow('التاريخ', fmtDate(p.date || (r && r.date)));
+    if (p.site) out += kvRow('الموقع', p.site);
+    if (p.gov) out += kvRow('المدينة', p.gov);
+    if (p.from && p.to) out += kvRow('الساعات', p.from + ' - ' + p.to);
+    if (p.course) out += kvRow('الكورس', p.course);
+    const bN = p.bonus === 'yes' ? Number(p.bonusNum || 0) : 0;
+    const tN = p.travel === 'yes' ? Number(p.travelNum || 0) : 0;
+    const eN = p.extra === 'yes' ? Number(p.extraNum || 0) : 0;
+    if (bN) out += kvRow('حافز إنتاج', toAr(bN) + ' = ' + money(bN * RATES.bonus) + ' جنيه');
+    if (tN) out += kvRow('بدل سفر', toAr(tN) + ' = ' + money(tN * RATES.travel) + ' جنيه');
+    if (eN) out += kvRow('يوم إضافي', toAr(eN) + (p.extraWhy ? ' · ' + p.extraWhy : ''));
+    out += '</div>';
+    if (p.notes) out += '<div class="sheet"><h3>ملاحظات</h3><div class="note">' + esc(p.notes) + '</div></div>';
+    return out;
+  }
+
+  function renderTimesheetMonth(p) {
     const days = p.days || {};
     const nums = Object.keys(days).map(Number).sort((a, b) => a - b);
     let workDays = 0, bonus = 0, travel = 0;
@@ -704,8 +921,8 @@
       const d = days[n] || {};
       const kind = TS_KINDS[d.kind] || TS_KINDS.work;
       if ((d.kind || 'work') === 'work') workDays++;
-      const b = Number(d.bonusAmt || 0) || (d.bonus === 'yes' ? Number(d.bonusNum || 0) * 70 : 0);
-      const t = Number(d.travelAmt || 0) || (d.travel === 'yes' ? Number(d.travelNum || 0) * 150 : 0);
+      const b = Number(d.bonusAmt || 0) || (d.bonus === 'yes' ? Number(d.bonusNum || 0) * RATES.bonus : 0);
+      const t = Number(d.travelAmt || 0) || (d.travel === 'yes' ? Number(d.travelNum || 0) * RATES.travel : 0);
       bonus += b; travel += t;
       const meta = [];
       if (d.site) meta.push('موقع ' + d.site);
@@ -737,6 +954,7 @@
       '<div class="kv"><span class="k">التاريخ</span><span class="v">' + esc(fmtDate(p.date)) + '</span></div>' +
       (p.site ? '<div class="kv"><span class="k">رقم الموقع</span><span class="v">' + esc(p.site) + '</span></div>' : '') +
       (p.ibt ? '<div class="kv"><span class="k">IBT-Code</span><span class="v">' + esc(p.ibt) + '</span></div>' : '') +
+      (p.coord ? '<div class="kv"><span class="k">الكوردينيتور</span><span class="v">' + esc(p.coord) + '</span></div>' : '') +
       '<div class="kv"><span class="k">الإجمالي</span><span class="v">' + money(p.total) + '</span></div>' +
       '</div><div class="sheet"><h3>البنود</h3>' + (rows || '<div class="hint">مفيش بنود بمبالغ.</div>') + '</div>' +
       (p.notes ? '<div class="sheet"><h3>ملاحظات</h3><div class="note">' + esc(p.notes) + '</div></div>' : '');
