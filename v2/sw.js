@@ -1,16 +1,17 @@
 /* ابتكار — سيرفس وركر
    القاعدة: أي تحديث للواجهة لازم يغيّر SW_VERSION، وده بيغيّر اسم الكاش
    فالمتصفح مايستخدمش نسخة قديمة من الملفات. */
-const SW_VERSION = 'v2-39';
+const SW_VERSION = 'v2-40';
 const CACHE = 'servefy-' + SW_VERSION;
 const ASSETS = [
   './',
-  './index.html?v=39',
-  './app.js?v=39',
-  './editor.js?v=39',
-  './styles.css?v=39',
-  './webauthn.js?v=39',
-  './manifest.json'
+  './index.html?v=40',
+  './app.js?v=40',
+  './editor.js?v=40',
+  './styles.css?v=40',
+  './webauthn.js?v=40',
+  './manifest.json',
+  './notif-icon.png'
 ];
 
 self.addEventListener('install', (e) => {
@@ -44,7 +45,7 @@ self.addEventListener('fetch', (e) => {
         })
         .catch(() => caches.match(req).then((r) => {
           if (r) return r;
-          return caches.match('./index.html?v=39').then((x) => x || caches.match('./index.html'));
+          return caches.match('./index.html?v=40').then((x) => x || caches.match('./index.html'));
         }))
     );
     return;
@@ -64,28 +65,27 @@ self.addEventListener('fetch', (e) => {
   );
 });
 
-/* ---------- إشعارات Firebase (لو الإعدادات جاية في الرابط) ---------- */
+/* ---------- إشعارات Firebase (الإعدادات جوّه الملف — الرابط ثابت من غير ?v=) ---------- */
 try {
-  const q = new URL(location.href).searchParams;
-  const cfg = {
-    apiKey: q.get('apiKey'), authDomain: q.get('authDomain'), projectId: q.get('projectId'),
-    messagingSenderId: q.get('messagingSenderId'), appId: q.get('appId'),
+  const FCM = {
+    apiKey: 'AIzaSyBiqtAZs-rGDJGObVSiXxlRKLyj_cVIaX0',
+    authDomain: 'servefy-push.firebaseapp.com',
+    projectId: 'servefy-push',
+    messagingSenderId: '240578502816',
+    appId: '1:240578502816:web:21825e2d8c91dc5384a9c5',
   };
-  if (cfg.apiKey && cfg.projectId && cfg.messagingSenderId && cfg.appId) {
-    importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
-    importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
-    if (firebase.apps && !firebase.apps.length) firebase.initializeApp(cfg);
-    const messaging = firebase.messaging();
-    messaging.onBackgroundMessage((payload) => {
-      const n = (payload && (payload.notification || {})) || {};
-      const d = (payload && payload.data) || {};
-      /* لو الرسالة فيها notification block، Firebase بيعرضها لوحده — منعرضهاش تاني */
-      if (n && (n.title || n.body)) return;
-      /* رسائل data-only: اسم التطبيق دايمًا «ابتكار» */
-      const body = d.body || d.message || '';
-      self.registration.showNotification('ابتكار', { body, icon: './icon-192.png', badge: './icon-192.png', data: d });
-    });
-  }
+  importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+  importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
+  if (firebase.apps && !firebase.apps.length) firebase.initializeApp(FCM);
+  const messaging = firebase.messaging();
+  messaging.onBackgroundMessage((payload) => {
+    const n = (payload && (payload.notification || {})) || {};
+    const d = (payload && payload.data) || {};
+    /* لو الرسالة فيها notification block، Firebase بيعرضها لوحده — منعرضهاش تاني */
+    if (n && (n.title || n.body)) return;
+    const body = d.body || d.message || '';
+    self.registration.showNotification('ابتكار', { body, icon: '../icon-192.png', badge: './notif-icon.png', dir: 'rtl', lang: 'ar', data: d });
+  });
 } catch (e) { /* مفيش نت أو Firebase مش متاح — نتجاهل */ }
 
 self.addEventListener('notificationclick', (event) => {

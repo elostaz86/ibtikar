@@ -3444,12 +3444,8 @@ const CU_FORM_ITEMS = [
       document.head.appendChild(s);
     });
   }
-  function pushSwUrl() {
-    const q = new URLSearchParams();
-    ['apiKey', 'authDomain', 'projectId', 'messagingSenderId', 'appId'].forEach((k) => q.set(k, FCM_CONFIG[k]));
-    q.set('v', APP_VERSION);
-    return 'sw.js?' + q.toString();
-  }
+  /* رابط الـSW ثابت — ممنوع أي ?v= هنا عشان التوكن ميموتش مع كل نسخة */
+  function pushSwUrl() { return 'sw.js'; }
   async function pushGetToken() {
     if (!pushSupported() || Notification.permission !== 'granted') return '';
     if (!window.firebase) {
@@ -3457,11 +3453,26 @@ const CU_FORM_ITEMS = [
       await pushLoadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
     }
     if (!window.firebase) throw new Error('no-firebase');
-    const reg = (await navigator.serviceWorker.getRegistration())
-      || (await navigator.serviceWorker.register(pushSwUrl(), { scope: './' }));
+    let reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) reg = await navigator.serviceWorker.register('sw.js', { scope: './' });
+    try { await reg.update(); } catch (e) { /* تجاهل */ }
     try { if (firebase.apps && !firebase.apps.length) firebase.initializeApp(FCM_CONFIG); } catch (e) { /* تجاهل */ }
     const msg = firebase.messaging();
     try { msg.useServiceWorker(reg); } catch (e) { /* تجاهل */ }
+    try {
+      msg.onMessage((payload) => {
+        /* التطبيق مفتوح: فايربيز بيسلّم الرسالة للصفحة — نعرضها كإشعار نظام */
+        if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+        const n = (payload && payload.notification) || {};
+        const d = (payload && payload.data) || {};
+        const body = n.body || d.body || d.message || '';
+        navigator.serviceWorker.getRegistration().then((r) => {
+          const opts = { body, icon: '../icon-192.png', badge: './notif-icon.png', dir: 'rtl', lang: 'ar', data: d };
+          if (r && r.showNotification) r.showNotification('ابتكار', opts);
+          else new Notification('ابتكار', opts);
+        }).catch(() => { try { new Notification('ابتكار', { body, dir: 'rtl' }); } catch (e2) { /* تجاهل */ } });
+      });
+    } catch (e) { /* تجاهل */ }
     return (await msg.getToken({ vapidKey: FCM_CONFIG.vapidKey, serviceWorkerRegistration: reg })) || '';
   }
   async function pushSendToken(token) {
@@ -4027,7 +4038,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '39';
+  const APP_VERSION = '40';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
