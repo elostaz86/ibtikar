@@ -1,12 +1,13 @@
 :root{
   --blue:#1c56a8; --blue-d:#123c78; --blue-l:#e9f0fb;
-  --ink:#101a2b; --muted:#6b7789; --line:#dde4ee; --bg:#f2f5fa; --card:#fff;
+  --ink:#101a2b; --muted:#6b7789; --line:#dde4ee; --bg:#ffffff; --card:#fff;
   --green:#0f9d4f; --green-d:#0a7439; --red:#d33a3a; --amber:#8a5a00;
   --r:16px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%}
 body{
+  background:#fff;
   font-family:"Cairo","Tajawal","Noto Kufi Arabic",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   background:var(--bg);color:var(--ink);font-size:16px;line-height:1.5;
 }
@@ -14,7 +15,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{border:0;background:none;cursor:pointer;padding:0}
 h1,h2,h3,h4,p{margin:0}
 .hidden{display:none!important}
-.screen{display:none}
+.screen{display:none;background:#fff}
 .screen.active{display:block}
 .wrap{max-width:760px;margin:0 auto;padding:0 14px 40px}
 
@@ -56,7 +57,7 @@ h1,h2,h3,h4,p{margin:0}
 .topbar .who b{display:block;font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .topbar .who span{font-size:12px;color:var(--muted)}
 .chip{background:var(--blue-l);color:var(--blue-d);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:800}
-.tabs{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px 4px;background:var(--bg);position:sticky;top:59px;z-index:4}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px 4px;background:transparent;position:sticky;top:59px;z-index:4}
 .tab{white-space:nowrap;border-radius:999px;padding:8px 13px;background:#fff;border:1.5px solid var(--line);
   font-size:13.5px;font-weight:700;color:var(--muted)}
 .tab.on{background:var(--blue);border-color:var(--blue);color:#fff}
@@ -107,16 +108,15 @@ h1,h2,h3,h4,p{margin:0}
 .footnote{font-size:12px;color:var(--muted);text-align:center;padding:18px 20px 30px;line-height:1.8}
 
 /* ---------- هوية ابتكار (زي النسخة القديمة) ---------- */
-.logo-card{width:104px;height:104px;border-radius:26px;background:#fff;border:1px solid var(--line);
-  box-shadow:0 10px 26px rgba(16,26,43,.10);display:grid;place-items:center;margin:0 auto 4px;overflow:hidden}
-.logo-card img{width:100%;height:100%;object-fit:cover}
+.logo-card{width:104px;height:104px;border-radius:26px;background:transparent;border:0;box-shadow:none;display:grid;place-items:center;margin:0 auto 4px;overflow:hidden}
+.logo-card img{width:100%;height:100%;object-fit:contain}
 .brand-line{font-weight:900;font-size:19px;color:var(--blue-d);margin-top:14px;letter-spacing:.2px;text-align:center}
 .brand-sub{font-size:13px;color:var(--muted);margin-top:4px;text-align:center}
 .home-brand{display:flex;align-items:center;gap:10px;padding:12px 14px 0}
 .home-brand img{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:#fff}
 .home-brand b{display:block;font-size:16px;font-weight:900;color:var(--blue-d);line-height:1.2}
 .home-brand span{font-size:12px;color:var(--muted)}
-.sheet{box-shadow:0 2px 6px rgba(16,26,43,.03)}
+.sheet{background:#fff;border:1px solid var(--line);box-shadow:0 2px 10px rgba(16,26,43,.05)}
 .kv .k{color:#33415c}
 .grouphead{display:flex;align-items:center;gap:8px}
 .grouphead:before{content:"";width:4px;height:13px;border-radius:3px;background:var(--blue)}
@@ -169,3 +169,7 @@ html,body{overflow-x:hidden;max-width:100%}
 .uinfo b{display:block;font-size:14.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .uacts{display:flex;gap:6px;flex-wrap:wrap;flex:0 0 auto}
 .row{flex-wrap:wrap}
+
+/* خلفية موحدة بيضاء */
+body,.screen,.list,.hub,.tabs{background:#ffffff}
+.card,.sheet{background:#ffffff}

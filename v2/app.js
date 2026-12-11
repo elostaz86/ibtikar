@@ -229,14 +229,14 @@
   function paintTabs() {
     const tabs = $('#hmTabs');
     if (!tabs) return;
-    const back = '<button class="tab" id="hmBackHub">‹ الأقسام</button>';
+    const back = '<button class="tab" id="hmBackHub">‹ رجوع</button>';
     tabs.innerHTML = back + visibleKinds().map((k) => {
       const n = state.counts[k] || 0;
       return '<button class="tab' + (state.kind === k ? ' on' : '') + '" data-kind="' + k + '">' +
         esc(KIND_LABEL[k]) + (n ? ' <span style="opacity:.75">(' + n + ')</span>' : '') + '</button>';
     }).join('');
     const bk = $('#hmBackHub');
-    if (bk) bk.onclick = () => { state.mode = 'hub'; state.q = ''; renderHome(); };
+    if (bk) bk.onclick = () => { state.mode = 'section'; state.section = state.kind; state.q = ''; renderHome(); };
     $$('#hmTabs .tab[data-kind]').forEach((b) => b.addEventListener('click', () => {
       state.kind = b.getAttribute('data-kind');
       loadRecords();
@@ -251,7 +251,7 @@
     $('#hmRole').textContent = ROLE_LABEL[state.user.role] || '';
     if (!state.mode) state.mode = 'hub';
     $('#hmNew').classList.toggle('hidden', state.mode !== 'list');
-    setRoute(state.mode === 'list' ? 'list/' + state.kind : 'home');
+    setRoute(state.mode === 'list' ? 'list/' + state.kind : (state.mode === 'section' ? 'section/' + state.section : 'home'));
     show('scr-home');
     renderHome();
     if (state.mode === 'list') await loadRecords();
@@ -265,13 +265,48 @@
     const body = $('#hmBody');
     $('#hmNew').classList.toggle('hidden', state.mode !== 'list');
     if (state.mode === 'hub') return renderHub(body);
+    if (state.mode === 'section') return renderSection(body);
     return renderList(body);
+  }
+
+  const SEC_LABEL = {
+    survey: { title: 'السيرفيهات', newBtn: 'سيرفي جديد', listBtn: 'السيرفيهات المحفوظة' },
+    timesheet: { title: 'التايم شيت', newBtn: 'تسجيل يوم', listBtn: 'مشاهدة تايم شيت' },
+    custody: { title: 'تصفية العهدة', newBtn: 'تصفية عهدة جديدة', listBtn: 'التصفيات المحفوظة' },
+    handover: { title: 'تسليم موقع', newBtn: 'تسليم موقع جديد', listBtn: 'التسليمات المحفوظة' },
+  };
+
+  function renderSection(body) {
+    const k = state.section;
+    const meta = SEC_LABEL[k] || { title: KIND_LABEL[k] || '', newBtn: 'جديد', listBtn: 'المحفوظات' };
+    const canNew = allowedKinds().includes(k);
+    body.innerHTML =
+      '<div class="hub" style="padding:14px">' +
+        '<div class="row" style="margin-bottom:6px"><button class="btn btn-sm btn-ghost" id="secBackHub">‹ الرئيسية</button></div>' +
+        '<h2 style="font-size:19px;font-weight:900;margin:6px 4px 14px;color:var(--blue-d)">' + esc(meta.title) + '</h2>' +
+        '<div class="home-actions" style="margin-top:0">' +
+          (canNew
+            ? '<button class="btn btn-primary btn-wide" id="secNew">' + esc(meta.newBtn) + '</button>'
+            : '<button class="btn btn-disabled btn-wide" disabled>' + esc(meta.newBtn) + '<span class="soon">متاح قريبًا</span></button>') +
+          '<button class="btn btn-soft btn-wide" id="secList">' + esc(meta.listBtn) + '</button>' +
+        '</div>' +
+      '</div>';
+    $('#secBackHub').onclick = () => { state.mode = 'hub'; renderHome(); };
+    const nb = $('#secNew');
+    if (nb) nb.onclick = () => openNew(k);
+    $('#secList').onclick = () => {
+      state.mode = 'list';
+      state.kind = k;
+      renderHome();
+      loadRecords();
+    };
   }
 
   function renderHub(body) {
     const role = state.user.role;
     let kinds = visibleKinds();
-    if (role === 'tech') kinds = ['survey', 'timesheet', 'custody', 'handover'];
+    if (role === 'tech') kinds = ['survey', 'timesheet', 'custody'];
+    if ((state.byKind || {}).handover > 0 && !kinds.includes('handover')) kinds = kinds.concat(['handover']);
     body.innerHTML =
       '<div class="hub" style="padding:14px">' +
         '<div class="home" style="text-align:center;max-width:420px;margin:0 auto">' +
@@ -283,7 +318,7 @@
         '<div class="home-actions">' +
           '<button class="btn btn-primary btn-wide" id="hubNew">＋ سجل جديد</button>' +
           kinds.map((k) => {
-            const soon = role !== 'admin' && k === 'handover';
+            const soon = k === 'handover';
             return soon
               ? '<button class="btn btn-disabled btn-wide" disabled>' + esc(KIND_LABEL[k]) + '<span class="soon">متاح قريبًا</span></button>'
               : '<button class="btn btn-soft btn-wide" data-sec="' + k + '">' + esc(KIND_LABEL[k]) + '</button>';
@@ -305,7 +340,7 @@
       if (installEvt) ins.classList.remove('hidden');
     }
     $$('#hmBody [data-sec]').forEach((b) => {
-      b.onclick = () => { state.kind = b.getAttribute('data-sec'); state.mode = 'list'; renderHome(); loadRecords(); };
+      b.onclick = () => { state.section = b.getAttribute('data-sec'); state.mode = 'section'; renderHome(); };
     });
   }
 
@@ -317,7 +352,7 @@
         '<button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>' +
       '</div>' +
       '<div class="list" id="hmList"></div>';
-    $('#hmBackHub').onclick = () => { state.mode = 'hub'; state.q = ''; renderHome(); };
+    $('#hmBackHub').onclick = () => { state.mode = 'section'; state.section = state.kind; state.q = ''; renderHome(); };
     paintTabs();
     $('#hmExport').addEventListener('click', exportCurrent);
     let tt = null;
@@ -399,7 +434,7 @@
 
   function allowedKinds() {
     const r = state.user ? state.user.role : 'coordinator';
-    if (r === 'admin') return ['survey', 'timesheet', 'custody', 'handover'];
+    if (r === 'admin') return ['survey', 'timesheet', 'custody'];
     if (r === 'tech') return ['survey', 'timesheet', 'custody'];
     return ['survey', 'custody'];
   }
@@ -593,6 +628,7 @@
       const d = await api('/api/records', { method: 'POST', body: { kind: k, id: payload.id, date: recDate, ref, title, payload } });
       toast('اتحفظ السجل');
       state.kind = k;
+      state.section = k;
       state.mode = 'list';
       await refreshMeta();
       await goHome();
@@ -904,6 +940,7 @@
         if (!obj || obj.format !== 'servefy-backup' || !obj.data) throw new Error('ده مش ملف نسخة احتياطية من ابتكار');
         const d = await api('/api/import', { method: 'POST', body: { data: obj.data } });
         msg.className = 'msg ok';
+        await refreshMeta();
         msg.textContent = 'تم الاستيراد: ' + (d.total || 0) + ' سجل (' +
           Object.keys(d.imported || {}).map((k) => (KIND_LABEL[k] || k) + ': ' + d.imported[k]).join(' · ') + ')';
         toast('البيانات اتستوردت');
@@ -936,6 +973,12 @@
     if (r.name === 'admin' && state.user && state.user.role === 'admin') { openAdmin(r.arg); return; }
     if (r.name === 'settings') { openSettings(); return; }
     if (r.name === 'new') { openNew(r.arg); return; }
+    if (r.name === 'section' && r.arg && KIND_LABEL[r.arg]) {
+      state.mode = 'section';
+      state.section = r.arg;
+      goHome();
+      return;
+    }
     if (r.name === 'list' && r.arg && KIND_LABEL[r.arg]) {
       state.mode = 'list';
       state.kind = r.arg;
