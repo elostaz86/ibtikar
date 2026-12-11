@@ -352,11 +352,11 @@ body.me-on .topbar{padding-top:8px}
       <div class="brand-sub">+20 102 775 4700</div>
       <div class="home-actions">
         <button class="btn btn-primary btn-wide" id="btnSite"><span class="ic" data-i="plus"></span>موقع جديد</button>
-        <button class="btn btn-soft btn-wide" id="btnHandover"><span class="ic" data-i="check"></span>تسليم موقع</button>
+        <button class="btn btn-soft btn-wide btn-disabled" id="btnHandover" disabled aria-disabled="true"><span class="ic" data-i="check"></span>تسليم موقع<span class="soon">متاح قريبًا</span></button>
         <button class="btn btn-soft btn-wide" id="btnTs"><span class="ic" data-i="clock"></span>تايم شيت</button>
         <button class="btn btn-soft btn-wide" id="btnCustody"><span class="ic" data-i="box"></span>تصفية العهدة</button>
       </div>
-      <div class="home-foot">Version 1 · IBTIKAR for Telecommunication Services</div>
+      <div class="home-foot" id="homeFoot">IBTIKAR for Telecommunication Services</div>
     </div>
   </div>
   <input type="file" id="fileOpen" accept=".json,application/json" class="hidden">
@@ -449,6 +449,7 @@ body.me-on .topbar{padding-top:8px}
           <input id="mePhoneIn" type="tel" maxlength="20" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel">
         </div>
         <div class="note-sm" id="meMsg"></div>
+        <div class="note-sm" id="meVer" style="opacity:.7;margin-top:6px"></div>
       </div>
       <div class="note-sm">الحفظ فوري — أي تغيير بيتحفظ لوحده. البيانات دي بتظهر فوق في كل الشاشات، وبتستخدمها التايم شيت والعهدة بعدين.</div>
     </div>
@@ -617,7 +618,7 @@ body.me-on .topbar{padding-top:8px}
         <div class="field">
           <label for="tsDate">التاريخ</label>
           <div class="date-wrap">
-            <input type="date" id="tsDate" inputmode="none">
+            <input type="date" id="tsDate" inputmode="none" autocomplete="off">
             <button class="mini-btn" id="tsToday">اليوم</button>
           </div>
           <div class="date-hint" id="tsDateHint"></div>
@@ -643,11 +644,11 @@ body.me-on .topbar{padding-top:8px}
       <div class="card">
         <div class="field">
           <label for="tsFrom">من</label>
-          <input type="time" id="tsFrom" value="09:00">
+          <input type="time" id="tsFrom" value="09:00" autocomplete="off">
         </div>
         <div class="field">
           <label for="tsTo">إلى</label>
-          <input type="time" id="tsTo" value="17:00">
+          <input type="time" id="tsTo" value="17:00" autocomplete="off">
         </div>
       </div>
     </div>
@@ -656,7 +657,7 @@ body.me-on .topbar{padding-top:8px}
       <div class="card">
         <div class="field">
           <label for="tsCourse">اسم الكورس</label>
-          <input id="tsCourse" maxlength="40" placeholder="مثال: سيفتي">
+          <input id="tsCourse" maxlength="40" placeholder="مثال: سيفتي" autocomplete="off" autocapitalize="off" spellcheck="false">
         </div>
       </div>
     </div>
@@ -666,11 +667,11 @@ body.me-on .topbar{padding-top:8px}
         <div class="card">
           <div class="field">
             <label for="tsSite">الموقع</label>
-            <input id="tsSite" maxlength="80" placeholder="اسم الموقع أو العميل">
+            <input id="tsSite" maxlength="80" placeholder="اسم الموقع أو العميل" autocomplete="off" autocapitalize="off" spellcheck="false">
           </div>
           <div class="field">
             <label for="tsGov">المدينة</label>
-            <input id="tsGov" maxlength="40" placeholder="اسم المدينة">
+            <input id="tsGov" maxlength="40" placeholder="اسم المدينة" autocomplete="off" autocapitalize="off" spellcheck="false">
           </div>
         </div>
       </div>
@@ -725,7 +726,7 @@ body.me-on .topbar{padding-top:8px}
           <div class="date-hint" id="tsTravelHint"></div>
           <div class="field">
             <label for="tsExtraText">يوم إضافي</label>
-            <input id="tsExtraText" maxlength="60" placeholder="مثال: يوم إضافي نزلة">
+            <input id="tsExtraText" maxlength="60" placeholder="مثال: يوم إضافي نزلة" autocomplete="off" autocapitalize="off" spellcheck="false">
           </div>
         </div>
       </div>
@@ -735,7 +736,7 @@ body.me-on .topbar{padding-top:8px}
       <div class="card">
         <div class="field">
           <label for="tsNotes">ملاحظات</label>
-          <textarea id="tsNotes" placeholder="أي ملاحظات على اليوم"></textarea>
+          <textarea id="tsNotes" placeholder="أي ملاحظات على اليوم" autocomplete="off" spellcheck="false"></textarea>
         </div>
       </div>
     </div>
@@ -756,8 +757,7 @@ body.me-on .topbar{padding-top:8px}
   <div class="ts-hint" id="tsScrollHint">اسحب الجدول يمين/شمال تشوف باقي الأعمدة</div>
   <div class="scroll" id="tsBody"></div>
   <div class="bottombar">
-    <button class="btn btn-primary" id="btnTsWa"><span class="ic" data-i="share"></span>واتساب</button>
-    <button class="btn btn-ghost" id="btnTsImg"><span class="ic" data-i="image"></span>مشاركة</button>
+    <button class="btn btn-primary" id="btnTsImg"><span class="ic" data-i="share"></span>مشاركة الصورة</button>
     <button class="btn btn-ghost" id="btnTsPdf"><span class="ic" data-i="printer"></span>PDF</button>
   </div>
 </section>
@@ -2565,12 +2565,14 @@ function initMe(){
     $(id).addEventListener("blur", meAutoSave);
   });
   $("btnPwSave").addEventListener("click", changePw);
+  const mv = $("meVer"); if(mv) mv.textContent = "الإصدار " + APP_VERSION;
+  const hf = $("homeFoot"); if(hf) hf.textContent = "الإصدار " + APP_VERSION + " · IBTIKAR for Telecommunication Services";
   paintMeBar();
 }
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "3.8.1";
+const APP_VERSION = "3.8.6";
 const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false;
 
@@ -2641,8 +2643,27 @@ async function updReload(){
 }
 function updInit(){
   const b = $("btnUpdate");
-  if(!b) return;
-  b.addEventListener("click", updReload);
+  if(b) b.addEventListener("click", updReload);
+  setTimeout(updBoot, 700);
+}
+/* أول ما التطبيق يفتح وهو على شاشة القفل: لو الجهاز شايل نسخة قديمة، نحدّثها مرة واحدة قبل ما يبدأ شغل */
+async function updBoot(){
+  const srv = await updServerVersion();
+  if(!srv) return;
+  if(srv === APP_VERSION){ updMarkTried(""); updSetReady(false); return; }
+  let healed = "";
+  try { healed = sessionStorage.getItem("servefy:healed") || ""; } catch(e){}
+  if(healed === srv){ await updCheck(); return; }
+  try { sessionStorage.setItem("servefy:healed", srv); } catch(e){}
+  const l = $("updLbl"); if(l) l.textContent = "بيحدّث…";
+  await updClear();
+  setTimeout(() => {
+    try {
+      const u = new URL(location.href);
+      u.searchParams.set("u", String(Date.now()));
+      location.replace(u.toString());
+    } catch(e){ try { location.reload(); } catch(e2){} }
+  }, 150);
 }
 
 function unlockApp(){
@@ -2802,6 +2823,7 @@ function tsSyncMoney(){
 }
 function tsFillDay(iso){
   const d = tsGetDay(iso) || {};
+  ["tsSite","tsGov","tsExtraText","tsNotes","tsCourse"].forEach(id => { if($(id)) $(id).value = ""; });
   $("tsDate").value = iso;
   $("tsKind").value = tsKindOf(d);
   $("tsFrom").value = d.from || "09:00";
@@ -2878,7 +2900,7 @@ function tsRenderMonths(){
     name.addEventListener("click", () => { tsMonthCur = m; tsRenderMonths(); tsRenderTable(); });
     const acts = document.createElement("div");
     acts.className = "ops-acts";
-    [["edit","تعديل","dots"],["del","مسح","trash"],["share","مشاركة","share"],["wa","واتساب","share"]]
+    [["edit","تعديل","dots"],["del","مسح","trash"],["share","مشاركة","share"]]
       .forEach(([act, label, ic]) => {
         const b = document.createElement("button");
         b.type = "button";
@@ -2889,7 +2911,6 @@ function tsRenderMonths(){
           if(act === "edit") tsOpenMonthDays(m);
           else if(act === "del") tsDeleteMonth(m);
           else if(act === "share") tsShareImage(m);
-          else if(act === "wa") tsShareImage(m, true);
         });
         acts.appendChild(b);
       });
@@ -3119,7 +3140,7 @@ function tsFormCanvas(month, opt){
     const sp = (r && work) ? tsSiteSplit(r.site) : { code:"", name:"" };
     box(L, y0, R-L, rowH);
     ln(edges[1], y0, edges[1], y0+rowH);
-    if(empty || work){
+    if(empty || !r || work){
       for(let i=2;i<9;i++) ln(edges[i], y0, edges[i], y0+rowH);
     } else if(course){
       ln(edges[2], y0, edges[2], y0+rowH);
@@ -3127,6 +3148,8 @@ function tsFormCanvas(month, opt){
       ln(edges[4], y0, edges[4], y0+rowH);
     } else {
       ln(edges[2], y0, edges[2], y0+rowH);
+      ln(edges[5], y0, edges[5], y0+rowH);
+      for(let i=6;i<9;i++) ln(edges[i], y0, edges[i], y0+rowH);
     }
     txt(tsWeekday(iso), (edges[0]+edges[1])/2, y0+rowH/2, 8.5, "center", cols[0][1]-1.4);
     txt(tsArNum(parseInt(mmn,10)) + "/" + tsArNum(d), (edges[1]+edges[2])/2, y0+rowH/2, 8.5, "center", cols[1][1]-1.4);
@@ -3140,7 +3163,7 @@ function tsFormCanvas(month, opt){
       continue;
     }
     if(!work){
-      if(r) txt(tsKindLabel(r), (L+edges[2])/2, y0+rowH/2, 8.5, "center", (edges[2]-L)-3);
+      if(r) txt(tsKindLabel(r), (edges[3]+edges[5])/2, y0+rowH/2, 8.5, "center", (edges[3]-edges[5])-3);
       continue;
     }
     const hh = v => { const t = String(v||"").split(":"); if(!t[0]) return ""; const h = parseInt(t[0],10); return tsArNum(String(((h+11)%12)+1)); };
@@ -3278,10 +3301,11 @@ async function tsShareImageNow(month, wa){
   const mm = month || tsMonthCur;
   const cv = await tsFormCanvas(mm);
   const name = tsFileBase(mm) + ".jpg";
+  const safeName = "timesheet-" + mm + ".jpg";
   const blob = await new Promise(res => cv.toBlob(res, "image/jpeg", 0.92));
   if(!blob){ toast("مش قادر أعمل الصورة"); return; }
   statBump("timesheet_export");
-  const file = new File([blob], name, { type: "image/jpeg" });
+  const file = new File([blob], safeName, { type: "image/jpeg" });
   try {
     if(navigator.canShare && navigator.canShare({ files: [file] })) {
       if(wa) toast("اختار واتساب من القائمة");
@@ -3292,7 +3316,7 @@ async function tsShareImageNow(month, wa){
   try {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = url; a.download = name;
+    a.href = url; a.download = safeName;
     document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
     toast(wa ? "الصورة اتحملت — ابعتها من واتساب" : "الصورة اتحملت");
@@ -3381,7 +3405,6 @@ function tsInit(){
   $("rtCancel").addEventListener("click", () => $("ratesSheet").classList.add("hidden"));
   $("rtSave").addEventListener("click", tsSaveRatesUI);
   $("btnTsSave").addEventListener("click", tsSaveDay);
-  $("btnTsWa").addEventListener("click", () => tsShareImage(tsMonthCur, true));
   $("btnTsImg").addEventListener("click", () => tsShareImage(tsMonthCur));
   $("btnTsPdf").addEventListener("click", tsPrintMonth);
   $("tsGuardGo").addEventListener("click", () => {
@@ -4029,7 +4052,9 @@ function cuSave(){
 }
 
 function opsInit(){
-  $("btnHandover").addEventListener("click", hoOpen);
+  /* تسليم موقع متوقف مؤقتًا — الزرار ظاهر معطّل «متاح قريبًا» */
+  const hoBtn = $("btnHandover");
+  if(hoBtn) hoBtn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); });
   $("btnHoBack").addEventListener("click", goHome);
   $("hoToday").addEventListener("click", () => { $("hoDate").value = tsToday(); paintDateHints(); });
   $("btnHoSave").addEventListener("click", hoSave);
