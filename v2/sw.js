@@ -1,14 +1,14 @@
 /* ابتكار — سيرفس وركر
    القاعدة: أي تحديث للواجهة لازم يغيّر SW_VERSION، وده بيغيّر اسم الكاش
    فالمتصفح مايستخدمش نسخة قديمة من الملفات. */
-const SW_VERSION = 'v2-10';
+const SW_VERSION = 'v2-11';
 const CACHE = 'servefy-' + SW_VERSION;
 const ASSETS = [
   './',
-  './index.html?v=10',
-  './app.js?v=10',
-  './styles.css?v=10',
-  './webauthn.js?v=10',
+  './index.html?v=11',
+  './app.js?v=11',
+  './styles.css?v=11',
+  './webauthn.js?v=11',
   './manifest.json'
 ];
 
@@ -41,22 +41,21 @@ self.addEventListener('fetch', (e) => {
           caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
           return res;
         })
-        .catch(() => caches.match(req).then((r) => r || caches.match('./index.html?v=10')))
+        .catch(() => caches.match(req).then((r) => r || caches.match('./index.html?v=11')))
     );
     return;
   }
 
-  /* الملفات: كاش مع تحديث في الخلفية */
+  /* الملفات: الشبكة الأول (عشان أي تحديث يبان فورًا)، والكاش لو مفيش نت */
   e.respondWith(
-    caches.match(req).then((hit) => {
-      const net = fetch(req).then((res) => {
+    fetch(req)
+      .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
         }
         return res;
-      }).catch(() => hit);
-      return hit || net;
-    })
+      })
+      .catch(() => caches.match(req))
   );
 });
