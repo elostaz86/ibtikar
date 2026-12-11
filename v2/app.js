@@ -209,6 +209,8 @@
     $('#stName').textContent = state.user.name || '—';
     $('#stUser').textContent = state.user.username;
     $('#stRole').textContent = ROLE_LABEL[state.user.role] || '';
+    const ver = $('#stVer');
+    if (ver) ver.textContent = APP_VERSION;
     show('scr-settings');
   }
 
@@ -263,6 +265,7 @@
     show('scr-home');
     renderHome();
     if (state.mode === 'list') await loadRecords();
+    maybeRunPendingUpdate();
   }
 
   function brandBlock() {
@@ -332,10 +335,24 @@
         '<button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>' +
       '</div>' +
       '<div class="alert-card hidden" id="tsListCard"><b id="tsListHint"></b></div>' +
+      (state.kind === 'timesheet'
+        ? '<div class="row" style="gap:8px;margin-bottom:10px;align-items:center">' +
+            '<input id="tsMonth" type="month" value="' + esc(state.tsExportMonth || todayISO().slice(0, 7)) + '" style="flex:1;' + inpStyle + '">' +
+            '<button class="btn btn-primary btn-sm" id="tsMonthBtn" style="flex:none">تصدير الشهر</button>' +
+          '</div>'
+        : '') +
       '<div class="list" id="hmList"></div>';
     $('#hmBackHub').onclick = () => { state.mode = 'hub'; state.q = ''; setRoute('home'); renderHome(); };
     paintTabs();
     $('#hmExport').addEventListener('click', exportCurrent);
+    const mb = $('#tsMonthBtn');
+    if (mb) {
+      mb.onclick = () => {
+        const inp = $('#tsMonth');
+        state.tsExportMonth = (inp && inp.value) || todayISO().slice(0, 7);
+        exportMonth();
+      };
+    }
     let tt = null;
     $('#hmSearch').addEventListener('input', (e) => {
       clearTimeout(tt);
@@ -464,6 +481,323 @@
     } catch (e) { toast(e.message || 'مش قادر أمسح السجل'); }
   }
 
+  /* ---------- صور المشاركة (كانفس) ---------- */
+  const IMG_FONT = 'system-ui, "Segoe UI", Tahoma, sans-serif';
+  const IMG_BLUE = '#123c78';
+  const IMG_INK = '#101a2b';
+  const IMG_MUTED = '#6b7789';
+  const IMG_LINE = '#dde4ee';
+
+  function loadImg(src) {
+    return new Promise((res) => {
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = () => res(null);
+      im.src = src;
+    });
+  }
+  function wrapLines(ctx, text, maxW) {
+    const words = String(text || '').split(/\s+/).filter(Boolean);
+    const lines = [];
+    let cur = '';
+    words.forEach((w) => {
+      const test = cur ? cur + ' ' + w : w;
+      if (ctx.measureText(test).width > maxW && cur) { lines.push(cur); cur = w; }
+      else cur = test;
+    });
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [''];
+  }
+  function cvHeader(ctx, W, logo, sub) {
+    let y = 54;
+    if (logo) {
+      const s = 108;
+      ctx.drawImage(logo, W - 48 - s, y, s, s);
+    }
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = IMG_BLUE;
+    ctx.font = '800 52px ' + IMG_FONT;
+    ctx.fillText('ابتكار', W - 176, y + 52);
+    ctx.fillStyle = IMG_MUTED;
+    ctx.font = '600 26px ' + IMG_FONT;
+    ctx.fillText('IBTIKAR for Telecommunication Services', W - 176, y + 88);
+    ctx.font = '600 26px ' + IMG_FONT;
+    ctx.fillText('01027754700', W - 176, y + 122);
+    y += 150;
+    ctx.strokeStyle = IMG_BLUE;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(48, y);
+    ctx.lineTo(W - 48, y);
+    ctx.stroke();
+    return y + 54;
+  }
+  function cvFooter(ctx, W, H) {
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = IMG_MUTED;
+    ctx.font = '600 24px ' + IMG_FONT;
+    ctx.fillText('by Mohamed Farag — 01027754700', W / 2, H - 34);
+  }
+
+  async function recordCanvas(r) {
+    const p = payloadOf(r);
+    const W = 1080;
+    const pad = 48;
+    const logo = await loadImg('../icon-192.png');
+    const rows = [];
+    const push = (k, v) => { if (v !== undefined && v !== null && String(v).trim() !== '') rows.push([k, String(v)]); };
+    let notes = '';
+
+    if (r.kind === 'survey') {
+      const f = p.f || {};
+      GROUPS.forEach((g) => {
+        g[1].forEach((k) => {
+          const lab = (FIELDS.find((x) => x[0] === k) || [k, k])[1];
+          push(lab, f[k]);
+        });
+      });
+      notes = p.notes || '';
+    } else if (r.kind === 'timesheet') {
+      push('نوع اليوم', TS_KINDS[p.kind] || '');
+      push('من', p.from);
+      push('إلى', p.to);
+      push('الموقع', p.site);
+      push('المدينة', p.gov);
+      push('الكورس', p.course);
+      if (p.bonus === 'yes') push('حافز إنتاج', toAr(p.bonusNum || '') + ' = ' + money(Number(p.bonusNum || 0) * RATES.bonus) + ' جنيه');
+      if (p.travel === 'yes') push('بدل سفر', toAr(p.travelNum || '') + ' = ' + money(Number(p.travelNum || 0) * RATES.travel) + ' جنيه');
+      if (p.extra === 'yes') push('يوم إضافي', toAr(p.extraNum || '') + (p.extraWhy ? ' · ' + p.extraWhy : ''));
+      notes = p.notes || '';
+    } else if (r.kind === 'custody') {
+      push('IBT-Code', p.ibt);
+      push('Site ID', p.site);
+      push('الكوردينيتور', p.coord);
+      (Array.isArray(p.items) ? p.items : []).forEach((it) => {
+        if (it && (Number(it.amount) || it.note)) push(it.name, money(it.amount) + (it.note ? ' — ' + it.note : ''));
+      });
+      push('الإجمالي', money(p.total) + ' جنيه');
+      notes = p.notes || '';
+    } else {
+      push('رقم الموقع', p.site);
+      push('الكوردينيتور', p.coord);
+      notes = p.notes || '';
+    }
+
+    const H = 340 + rows.length * 62 + (notes ? 170 : 0) + 70;
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+    let y = cvHeader(ctx, W, logo, '');
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = IMG_BLUE;
+    ctx.font = '800 44px ' + IMG_FONT;
+    ctx.fillText(String(r.title || KIND_LABEL[r.kind] || ''), W - pad, y);
+    y += 44;
+    ctx.fillStyle = IMG_MUTED;
+    ctx.font = '600 28px ' + IMG_FONT;
+    ctx.fillText(fmtDate(r.date) + '  ·  ' + (KIND_LABEL[r.kind] || ''), W - pad, y);
+    y += 40;
+    rows.forEach(([k, v]) => {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = IMG_MUTED;
+      ctx.font = '600 26px ' + IMG_FONT;
+      ctx.fillText(k, W - pad, y);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = IMG_INK;
+      ctx.font = '700 28px ' + IMG_FONT;
+      const maxW = W - pad - 340;
+      const lines = wrapLines(ctx, v, maxW);
+      ctx.fillText(lines[0] + (lines.length > 1 ? ' …' : ''), pad, y);
+      y += 30;
+      ctx.strokeStyle = IMG_LINE;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pad, y);
+      ctx.lineTo(W - pad, y);
+      ctx.stroke();
+      y += 32;
+    });
+    if (notes) {
+      y += 6;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = IMG_MUTED;
+      ctx.font = '600 26px ' + IMG_FONT;
+      ctx.fillText('ملاحظات', W - pad, y);
+      y += 34;
+      ctx.fillStyle = IMG_INK;
+      ctx.font = '600 27px ' + IMG_FONT;
+      wrapLines(ctx, notes, W - pad * 2).slice(0, 4).forEach((ln) => {
+        ctx.fillText(ln, W - pad, y);
+        y += 34;
+      });
+    }
+    cvFooter(ctx, W, H);
+    return cv;
+  }
+
+  function payloadOf(r) {
+    const p = r && r.payload;
+    if (typeof p === 'string') { try { return JSON.parse(p) || {}; } catch (e) { return {}; } }
+    return p || {};
+  }
+  function tsDayHours(d) {
+    if (!d || !d.from || !d.to) return 0;
+    const [h1, m1] = String(d.from).split(':').map(Number);
+    const [h2, m2] = String(d.to).split(':').map(Number);
+    let mins = (h2 * 60 + (m2 || 0)) - (h1 * 60 + (m1 || 0));
+    if (mins < 0) mins += 24 * 60;
+    return mins / 60;
+  }
+  async function monthCanvas(month, records) {
+    const W = 1500;
+    const pad = 40;
+    const logo = await loadImg('../icon-192.png');
+    const days = (records || [])
+      .filter((r) => r.kind === 'timesheet' && String(r.date || '').slice(0, 7) === month)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    days.forEach((r) => { r.payload = payloadOf(r); });
+    let totalH = 0, totalBonus = 0, totalTravel = 0, workDays = 0;
+    days.forEach((r) => {
+      const p = payloadOf(r);
+      if ((p.kind || 'work') === 'work') { workDays++; totalH += tsDayHours(p); }
+      if (p.bonus === 'yes') totalBonus += Number(p.bonusNum || 0);
+      if (p.travel === 'yes') totalTravel += Number(p.travelNum || 0);
+    });
+    const rowH = 56;
+    const H = 300 + Math.max(days.length, 1) * rowH + 210;
+    const cv = document.createElement('canvas');
+    cv.width = W;
+    cv.height = H;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, W, H);
+    let y = cvHeader(ctx, W, logo, '');
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = IMG_BLUE;
+    ctx.font = '800 46px ' + IMG_FONT;
+    ctx.fillText('تايم شيت — ' + tsMonthName(month), W - pad, y);
+    y += 52;
+    ctx.fillStyle = IMG_MUTED;
+    ctx.font = '600 26px ' + IMG_FONT;
+    ctx.fillText('أيام العمل: ' + toAr(workDays) + '  ·  إجمالي الساعات: ' + toAr(Math.round(totalH * 10) / 10) +
+      '  ·  الحوافز: ' + toAr(totalBonus) + '  ·  بدل السفر: ' + toAr(totalTravel), W - pad, y);
+    y += 44;
+
+    const cols = [
+      { k: 'day', t: 'اليوم', w: 130, a: 'right' },
+      { k: 'kind', t: 'نوع اليوم', w: 210, a: 'right' },
+      { k: 'from', t: 'من', w: 110, a: 'right' },
+      { k: 'to', t: 'إلى', w: 110, a: 'right' },
+      { k: 'site', t: 'الموقع', w: 300, a: 'right' },
+      { k: 'bonus', t: 'حوافز', w: 170, a: 'right' },
+      { k: 'extra', t: 'إضافي', w: 150, a: 'right' },
+      { k: 'notes', t: 'ملاحظات', w: 0, a: 'right' },
+    ];
+    const usedW = cols.reduce((s, c) => s + c.w, 0);
+    cols[cols.length - 1].w = W - pad * 2 - usedW;
+    const xs = [];
+    let x = W - pad;
+    cols.forEach((c) => { xs.push(x); x -= c.w; });
+
+    ctx.fillStyle = '#eef2f8';
+    ctx.fillRect(pad, y - 34, W - pad * 2, 48);
+    ctx.fillStyle = IMG_BLUE;
+    ctx.font = '800 25px ' + IMG_FONT;
+    cols.forEach((c, i) => { ctx.textAlign = c.a; ctx.fillText(c.t, xs[i], y); });
+    y += 40;
+
+    if (!days.length) {
+      ctx.fillStyle = IMG_MUTED;
+      ctx.font = '600 28px ' + IMG_FONT;
+      ctx.textAlign = 'right';
+      ctx.fillText('مفيش أيام مسجلة في الشهر ده.', W - pad, y + 30);
+      y += 70;
+    }
+    days.forEach((r) => {
+      const p = payloadOf(r);
+      const dd = String(r.date || '').slice(8, 10);
+      const bonus = p.bonus === 'yes' ? ('حافز ' + toAr(p.bonusNum || '')) : '';
+      const travel = p.travel === 'yes' ? (' سفر ' + toAr(p.travelNum || '')) : '';
+      const extra = p.extra === 'yes' ? (toAr(p.extraNum || '') + (p.extraWhy ? ' · ' + p.extraWhy : '')) : '';
+      const vals = [
+        toAr(parseInt(dd, 10)) + ' ' + (TS_DAYS_AR[new Date(String(r.date).slice(0, 4), +String(r.date).slice(5, 7) - 1, +dd).getDay()] || ''),
+        TS_KINDS[p.kind] || '',
+        p.from || '', p.to || '',
+        p.site || (p.course || ''),
+        (bonus + travel).trim(),
+        extra,
+        p.notes || '',
+      ];
+      ctx.fillStyle = IMG_INK;
+      ctx.font = '600 24px ' + IMG_FONT;
+      cols.forEach((c, i) => {
+        ctx.textAlign = c.a;
+        let txt = vals[i];
+        const maxW = c.w - 18;
+        if (ctx.measureText(txt).width > maxW) {
+          while (txt.length > 1 && ctx.measureText(txt + '…').width > maxW) txt = txt.slice(0, -1);
+          txt += '…';
+        }
+        ctx.fillText(txt, xs[i], y);
+      });
+      y += 26;
+      ctx.strokeStyle = IMG_LINE;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pad, y);
+      ctx.lineTo(W - pad, y);
+      ctx.stroke();
+      y += 30;
+    });
+
+    y += 14;
+    ctx.textAlign = 'right';
+    ctx.fillStyle = IMG_BLUE;
+    ctx.font = '800 28px ' + IMG_FONT;
+    ctx.fillText('إجمالي الساعات: ' + toAr(Math.round(totalH * 10) / 10) + ' ساعة  ·  إجمالي الحوافز: ' +
+      money(totalBonus * RATES.bonus) + ' جنيه  ·  إجمالي بدل السفر: ' + money(totalTravel * RATES.travel) + ' جنيه', W - pad, y + 10);
+    cvFooter(ctx, W, H);
+    return cv;
+  }
+
+  function canvasToBlob(cv) {
+    return new Promise((res) => {
+      cv.toBlob((b) => res(b), 'image/png', 0.95);
+    });
+  }
+  function downloadBlob(blob, name) {
+    try {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+    } catch (e) { toast('مش قادر أحفظ الصورة'); }
+  }
+  async function shareImage(blob, name, title) {
+    const file = new File([blob], name, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: title || 'ابتكار' });
+        return true;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return true;
+      }
+    }
+    downloadBlob(blob, name);
+    toast('اتحمّلت الصورة — ابعتها من واتساب');
+    return false;
+  }
+
   function recordShareText(r) {
     const p = r.payload || {};
     const lines = ['ابتكار — ' + (KIND_LABEL[r.kind] || ''), r.title || ''];
@@ -512,18 +846,36 @@
   async function shareRecord(id) {
     try {
       const d = await api('/api/records/' + encodeURIComponent(id));
-      const text = recordShareText(d.record);
-      if (navigator.share) {
-        try { await navigator.share({ title: d.record.title || 'ابتكار', text }); return; }
-        catch (e) { if (e && e.name === 'AbortError') return; }
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-        toast('اتنسخ السجل — الصقه في واتساب أو أي مكان');
+      const r = d.record;
+      let blob = null;
+      try {
+        const cv = await recordCanvas(r);
+        blob = await canvasToBlob(cv);
+      } catch (e) { blob = null; }
+      if (blob) {
+        const name = 'ابتكار-' + (r.date || todayISO()) + '.png';
+        await shareImage(blob, name, r.title || 'ابتكار');
         return;
       }
-      toast('المتصفح مش بيدعم المشاركة');
+      const text = recordShareText(r);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        toast('اتنسخ نص السجل — الصقه في أي مكان');
+        return;
+      }
+      toast('مش قادر أعمل الصورة');
     } catch (e) { toast(e.message || 'مش قادر أشارك السجل'); }
+  }
+
+  async function exportMonth() {
+    const month = (state.tsExportMonth || todayISO().slice(0, 7));
+    try {
+      const d = await api('/api/records?kind=timesheet');
+      const cv = await monthCanvas(month, d.records || []);
+      const blob = await canvasToBlob(cv);
+      if (!blob) { toast('مش قادر أعمل الصورة'); return; }
+      await shareImage(blob, 'تايم-شيت-' + month + '.png', 'تايم شيت ' + tsMonthName(month));
+    } catch (e) { toast(e.message || 'مش قادر أعمل صورة الشهر'); }
   }
 
   /* ---------- سجل جديد ---------- */
@@ -1065,6 +1417,7 @@
       await refreshMeta();
       await goHome();
       openRecord(d.id);
+      maybeRunPendingUpdate();
     } catch (e) {
       msg.textContent = e.message;
       btn.disabled = false;
@@ -1424,6 +1777,13 @@
     $('#nwBack').addEventListener('click', goHome);
     $('#stBack').addEventListener('click', goHome);
     $('#stOut').addEventListener('click', logout);
+    const upd = $('#stUpdate');
+    if (upd) upd.onclick = async () => {
+      const r = await checkUpdate(true);
+      if (r === 'same') toast('إنت على آخر نسخة (' + APP_VERSION + ')');
+      else if (r === 'reloading') toast('فيه تحديث — بيحدّث…');
+      else toast('مش قادر أتأكد من التحديث دلوقتي');
+    };
     $('#rcBack').addEventListener('click', goHome);
     $('#adBack').addEventListener('click', goHome);
   }
@@ -1499,6 +1859,63 @@
     if (b) b.classList.add('hidden');
   }
 
+  /* ---------- تحديث أوتوماتيك ---------- */
+  const APP_VERSION = '18';
+  function formOpenNow() {
+    const nw = $('#scr-new');
+    const ad = $('#scr-admin');
+    return !!((nw && nw.classList.contains('active')) || (ad && ad.classList.contains('active')));
+  }
+  async function hardReload() {
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch (e) { /* تجاهل */ }
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch (e) { /* تجاهل */ }
+    try { location.reload(); } catch (e) { /* تجاهل */ }
+  }
+  async function checkUpdate(force) {
+    try {
+      const res = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return 'no-file';
+      const d = await res.json();
+      const remote = String((d && d.version) || '');
+      window.__lastVersionCheck = { remote, running: APP_VERSION, at: Date.now() };
+      if (!remote || remote === APP_VERSION) return 'same';
+      if (!force && formOpenNow()) { state.updatePending = remote; return 'deferred'; }
+      let done = '';
+      try { done = sessionStorage.getItem('srv2.updated') || ''; } catch (e) { done = ''; }
+      if (done === remote) return 'already';
+      try { sessionStorage.setItem('srv2.updated', remote); } catch (e) { /* تجاهل */ }
+      await hardReload();
+      return 'reloading';
+    } catch (e) { return 'error'; }
+  }
+  function maybeRunPendingUpdate() {
+    if (!state.updatePending) return;
+    setTimeout(() => { checkUpdate(); }, 900);
+  }
+  try { window.__checkUpdate = checkUpdate; } catch (e) { /* تجاهل */ }
+  try {
+    window.__makeRecordImage = async (id) => {
+      const d = await api('/api/records/' + encodeURIComponent(id));
+      const cv = await recordCanvas(d.record);
+      return cv.toDataURL('image/png');
+    };
+    window.__makeMonthImage = async (month) => {
+      const d = await api('/api/records?kind=timesheet');
+      const cv = await monthCanvas(month, d.records || []);
+      return cv.toDataURL('image/png');
+    };
+  } catch (e) { /* تجاهل */ }
+
   /* سيرفس وركر خاص بالنسخة دي — كاش بنسخة، والشبكة الأول للصفحات */
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     window.addEventListener('load', () => {
@@ -1512,5 +1929,10 @@
   boot().finally(() => {
     const bs = $('#bootSplash');
     if (bs) bs.classList.add('hidden');
+    checkUpdate();
   });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkUpdate();
+  });
+  window.addEventListener('focus', () => { if (!formOpenNow()) checkUpdate(); });
 })();
