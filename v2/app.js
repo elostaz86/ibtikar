@@ -81,6 +81,15 @@
     const v = Math.round(Number(n || 0) * 100) / 100;
     return v.toLocaleString('ar-EG', { maximumFractionDigits: 2 });
   }
+  function setRoute(hash) {
+    try { history.replaceState(null, '', '#' + hash); } catch (e) { /* تجاهل */ }
+  }
+  function parseRoute() {
+    const h = String(location.hash || '').replace(/^#\/?/, '');
+    const parts = h.split('/').filter(Boolean);
+    return { name: parts[0] || '', arg: parts[1] || '' };
+  }
+
   function show(id) {
     $$('.screen').forEach((s) => s.classList.remove('active'));
     const el = $('#' + id);
@@ -177,6 +186,7 @@
 
   async function afterLogin() {
     state.mode = 'hub';
+    setRoute('home');
     state.q = '';
     state.kind = 'survey';
     await refreshMeta();
@@ -185,6 +195,7 @@
 
   function openSettings() {
     if (!state.user) return;
+    setRoute('settings');
     $('#stWho').textContent = state.user.username;
     $('#stName').textContent = state.user.name || '—';
     $('#stUser').textContent = state.user.username;
@@ -201,6 +212,7 @@
     state.kind = 'survey';
     state.grants = [];
     state.byKind = {};
+    setRoute('login');
     show('scr-login');
   }
 
@@ -239,6 +251,7 @@
     $('#hmRole').textContent = ROLE_LABEL[state.user.role] || '';
     if (!state.mode) state.mode = 'hub';
     $('#hmNew').classList.toggle('hidden', state.mode !== 'list');
+    setRoute(state.mode === 'list' ? 'list/' + state.kind : 'home');
     show('scr-home');
     renderHome();
     if (state.mode === 'list') await loadRecords();
@@ -265,7 +278,7 @@
           '<div class="logo-card"><img src="../icon-192.png" alt="ابتكار"></div>' +
           '<div class="brand-line">ابتكار</div>' +
           '<div class="brand-sub">by Mohamed Farag</div>' +
-          '<div class="brand-sub"><span class="num-ltr">+20 102 775 4700</span></div>' +
+          '<div class="brand-sub"><span class="num-ltr">01027754700</span></div>' +
         '</div>' +
         '<div class="home-actions">' +
           '<button class="btn btn-primary btn-wide" id="hubNew">＋ سجل جديد</button>' +
@@ -394,6 +407,7 @@
   function openNew(kind) {
     const kinds = allowedKinds();
     state.newKind = kinds.includes(kind) ? kind : kinds[0];
+    setRoute('new/' + state.newKind);
     show('scr-new');
     renderNew();
   }
@@ -598,6 +612,7 @@
       const d = await api('/api/records/' + encodeURIComponent(id));
       const r = d.record;
       const p = r.payload || {};
+      setRoute('record/' + encodeURIComponent(id));
       $('#rcTitle').textContent = r.title || id;
       $('#rcSub').textContent = KIND_LABEL[r.kind] + ' · ' + fmtDate(r.date);
       let html = '';
@@ -698,8 +713,9 @@
   }
 
   /* ---------- الإدارة ---------- */
-  function openAdmin() {
-    state.adminTab = 'users';
+  function openAdmin(tab) {
+    state.adminTab = ['users', 'perms', 'import'].includes(tab) ? tab : 'users';
+    setRoute('admin/' + state.adminTab);
     show('scr-admin');
     $('#adWho').textContent = state.user ? (state.user.name + ' · ' + state.user.username) : '';
     paintAdminTabs();
@@ -709,7 +725,7 @@
   function paintAdminTabs() {
     $$('#adTabs .tab').forEach((b) => {
       b.classList.toggle('on', b.getAttribute('data-tab') === state.adminTab);
-      b.onclick = () => { state.adminTab = b.getAttribute('data-tab'); paintAdminTabs(); renderAdmin(); };
+      b.onclick = () => { state.adminTab = b.getAttribute('data-tab'); setRoute('admin/' + state.adminTab); paintAdminTabs(); renderAdmin(); };
     });
   }
 
@@ -913,6 +929,25 @@
     $('#adBack').addEventListener('click', goHome);
   }
 
+  async function restoreRoute() {
+    const r = parseRoute();
+    if (r.name === 'admin' && state.user && state.user.role === 'admin') { openAdmin(r.arg); return; }
+    if (r.name === 'settings') { openSettings(); return; }
+    if (r.name === 'new') { openNew(r.arg); return; }
+    if (r.name === 'list' && r.arg && KIND_LABEL[r.arg]) {
+      state.mode = 'list';
+      state.kind = r.arg;
+      goHome();
+      return;
+    }
+    if (r.name === 'record' && r.arg) {
+      state.mode = 'list';
+      goHome().then(() => openRecord(decodeURIComponent(r.arg)));
+      return;
+    }
+    goHome();
+  }
+
   async function boot() {
     bind();
     if (state.token) {
@@ -921,7 +956,7 @@
         state.user = d.user;
         state.grants = d.grants || [];
         state.byKind = d.byKind || {};
-        goHome();
+        restoreRoute();
         return;
       } catch (e) {
         setToken('');
@@ -929,8 +964,9 @@
     }
     try {
       const h = await api('/api/health');
-      if (h.needsSetup) { show('scr-setup'); return; }
+      if (h.needsSetup) { setRoute('setup'); show('scr-setup'); return; }
     } catch (e) { /* لو السيرفر مش راد، نعرض الدخول */ }
+    setRoute('login');
     show('scr-login');
   }
 
