@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d2c56">
+<title>سيرفي — نسخة السيرفر</title>
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ===== إعداد أول مرة ===== -->
+<section class="screen" id="scr-setup">
+  <div class="auth">
+    <div class="brand">
+      <div class="logo">س</div>
+      <h1>إعداد أول مرة</h1>
+      <p>اعمل حساب المسؤول بتاعك — ده هيبقى حسابك انت بصلاحيات كاملة</p>
+    </div>
+    <div class="card">
+      <form id="setupForm">
+        <div class="field"><label for="suName">اسمك</label><input id="suName" autocomplete="name" required></div>
+        <div class="field"><label for="suUser">اسم المستخدم</label><input id="suUser" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="حروف إنجليزي وأرقام" required></div>
+        <div class="field"><label for="suPass">باسورد</label><input id="suPass" type="password" autocomplete="new-password" placeholder="8 حروف على الأقل" required></div>
+        <button class="btn btn-primary" id="suBtn" type="submit">إنشاء الحساب</button>
+        <div class="msg" id="suMsg"></div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- ===== دخول ===== -->
+<section class="screen" id="scr-login">
+  <div class="auth">
+    <div class="brand">
+      <div class="logo">س</div>
+      <h1>سيرفي</h1>
+      <p>نسخة السيرفر — الدخول للحسابات المصرح لها فقط</p>
+    </div>
+    <div class="card">
+      <form id="loginForm" autocomplete="on">
+        <div class="field">
+          <label for="lgUser">اسم المستخدم</label>
+          <input id="lgUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </div>
+        <div class="field">
+          <label for="lgPass">الباسورد</label>
+          <input id="lgPass" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="btn btn-primary" id="lgBtn" type="submit">دخول</button>
+        <div class="msg" id="lgMsg"></div>
+      </form>
+      <div class="divider">أو</div>
+      <button class="btn btn-ghost" id="lgPasskey">دخول بالبصمة / الوش</button>
+      <p class="hint" style="margin-top:14px">مفيش تسجيل مفتوح. الحساب بيتعمل من مسؤول النظام، وهو اللي بيحدد كل واحد يشوف إيه.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===== تسجيل البصمة أول مرة ===== -->
+<section class="screen" id="scr-passkey">
+  <div class="auth">
+    <div class="brand">
+      <div class="logo">👆</div>
+      <h1>سجّل البصمة أو الوش</h1>
+      <p>خطوة مطلوبة مرة واحدة بعد أول دخول</p>
+    </div>
+    <div class="card">
+      <p class="hint">من المرة الجاية هتدخل ببصمة إيدك أو بوشك من غير ما تكتب باسورد. الباسورد بيفضل موجود كخطة احتياطية.</p>
+      <div style="height:14px"></div>
+      <button class="btn btn-primary" id="pkRegBtn">سجّل البصمة / الوش دلوقتي</button>
+      <div class="msg" id="pkMsg"></div>
+      <div style="height:10px"></div>
+      <button class="btn btn-ghost" id="pkLogout">خروج</button>
+    </div>
+  </div>
+</section>
+
+<!-- ===== الرئيسية ===== -->
+<section class="screen" id="scr-home">
+  <div class="topbar">
+    <div class="who"><b id="hmName">—</b><span id="hmRole"></span></div>
+    <button class="btn btn-sm btn-soft hidden" id="hmAdmin">إدارة</button>
+    <button class="btn btn-sm btn-ghost" id="hmOut">خروج</button>
+  </div>
+  <div class="tabs" id="hmTabs"></div>
+  <div class="search"><input id="hmSearch" placeholder="دوّر برقم الموقع أو التاريخ…"></div>
+  <div class="list" id="hmList"></div>
+</section>
+
+<!-- ===== سجل ===== -->
+<section class="screen" id="scr-record">
+  <div class="topbar">
+    <button class="btn btn-sm btn-ghost" id="rcBack">رجوع</button>
+    <div class="who"><b id="rcTitle">—</b><span id="rcSub"></span></div>
+  </div>
+  <div id="rcBody"></div>
+</section>
+
+<!-- ===== إدارة ===== -->
+<section class="screen" id="scr-admin">
+  <div class="topbar">
+    <button class="btn btn-sm btn-ghost" id="adBack">رجوع</button>
+    <div class="who"><b>الإدارة</b><span id="adWho"></span></div>
+  </div>
+  <div class="tabs" id="adTabs">
+    <button class="tab on" data-tab="users">المستخدمون</button>
+    <button class="tab" data-tab="perms">الصلاحيات</button>
+    <button class="tab" data-tab="import">استيراد البيانات</button>
+  </div>
+  <div id="adBody"></div>
+</section>
+
+<div class="toast" id="toast"></div>
+<script src="webauthn.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
