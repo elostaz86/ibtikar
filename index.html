@@ -537,6 +537,7 @@ async function saveSurvey(sv){
   try {
     const copy = clone(sv);
     await dbTx("readwrite", st => st.put(copy));
+    try { statOnce("servefy:st:saved:" + sv.id, "report_saved"); } catch(e){}
     return true;
   } catch(e){ /* fallback */ }
   const list = lsRead().filter(x => x.id !== sv.id);
@@ -728,6 +729,7 @@ async function addPhotos(files){
       const p = await compressPhoto(f);
       cur.photos.push(p);
       renderPhotos();
+      statBump("photo_added");
     } catch(e){ console.warn("photo failed", e); }
   }
   const added = cur.photos.length - before;
@@ -1703,6 +1705,40 @@ function openIconSheet(){
   $("iconSheet").classList.remove("hidden");
 }
 
+/* =====================  عدّادات استخدام مجهولة  ===================== */
+const STAT_NS = "servefy-ibtikar";
+const STAT_BASE = "https://abacus.jasoncameron.dev/hit/" + STAT_NS + "/";
+let STAT_SENT = [];
+function statBump(key){
+  try {
+    if(!key) return;
+    if(typeof navigator !== "undefined" && navigator.onLine === false) return;
+    const url = STAT_BASE + encodeURIComponent(key);
+    const ctl = (window.AbortController ? new AbortController() : null);
+    const tid = setTimeout(() => { try { if(ctl) ctl.abort(); } catch(e){} }, 3500);
+    const pr = fetch(url, {mode:"cors", cache:"no-store", keepalive:true,
+                           signal: ctl ? ctl.signal : undefined});
+    if(pr && pr.then){
+      pr.then(() => { clearTimeout(tid); STAT_SENT.push(key); })
+        .catch(() => { clearTimeout(tid); });
+    } else { clearTimeout(tid); }
+  } catch(e){ /* العدّاد عمره ما يوقف الأبليكيشن */ }
+}
+function statOnce(flag, key){
+  try {
+    if(localStorage.getItem(flag)) return;
+    localStorage.setItem(flag, "1");
+  } catch(e){ return; }
+  statBump(key);
+}
+function statsInit(){
+  try {
+    const d = todayISO();
+    statOnce("servefy:st:dev", "devices");
+    statOnce("servefy:st:open:" + d, "open_" + d);
+  } catch(e){}
+}
+
 /* =====================  قفل PIN  ===================== */
 const LOCK_KEY = "servefy:lock";
 let lockMode = "enter", lockBuf = "", lockTmp = "", lockReady = false;
@@ -1783,6 +1819,7 @@ async function handlePin(){
     const ok = setLockData({v:1, salt:salt, ph:await hashStr(pin + "|" + salt),
                             rsalt:rsalt, rh:await hashStr(rec + "|" + rsalt), ts:Date.now()});
     if(!ok){ toast("المتصفح مش بيسمح بالحفظ — القفل مش هيشتغل"); unlockApp(); return; }
+    statOnce("servefy:st:pinset", "pin_set");
     showRecovery(rec);
     return;
   }
@@ -2008,6 +2045,7 @@ async function burnPhoto(p, idx){
 }
 async function shareReport(){
   if(!cur) return;
+  statBump("export");
   const doc = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<title>' + esc(surveyTitle(cur)) + '</title><style>body{margin:0;padding:16px;background:#fff}'
@@ -2019,6 +2057,7 @@ async function shareReport(){
 }
 async function sharePhotos(){
   if(!cur) return;
+  statBump("export");
   if(!cur.photos.length){ toast("مفيش صور في السيرفي"); return; }
   toast("بنجهّز الصور...");
   const files = [];
@@ -2032,6 +2071,7 @@ async function sharePhotos(){
 }
 async function saveSurveyFile(){
   if(!cur) return;
+  statBump("export");
   const data = {app:"servefy", v:1, id:cur.id, date:cur.date, f:cur.f, notes:cur.notes,
     photos:cur.photos.map(p => ({id:p.id, src:p.src, w:p.w, h:p.h, marks:p.marks || []})),
     createdAt:cur.createdAt, updatedAt:Date.now()};
@@ -2043,6 +2083,7 @@ async function saveSurveyFile(){
 }
 function printReport(){
   if(!cur) return;
+  statBump("export");
   const old = document.title;
   document.title = baseName(cur);
   $("printRoot").innerHTML = "<style>" + REPORT_CSS + "</style>" + reportHTML(cur);
@@ -2065,6 +2106,7 @@ function closeSheet(){ $("sheetWrap").classList.add("hidden"); }
 function init(){
   initIcons();
   preloadIcons();
+  try { statsInit(); } catch(e){}
   $("logoImg").src = LOGO;
   checkStorage();
   try { lockInit(); } catch(e){ console.warn("lock", e); }
