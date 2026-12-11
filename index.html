@@ -515,14 +515,8 @@ body.me-on .topbar{padding-top:8px}
       </div>
     </div>
     <div class="section">
-      <div class="section-head">الدخول بالبصمة أو الوجه</div>
       <div class="card">
-        <div class="note-sm" id="bioMsg">تقدر تدخل بالبصمة أو الوجه بدل ما تكتب الرقم السري كل مرة.</div>
-        <button class="btn btn-primary btn-wide" id="btnBioSet" style="margin-top:10px"><span class="ic" data-i="check"></span>تشغيل البصمة أو الوجه</button>
-        <button class="btn btn-soft btn-wide hidden" id="btnBioOff" style="margin-top:8px"><span class="ic" data-i="trash"></span>إيقاف البصمة</button>
-        <button class="btn btn-ghost btn-wide hidden" id="btnBioRetry" style="margin-top:8px"><span class="ic" data-i="check"></span>جرّب تاني</button>
-        <button class="btn btn-ghost btn-wide hidden" id="btnBioChrome" style="margin-top:8px"><span class="ic" data-i="share"></span>افتح في كروم</button>
-        <div class="note-sm" id="bioDiag" style="opacity:.8;margin-top:8px"></div>
+        <div class="note-sm" style="opacity:.7">الدخول بالبصمة أو الوجه — متاح قريبًا</div>
       </div>
     </div>
     <div class="section">
@@ -971,8 +965,6 @@ body.me-on .topbar{padding-top:8px}
     <div class="lock-msg" id="lockMsg"></div>
     <div class="keypad" id="keypad"></div>
     <button class="lock-link hidden" id="lockForgotBtn">نسيت الرقم؟</button>
-    <button class="lock-bio hidden" id="btnBioLogin"><span class="ic" data-i="check"></span>دخول بالبصمة أو الوجه</button>
-    <div class="lock-hint hidden" id="lockBioHint">البصمة مش بتشتغل جوه متصفح التطبيقات — افتح من كروم أو من الأيقونة، أو اكتب الرقم السري.</div>
   </div>
   <div class="panel hidden" id="lockPanel"></div>
 </div>
@@ -1039,15 +1031,6 @@ body.me-on .topbar{padding-top:8px}
     <p class="note-sm" id="tsRemindTxt" style="margin:0 0 12px;line-height:1.8"></p>
     <button class="btn btn-primary btn-wide" id="tsRemindGo" style="margin-bottom:8px"><span class="ic" data-i="clock"></span>سجّل النهارده</button>
     <button class="btn btn-soft btn-wide" id="tsRemindLater">بعدين</button>
-  </div>
-</div>
-
-<div class="txtdlg hidden" id="bioAskSheet">
-  <div class="txtbox">
-    <h4>تحب تدخل بالبصمة أو الوجه؟</h4>
-    <p class="note-sm" style="margin:0 0 12px;line-height:1.8">بدل ما تكتب الرقم السري كل مرة، تقدر تدخل ببصمة إصبعك أو وشك. الرقم السري هيفضل شغال كخطة بديلة.</p>
-    <button class="btn btn-primary btn-wide" id="bioAskGo" style="margin-bottom:8px">شغّلها</button>
-    <button class="btn btn-soft btn-wide" id="bioAskLater">بعدين</button>
   </div>
 </div>
 
@@ -2761,7 +2744,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "4.1.4";
+const APP_VERSION = "4.1.5";
 const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false, updNoNew = false;
 
@@ -2880,7 +2863,6 @@ function unlockApp(){
   lockBuf = ""; lockTmp = "";
   paintMeBar();
   setTimeout(() => { try { bkRemind().catch(() => {}); } catch(e){} }, 1200);
-  setTimeout(() => { try { bioMaybeAsk(); } catch(e){} }, 2200);
 }
 function lockInit(){
   buildKeypad();
@@ -5204,34 +5186,9 @@ function bioPaint(){
   }
 }
 async function bioInit(){
-  bioPaint();
-  const sb = $("btnBioSet");
-  if(sb) sb.addEventListener("click", () => { bioEnroll(); });
-  const so = $("btnBioOff");
-  if(so) so.addEventListener("click", () => {
-    if(!confirm("هيتوقف الدخول بالبصمة. الرقم السري هيفضل شغال. متأكد؟")) return;
-    bioClear();
-    bioPaint();
-    toast("البصمة اتوقفت");
-  });
-  const lb = $("btnBioLogin");
-  if(lb) lb.addEventListener("click", () => { bioLogin(); });
-  const ch = $("btnBioChrome");
-  if(ch) ch.addEventListener("click", () => { try { location.href = chromeIntent(); } catch(e){} });
-  const rt = $("btnBioRetry");
-  if(rt) rt.addEventListener("click", () => { bioShowRetry(false); bioEnroll(); });
-  try { bioDiag(); } catch(e){}
-  const askGo = $("bioAskGo");
-  if(askGo) askGo.addEventListener("click", () => {
-    $("bioAskSheet").classList.add("hidden");
-    try { localStorage.setItem(BIO_ASK_KEY, "1"); } catch(e){}
-    bioEnroll();
-  });
-  const askLater = $("bioAskLater");
-  if(askLater) askLater.addEventListener("click", () => {
-    $("bioAskSheet").classList.add("hidden");
-    try { localStorage.setItem(BIO_ASK_KEY, "1"); } catch(e){}
-  });
+  /* البصمة متوقفة دلوقتي من الواجهة (متاح قريبًا) — الكود موجود ومتوصّل، بيتفعّل لما نرجع القسم.
+     مفيش أي محاولة WebAuthn تلقائية، والرقم السري هو الدخول الوحيد. */
+  try { bioPaint(); } catch(e){}
 }
 /* بعد أول دخول بالرقم السري: نسأله مرة واحدة بس لو الجهاز بيدعم البصمة */
 async function bioMaybeAsk(){
