@@ -249,6 +249,9 @@ h1,h2,h3,p{margin:0}
 .field select:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(28,86,168,.10)}
 .date-hint{font-size:11.5px;color:#6b7789;margin-top:6px;text-align:right;direction:rtl}
 
+.lock-bio{margin-top:14px;background:#fff;color:#0d2c56;border-radius:14px;padding:12px 20px;font-weight:900;font-size:14px;display:flex;align-items:center;gap:8px}
+.lock-bio:active{transform:scale(.98)}
+
 /* ---------- ملخص الفلوس المتوقعة ---------- */
 .pay-card{margin:0 12px 10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .pay-title{font-size:13px;font-weight:900;color:#0d2c56;margin-bottom:4px}
@@ -508,6 +511,14 @@ body.me-on .topbar{padding-top:8px}
         </div>
         <div class="note-sm" id="bkLast"></div>
         <input type="file" id="fileRestore" accept=".json,application/json" class="hidden">
+      </div>
+    </div>
+    <div class="section">
+      <div class="section-head">الدخول بالبصمة أو الوجه</div>
+      <div class="card">
+        <div class="note-sm" id="bioMsg">تقدر تدخل بالبصمة أو الوجه بدل ما تكتب الرقم السري كل مرة.</div>
+        <button class="btn btn-primary btn-wide" id="btnBioSet" style="margin-top:10px"><span class="ic" data-i="check"></span>تشغيل البصمة أو الوجه</button>
+        <button class="btn btn-soft btn-wide hidden" id="btnBioOff" style="margin-top:8px"><span class="ic" data-i="trash"></span>إيقاف البصمة</button>
       </div>
     </div>
     <div class="section">
@@ -956,6 +967,7 @@ body.me-on .topbar{padding-top:8px}
     <div class="lock-msg" id="lockMsg"></div>
     <div class="keypad" id="keypad"></div>
     <button class="lock-link hidden" id="lockForgotBtn">نسيت الرقم؟</button>
+    <button class="lock-bio hidden" id="btnBioLogin"><span class="ic" data-i="check"></span>دخول بالبصمة أو الوجه</button>
   </div>
   <div class="panel hidden" id="lockPanel"></div>
 </div>
@@ -1022,6 +1034,15 @@ body.me-on .topbar{padding-top:8px}
     <p class="note-sm" id="tsRemindTxt" style="margin:0 0 12px;line-height:1.8"></p>
     <button class="btn btn-primary btn-wide" id="tsRemindGo" style="margin-bottom:8px"><span class="ic" data-i="clock"></span>سجّل النهارده</button>
     <button class="btn btn-soft btn-wide" id="tsRemindLater">بعدين</button>
+  </div>
+</div>
+
+<div class="txtdlg hidden" id="bioAskSheet">
+  <div class="txtbox">
+    <h4>تحب تدخل بالبصمة أو الوجه؟</h4>
+    <p class="note-sm" style="margin:0 0 12px;line-height:1.8">بدل ما تكتب الرقم السري كل مرة، تقدر تدخل ببصمة إصبعك أو وشك. الرقم السري هيفضل شغال كخطة بديلة.</p>
+    <button class="btn btn-primary btn-wide" id="bioAskGo" style="margin-bottom:8px">شغّلها</button>
+    <button class="btn btn-soft btn-wide" id="bioAskLater">بعدين</button>
   </div>
 </div>
 
@@ -2735,7 +2756,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "4.0.3";
+const APP_VERSION = "4.1.0";
 const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false, updNoNew = false;
 
@@ -2854,6 +2875,7 @@ function unlockApp(){
   lockBuf = ""; lockTmp = "";
   paintMeBar();
   setTimeout(() => { try { bkRemind().catch(() => {}); } catch(e){} }, 1200);
+  setTimeout(() => { try { bioMaybeAsk(); } catch(e){} }, 2200);
 }
 function lockInit(){
   buildKeypad();
@@ -4984,6 +5006,160 @@ function pushInit(){
   if(b) b.addEventListener("click", () => { pushEnable(); });
   pushPaint();
 }
+/* =====================  الدخول بالبصمة أو الوجه (WebAuthn)  ===================== */
+const BIO_KEY = "servefy:bio";
+const BIO_ASK_KEY = "servefy:bioask";
+
+function bioSupported(){
+  return !!(window.PublicKeyCredential && navigator.credentials
+    && typeof navigator.credentials.create === "function"
+    && typeof navigator.credentials.get === "function");
+}
+async function bioPlatformOK(){
+  try {
+    if(!bioSupported()) return false;
+    if(typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== "function") return true;
+    return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+  } catch(e){ return false; }
+}
+function bioGet(){
+  try {
+    const o = JSON.parse(localStorage.getItem(BIO_KEY) || "null");
+    return (o && o.id) ? o : null;
+  } catch(e){ return null; }
+}
+function bioSet(o){
+  try { localStorage.setItem(BIO_KEY, JSON.stringify(o)); return true; } catch(e){ return false; }
+}
+function bioClear(){
+  try { localStorage.removeItem(BIO_KEY); } catch(e){}
+}
+function bioB64(buf){
+  const b = new Uint8Array(buf);
+  let s = "";
+  for(let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function bioUnb64(str){
+  const s = String(str).replace(/-/g, "+").replace(/_/g, "/");
+  const pad = s + "===".slice((s.length + 3) % 4);
+  const bin = atob(pad);
+  const out = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function bioRand(n){
+  const a = new Uint8Array(n);
+  crypto.getRandomValues(a);
+  return a;
+}
+function bioMsg(t, bad){
+  const el = $("bioMsg");
+  if(!el) return;
+  el.textContent = t || "";
+  el.style.color = bad ? "#d33a3a" : "#6b7789";
+}
+async function bioEnroll(){
+  if(!bioSupported()){ bioMsg("المتصفح ده مش بيدعم البصمة — استخدم الرقم السري.", true); return; }
+  const ok = await bioPlatformOK();
+  if(!ok){ bioMsg("الجهاز ده مش فيه بصمة أو وش متاح للمتصفح — استخدم الرقم السري.", true); return; }
+  try {
+    const p = PROFILE.get();
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge: bioRand(32),
+        rp: { name: "سيرفي", id: location.hostname },
+        user: {
+          id: bioRand(16),
+          name: (p.empno || "servefy") + "@servefy",
+          displayName: p.name || "سيرفي"
+        },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
+        timeout: 60000,
+        attestation: "none"
+      }
+    });
+    if(!cred || !cred.rawId){ bioMsg("مقدرتش أسجل البصمة — جرّب تاني.", true); return; }
+    const okSet = bioSet({ id: bioB64(cred.rawId), ts: Date.now() });
+    if(!okSet){ bioMsg("المتصفح مش بيسمح بالحفظ.", true); return; }
+    try { localStorage.setItem(BIO_ASK_KEY, "1"); } catch(e){}
+    bioPaint();
+    toast("البصمة اتشغلت");
+  } catch(e){
+    bioMsg("مقدرتش أسجل البصمة — ممكن تكون لغيت العملية.", true);
+  }
+}
+async function bioLogin(){
+  const rec = bioGet();
+  if(!rec){ toast("البصمة مش متشغلة"); return; }
+  try {
+    const res = await navigator.credentials.get({
+      publicKey: {
+        challenge: bioRand(32),
+        rpId: location.hostname,
+        allowCredentials: [{ type: "public-key", id: bioUnb64(rec.id) }],
+        userVerification: "required",
+        timeout: 60000
+      }
+    });
+    if(res && res.id){ unlockApp(); }
+    else { toast("مقدرتش أتحقق — استخدم الرقم السري"); }
+  } catch(e){
+    toast("مقدرتش أتحقق — استخدم الرقم السري");
+  }
+}
+function bioPaint(){
+  const rec = bioGet();
+  const on = !!rec;
+  const sb = $("btnBioSet"), so = $("btnBioOff"), lb = $("btnBioLogin");
+  if(sb) sb.classList.toggle("hidden", on);
+  if(so) so.classList.toggle("hidden", !on);
+  if(lb) lb.classList.toggle("hidden", !on);
+  const m = $("bioMsg");
+  if(m){
+    if(on) bioMsg("البصمة أو الوجه شغالة على الجهاز ده. الرقم السري لسه شغال كخطة بديلة.");
+    else if(!bioSupported()) bioMsg("المتصفح ده مش بيدعم البصمة — استخدم الرقم السري.", true);
+  }
+}
+async function bioInit(){
+  bioPaint();
+  const sb = $("btnBioSet");
+  if(sb) sb.addEventListener("click", () => { bioEnroll(); });
+  const so = $("btnBioOff");
+  if(so) so.addEventListener("click", () => {
+    if(!confirm("هيتوقف الدخول بالبصمة. الرقم السري هيفضل شغال. متأكد؟")) return;
+    bioClear();
+    bioPaint();
+    toast("البصمة اتوقفت");
+  });
+  const lb = $("btnBioLogin");
+  if(lb) lb.addEventListener("click", () => { bioLogin(); });
+  const askGo = $("bioAskGo");
+  if(askGo) askGo.addEventListener("click", () => {
+    $("bioAskSheet").classList.add("hidden");
+    try { localStorage.setItem(BIO_ASK_KEY, "1"); } catch(e){}
+    bioEnroll();
+  });
+  const askLater = $("bioAskLater");
+  if(askLater) askLater.addEventListener("click", () => {
+    $("bioAskSheet").classList.add("hidden");
+    try { localStorage.setItem(BIO_ASK_KEY, "1"); } catch(e){}
+  });
+}
+/* بعد أول دخول بالرقم السري: نسأله مرة واحدة بس لو الجهاز بيدعم البصمة */
+async function bioMaybeAsk(){
+  try {
+    if(bioGet()) return;
+    try { if(localStorage.getItem(BIO_ASK_KEY) === "1") return; } catch(e){}
+    if(!bioSupported()) return;
+    const ok = await bioPlatformOK();
+    if(!ok) return;
+    try { localStorage.setItem(BIO_ASK_KEY, "1"); } catch(e){}
+    const sh = $("bioAskSheet");
+    if(sh) sh.classList.remove("hidden");
+  } catch(e){}
+}
 
 /* =====================  التقرير والتصدير  ===================== */
 const REPORT_CSS = ''
@@ -5166,6 +5342,7 @@ function init(){
   try { opsInit(); } catch(e){ console.warn("ops", e); }
   try { bkInit(); } catch(e){ console.warn("bk", e); }
   try { pushInit(); } catch(e){ console.warn("push", e); }
+  try { bioInit(); } catch(e){ console.warn("bio", e); }
   ["fDate","tsDate","hoDate","cuDate"].forEach(id => {
     const el = $(id);
     if(!el) return;
