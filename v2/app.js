@@ -3673,7 +3673,7 @@ const CU_FORM_ITEMS = [
     const base = Number(state.user && state.user.salary || 0);
     out.rates = rates;
     out.expected5 = base ? Math.max(0, base - Math.round(out.leaveDays * base / 30)) : 0;
-    out.expected20 = Math.round(out.bonusCount * rates.bonus + out.travelDays * rates.travel);
+    out.expected20 = Math.round((Number(out.bonusCount) || 0) * (Number(rates.bonus) || 0) + (Number(out.travelDays) || 0) * (Number(rates.travel) || 0));
     out.total = out.expected5 + out.expected20;
     out.hasData = !!(out.sites || out.workDays || out.bonusCount || out.travelDays || out.extraDays);
     return out;
@@ -3683,8 +3683,8 @@ const CU_FORM_ITEMS = [
       ['الشهر', tsMonthName(d.month)],
       ['عدد المواقع', toAr(d.sites)],
       ['أيام الحضور', toAr(d.workDays) + ' يوم'],
-      ['حوافز الإنتاج', toAr(d.bonusCount) + ' × ' + money(d.rates.bonus) + ' = ' + money(d.bonusCount * d.rates.bonus) + ' جنيه'],
-      ['أيام البدل', toAr(d.travelDays) + ' يوم × ' + money(d.rates.travel) + ' = ' + money(d.travelDays * d.rates.travel) + ' جنيه'],
+      ['حوافز الإنتاج', toAr(d.bonusCount) + ' × ' + money(Number(d.rates.bonus) || 0) + ' = ' + money((Number(d.bonusCount) || 0) * (Number(d.rates.bonus) || 0)) + ' جنيه'],
+      ['أيام البدل', toAr(d.travelDays) + ' يوم × ' + money(Number(d.rates.travel) || 0) + ' = ' + money((Number(d.travelDays) || 0) * (Number(d.rates.travel) || 0)) + ' جنيه'],
       ['أيام الإضافي', toAr(d.extraDays) + ' يوم (أيام مش فلوس)'],
       ['إجازات من الراتب', toAr(d.leaveDays) + ' يوم'],
       ['المتوقع يوم ٥', d.expected5 ? money(d.expected5) + ' جنيه' : 'حدد راتبك الأساسي'],
@@ -3739,6 +3739,7 @@ const CU_FORM_ITEMS = [
     try {
       const d = await summaryData(m);
       state.summary = d;
+      try { window.__summaryDbg = d; } catch (e0) { /* تجاهل */ }
       if (body) {
         body.innerHTML = (d.hasData ? summaryHTML(d) : '<div class="sheet"><h3>ملخص ' + esc(tsMonthName(m)) + '</h3><div class="hint">مفيش بيانات للشهر ده.</div></div>') +
           '<div class="row" style="gap:8px;margin-top:10px">' +
@@ -4026,7 +4027,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '37';
+  const APP_VERSION = '38';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
