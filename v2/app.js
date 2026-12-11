@@ -4027,7 +4027,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '38';
+  const APP_VERSION = '39';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');

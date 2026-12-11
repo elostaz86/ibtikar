@@ -1,15 +1,15 @@
 /* ابتكار — سيرفس وركر
    القاعدة: أي تحديث للواجهة لازم يغيّر SW_VERSION، وده بيغيّر اسم الكاش
    فالمتصفح مايستخدمش نسخة قديمة من الملفات. */
-const SW_VERSION = 'v2-38';
+const SW_VERSION = 'v2-39';
 const CACHE = 'servefy-' + SW_VERSION;
 const ASSETS = [
   './',
-  './index.html?v=38',
-  './app.js?v=38',
-  './editor.js?v=38',
-  './styles.css?v=38',
-  './webauthn.js?v=38',
+  './index.html?v=39',
+  './app.js?v=39',
+  './editor.js?v=39',
+  './styles.css?v=39',
+  './webauthn.js?v=39',
   './manifest.json'
 ];
 
@@ -44,7 +44,7 @@ self.addEventListener('fetch', (e) => {
         })
         .catch(() => caches.match(req).then((r) => {
           if (r) return r;
-          return caches.match('./index.html?v=38').then((x) => x || caches.match('./index.html'));
+          return caches.match('./index.html?v=39').then((x) => x || caches.match('./index.html'));
         }))
     );
     return;
@@ -79,9 +79,11 @@ try {
     messaging.onBackgroundMessage((payload) => {
       const n = (payload && (payload.notification || {})) || {};
       const d = (payload && payload.data) || {};
-      const title = n.title || d.title || 'ابتكار';
-      const body = n.body || d.body || '';
-      self.registration.showNotification(title, { body, icon: './icon-192.png', badge: './icon-192.png', data: d });
+      /* لو الرسالة فيها notification block، Firebase بيعرضها لوحده — منعرضهاش تاني */
+      if (n && (n.title || n.body)) return;
+      /* رسائل data-only: اسم التطبيق دايمًا «ابتكار» */
+      const body = d.body || d.message || '';
+      self.registration.showNotification('ابتكار', { body, icon: './icon-192.png', badge: './icon-192.png', data: d });
     });
   }
 } catch (e) { /* مفيش نت أو Firebase مش متاح — نتجاهل */ }
