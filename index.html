@@ -662,6 +662,7 @@ body.me-on .topbar{padding-top:8px}
           <div class="field hidden" id="tsBonusNumWrap">
             <label for="tsBonusNum">العدد</label>
             <select id="tsBonusNum">
+              <option value="0.5">٠٫٥</option>
               <option value="1">١</option>
               <option value="1.5">١٫٥</option>
               <option value="2">٢</option>
@@ -683,6 +684,7 @@ body.me-on .topbar{padding-top:8px}
           <div class="field hidden" id="tsTravelNumWrap">
             <label for="tsTravelNum">العدد</label>
             <select id="tsTravelNum">
+              <option value="0.5">٠٫٥</option>
               <option value="1">١</option>
               <option value="1.5">١٫٥</option>
               <option value="2">٢</option>
@@ -700,11 +702,28 @@ body.me-on .topbar{padding-top:8px}
           </div>
           <div class="field">
             <label for="tsExtra">يوم إضافي</label>
-            <input id="tsExtra" maxlength="40" placeholder="نص حر">
+            <select id="tsExtra">
+              <option value="">بدون</option>
+              <option value="0.5">٠٫٥</option>
+              <option value="1">١</option>
+              <option value="1.5">١٫٥</option>
+              <option value="2">٢</option>
+              <option value="2.5">٢٫٥</option>
+              <option value="3">٣</option>
+              <option value="3.5">٣٫٥</option>
+              <option value="4">٤</option>
+              <option value="4.5">٤٫٥</option>
+              <option value="5">٥</option>
+            </select>
           </div>
           <div class="field">
             <label for="tsExtraWhy">سبب اليوم الإضافي</label>
-            <input id="tsExtraWhy" maxlength="80" placeholder="نص حر">
+            <select id="tsExtraWhy">
+              <option value="">بدون</option>
+              <option value="تطبيق">تطبيق</option>
+              <option value="بونص">بونص</option>
+              <option value="عمل في إجازة رسمية">عمل في إجازة رسمية</option>
+            </select>
           </div>
         </div>
       </div>
@@ -853,6 +872,17 @@ body.me-on .topbar{padding-top:8px}
       <button class="btn btn-ghost" id="tsGuardBack">رجوع</button>
       <button class="btn btn-primary" id="tsGuardGo">تصدير على أي حال</button>
     </div>
+  </div>
+</div>
+
+
+<div class="txtdlg hidden" id="waSheet">
+  <div class="txtbox">
+    <h4>تبعت على أنهي واتساب؟</h4>
+    <p class="note-sm" style="margin:0 0 10px">النص بس. الصورة بتروح من زرار «مشاركة».</p>
+    <button class="btn btn-primary btn-wide" id="waNormal" style="margin-bottom:8px">واتساب</button>
+    <button class="btn btn-ghost btn-wide" id="waBiz" style="margin-bottom:8px">واتساب بيزنس</button>
+    <button class="btn btn-soft btn-wide" id="waCancel">إغلاق</button>
   </div>
 </div>
 
@@ -2515,7 +2545,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "3.1.0";
+const APP_VERSION = "3.2.0";
 let updReady = false;
 
 function updSetReady(on){
@@ -2591,7 +2621,7 @@ function lockInit(){
 const TS_KEY = "servefy:timesheet";
 const TS_MONTHS_AR = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
 const TS_KINDS = { work:"يوم عمل", phone:"على تليفون", off_bal:"إجازة رصيد", off_alt:"إجازة بديلة", off_week:"إجازة أسبوعية" };
-const TS_BONUS = { "1":"١", "1.5":"١٫٥", "2":"٢", "2.5":"٢٫٥", "3":"٣", "3.5":"٣٫٥", "4":"٤", "4.5":"٤٫٥", "5":"٥" };
+const TS_BONUS = { "0.5":"٠٫٥", "1":"١", "1.5":"١٫٥", "2":"٢", "2.5":"٢٫٥", "3":"٣", "3.5":"٣٫٥", "4":"٤", "4.5":"٤٫٥", "5":"٥" };
 
 function tsKindOf(d){ return (d && TS_KINDS[d.kind]) ? d.kind : "work"; }
 function tsKindLabel(d){ return TS_KINDS[tsKindOf(d)]; }
@@ -2748,7 +2778,7 @@ function tsRowVals(r){
     work ? tsBonusCell(r) : "",
     work ? tsTravelCell(r) : "",
     work ? (tsTravelCell(r) ? (r.gov || "") : "") : "",
-    work ? (r.extra || "") : "",
+    work ? (TS_BONUS[String(r.extra || "")] || "") : "",
     work ? (r.extraWhy || "") : "",
     r.notes || ""
   ];
@@ -3376,6 +3406,7 @@ async function opsDownloadFile(file, name){
 async function opsShare(kind, id, mode){
   const rec = opsFind(kind, id);
   if(!rec){ toast("مش لاقي العنصر"); return; }
+  if(mode === "wa"){ opsWhatsAppSheet(opsText(kind, rec)); return; }
   let pack = null;
   try { pack = await opsBuildFile(kind, rec); }
   catch(e){ pack = null; }
@@ -3388,58 +3419,49 @@ async function opsShare(kind, id, mode){
   const canFiles = !!(navigator.canShare && navigator.canShare({ files: [file] }));
   if(canFiles){
     try {
-      const payload = mode === "wa"
-        ? { files: [file], title: base, text: shortText }
-        : { files: [file], title: base };
-      await navigator.share(payload);
+      await navigator.share({ files: [file], title: base });
       return;
     } catch(e){
       if(e && e.name === "AbortError") return;
     }
   }
-  if(mode === "wa"){ opsWhatsApp(opsText(kind, rec)); return; }
+  if(mode === "wa"){ opsWhatsAppSheet(opsText(kind, rec)); return; }
   await opsDownloadFile(file, base + ".jpg");
 }
 
-/* ---------- واتساب: يخلي أندرويد يسأل يفتح أنهي واتساب ---------- */
-function waIntent(text){
-  return "intent://send?text=" + encodeURIComponent(text) + "#Intent;scheme=whatsapp;end";
+/* ---------- واتساب: اختيار واتساب أو واتساب بيزنس ---------- */
+let waPending = "";
+function waIntentFor(pkg, text){
+  return "intent://send?text=" + encodeURIComponent(text) + "#Intent;scheme=whatsapp;package=" + pkg + ";end";
 }
 function waLink(text){
   return "https://wa.me/?text=" + encodeURIComponent(text);
 }
-function opsIsAndroid(){
-  try { return /Android/i.test(navigator.userAgent || ""); } catch(e){ return false; }
-}
-async function opsWhatsApp(text){
-  const opened = { v: false };
-  if(opsIsAndroid()){
-    try {
-      const a = document.createElement("a");
-      a.href = waIntent(text);
-      a.rel = "noopener";
-      document.body.appendChild(a);
-      a.click();
-      opened.v = true;
-      setTimeout(() => { try { a.remove(); } catch(e){} }, 1500);
-    } catch(e){ opened.v = false; }
-    /* لو مفيش تطبيق فتح، منعتمدش على صفحة خطأ — بنفتح شير شيت الموبايل بالنص */
-    setTimeout(() => {
-      let hidden = false;
-      try { hidden = document.hidden || document.visibilityState === "hidden"; } catch(e){}
-      if(!hidden) opsShareText(text);
-    }, 1400);
-    return;
-  }
-  opsShareText(text);
-}
-async function opsShareText(text){
+function waLaunch(pkg){
+  const text = waPending || "";
+  const url = waIntentFor(pkg, text);
   try {
-    if(navigator.share){ await navigator.share({ text: text }); return; }
-  } catch(e){
-    if(e && e.name === "AbortError") return;
-  }
-  try { window.open(waLink(text), "_blank"); } catch(e){ location.href = waLink(text); }
+    const a = document.createElement("a");
+    a.href = url; a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { try { a.remove(); } catch(e){} }, 1500);
+  } catch(e){}
+  setTimeout(() => {
+    let hidden = false;
+    try { hidden = document.hidden || document.visibilityState === "hidden"; } catch(e){}
+    if(hidden) return;
+    try { window.open(waLink(text), "_blank"); } catch(e){ location.href = waLink(text); }
+  }, 1400);
+}
+function opsWhatsAppSheet(text){
+  waPending = text || "";
+  $("waSheet").classList.remove("hidden");
+}
+function waInit(){
+  $("waNormal").addEventListener("click", () => { $("waSheet").classList.add("hidden"); waLaunch("com.whatsapp"); });
+  $("waBiz").addEventListener("click", () => { $("waSheet").classList.add("hidden"); waLaunch("com.whatsapp.w4b"); });
+  $("waCancel").addEventListener("click", () => { $("waSheet").classList.add("hidden"); });
 }
 
 /* ---------- تسليم موقع ---------- */
@@ -3608,6 +3630,7 @@ function opsInit(){
   $("cuToday").addEventListener("click", () => { $("cuDate").value = tsToday(); paintDateHints(); });
   $("btnCuSave").addEventListener("click", cuSave);
   $("cuDate").addEventListener("change", paintDateHints);
+  waInit();
 }
 
 /* =====================  التقرير والتصدير  ===================== */
