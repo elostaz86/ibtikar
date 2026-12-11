@@ -184,3 +184,10 @@ body,.screen,.list,.hub,.tabs{background:#ffffff}
 .ops-btn .ic{font-size:14px;line-height:1}
 .ops-btn.del{background:#fdecec;color:#c02b2b;border-color:#f6d6d6}
 .ops-btn.wa{background:#e7f8ee;color:#128a4a;border-color:#cfeadd}
+
+/* ---------- منيو «سجل جديد» ---------- */
+.picker{position:fixed;inset:0;background:rgba(10,25,50,.45);display:flex;align-items:flex-end;z-index:80}
+.picker-box{background:#fff;width:100%;border-radius:18px 18px 0 0;padding:16px 14px 22px;
+  display:flex;flex-direction:column;gap:9px;max-height:82vh;overflow:auto;box-shadow:0 -8px 30px rgba(10,25,50,.18)}
+.picker-box h3{font-size:16px;font-weight:900;color:var(--blue-d);margin:2px 4px 6px}
+.btn-danger{background:#fdecec;color:#c02b2b;border-color:#f6d6d6}

@@ -245,7 +245,7 @@
         esc(KIND_LABEL[k]) + (n ? ' <span style="opacity:.75">(' + n + ')</span>' : '') + '</button>';
     }).join('');
     const bk = $('#hmBackHub');
-    if (bk) bk.onclick = () => { state.mode = 'section'; state.section = state.kind; state.q = ''; setRoute('section/' + state.section); renderHome(); };
+    if (bk) bk.onclick = () => { state.mode = 'hub'; state.q = ''; setRoute('home'); renderHome(); };
     $$('#hmTabs .tab[data-kind]').forEach((b) => b.addEventListener('click', () => {
       state.kind = b.getAttribute('data-kind');
       loadRecords();
@@ -259,8 +259,7 @@
     $('#hmName').textContent = state.user.name || state.user.username;
     $('#hmRole').textContent = ROLE_LABEL[state.user.role] || '';
     if (!state.mode) state.mode = 'hub';
-    $('#hmNew').classList.toggle('hidden', state.mode !== 'list');
-    setRoute(state.mode === 'list' ? 'list/' + state.kind : (state.mode === 'section' ? 'section/' + state.section : 'home'));
+    setRoute(state.mode === 'list' ? 'list/' + state.kind : 'home');
     show('scr-home');
     renderHome();
     if (state.mode === 'list') await loadRecords();
@@ -272,50 +271,14 @@
 
   function renderHome() {
     const body = $('#hmBody');
-    $('#hmNew').classList.toggle('hidden', state.mode !== 'list');
     if (state.mode === 'hub') return renderHub(body);
-    if (state.mode === 'section') return renderSection(body);
     return renderList(body);
-  }
-
-  const SEC_LABEL = {
-    survey: { title: 'السيرفيهات', newBtn: 'سيرفي جديد', listBtn: 'السيرفيهات المحفوظة' },
-    timesheet: { title: 'التايم شيت', newBtn: 'تسجيل يوم', listBtn: 'مشاهدة تايم شيت' },
-    custody: { title: 'تصفية العهدة', newBtn: 'تصفية عهدة جديدة', listBtn: 'التصفيات المحفوظة' },
-    handover: { title: 'تسليم موقع', newBtn: 'تسليم موقع جديد', listBtn: 'التسليمات المحفوظة' },
-  };
-
-  function renderSection(body) {
-    const k = state.section;
-    const meta = SEC_LABEL[k] || { title: KIND_LABEL[k] || '', newBtn: 'جديد', listBtn: 'المحفوظات' };
-    const canNew = allowedKinds().includes(k);
-    body.innerHTML =
-      '<div class="hub" style="padding:14px">' +
-        '<div class="row" style="margin-bottom:6px"><button class="btn btn-sm btn-ghost" id="secBackHub">‹ الرئيسية</button></div>' +
-        '<h2 style="font-size:19px;font-weight:900;margin:6px 4px 14px;color:var(--blue-d)">' + esc(meta.title) + '</h2>' +
-        '<div class="home-actions" style="margin-top:0">' +
-          (canNew
-            ? '<button class="btn btn-primary btn-wide" id="secNew">' + esc(meta.newBtn) + '</button>'
-            : '<button class="btn btn-disabled btn-wide" disabled>' + esc(meta.newBtn) + '<span class="soon">متاح قريبًا</span></button>') +
-          '<button class="btn btn-soft btn-wide" id="secList">' + esc(meta.listBtn) + '</button>' +
-        '</div>' +
-      '</div>';
-    $('#secBackHub').onclick = () => { state.mode = 'hub'; setRoute('home'); renderHome(); };
-    const nb = $('#secNew');
-    if (nb) nb.onclick = () => openNew(k);
-    $('#secList').onclick = () => {
-      state.mode = 'list';
-      state.kind = k;
-      renderHome();
-      loadRecords();
-    };
   }
 
   function renderHub(body) {
     const role = state.user.role;
-    let kinds = visibleKinds();
-    if (role === 'tech') kinds = ['survey', 'timesheet', 'custody'];
-    if ((state.byKind || {}).handover > 0 && !kinds.includes('handover')) kinds = kinds.concat(['handover']);
+    const mine = visibleKinds();
+    const all = ['survey', 'timesheet', 'custody', 'handover'];
     body.innerHTML =
       '<div class="hub" style="padding:14px">' +
         '<div class="home" style="text-align:center;max-width:420px;margin:0 auto">' +
@@ -325,22 +288,21 @@
           '<div class="brand-sub"><span class="num-ltr">01027754700</span></div>' +
         '</div>' +
         '<div class="home-actions">' +
-          '<button class="btn btn-primary btn-wide" id="hubNew">＋ سجل جديد</button>' +
-          kinds.map((k) => {
-            const soon = k === 'handover';
-            return soon
-              ? '<button class="btn btn-disabled btn-wide" disabled>' + esc(KIND_LABEL[k]) + '<span class="soon">متاح قريبًا</span></button>'
-              : '<button class="btn btn-soft btn-wide" data-sec="' + k + '">' + esc(KIND_LABEL[k]) + '</button>';
+          all.map((k) => {
+            const open = k === 'handover' ? false : mine.includes(k);
+            if (!open) {
+              return '<button class="btn btn-disabled btn-wide" disabled>' + esc(KIND_LABEL[k]) + '<span class="soon">متاح قريبًا</span></button>';
+            }
+            return '<button class="btn btn-soft btn-wide" data-sec="' + k + '">' + esc(KIND_LABEL[k]) + '</button>';
           }).join('') +
           (role === 'admin' ? '<button class="btn btn-ghost btn-wide" id="hubAdmin">الإدارة</button>' : '') +
           '<button class="btn btn-ghost btn-wide hidden" id="hubInstall">تثبيت التطبيق على الموبايل</button>' +
         '</div>' +
-        (role === 'coordinator' && !kinds.length
+        (role === 'coordinator' && !mine.length
           ? '<p class="hint" style="text-align:center;margin-top:16px">مفيش أقسام مفتوحة لحسابك لسه — كلم مسؤول النظام.</p>'
           : '') +
         '<div class="home-foot">IBTIKAR for Telecommunication Services</div>' +
       '</div>';
-    $('#hubNew').onclick = () => openNew(allowedKinds()[0]);
     const adm = $('#hubAdmin');
     if (adm) adm.onclick = openAdmin;
     const ins = $('#hubInstall');
@@ -349,12 +311,7 @@
       if (installEvt) ins.classList.remove('hidden');
     }
     $$('#hmBody [data-sec]').forEach((btn) => {
-      btn.onclick = () => {
-        state.section = btn.getAttribute('data-sec');
-        state.mode = 'section';
-        setRoute('section/' + state.section);
-        renderHome();
-      };
+      btn.onclick = () => openSectionPicker(btn.getAttribute('data-sec'));
     });
   }
 
@@ -366,7 +323,7 @@
         '<button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>' +
       '</div>' +
       '<div class="list" id="hmList"></div>';
-    $('#hmBackHub').onclick = () => { state.mode = 'section'; state.section = state.kind; state.q = ''; renderHome(); };
+    $('#hmBackHub').onclick = () => { state.mode = 'hub'; state.q = ''; setRoute('home'); renderHome(); };
     paintTabs();
     $('#hmExport').addEventListener('click', exportCurrent);
     let tt = null;
@@ -563,14 +520,6 @@
   }
   const SOON_KINDS = { handover: true };
 
-  function openNew(kind) {
-    const kinds = allowedKinds();
-    state.newKind = kinds.includes(kind) ? kind : kinds[0];
-    setRoute('new/' + state.newKind);
-    show('scr-new');
-    renderNew();
-  }
-
   const inpStyle = 'min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;min-width:0';
   const TS_NUMS = ['0.5', '1', '1.5', '2', '2.5', '3', '3.5', '4', '4.5', '5'];
   const TS_WHY = ['تطبيق', 'بونص', 'عمل في إجازة رسمية', 'نزلة'];
@@ -667,6 +616,42 @@
       const first = $('#nwItems .cu-amt');
       if (first) first.dispatchEvent(new Event('input'));
     }
+  }
+
+  /* سؤال القسم: جديد ولا محفوظ؟ */
+  function openSectionPicker(kind) {
+    const allowed = allowedKinds();
+    const canNew = kind !== 'handover' && allowed.includes(kind);
+    const old = $('#secPicker');
+    if (old) old.remove();
+    const el = document.createElement('div');
+    el.id = 'secPicker';
+    el.className = 'picker';
+    el.innerHTML = '<div class="picker-box">' +
+      '<h3>' + esc(KIND_LABEL[kind] || '') + '</h3>' +
+      (canNew
+        ? '<button class="btn btn-primary btn-wide" data-pick="new">سجل جديد</button>'
+        : '<button class="btn btn-disabled btn-wide" disabled>سجل جديد<span class="soon">متاح قريبًا</span></button>') +
+      '<button class="btn btn-soft btn-wide" data-pick="saved">السجلات المحفوظة</button>' +
+      '<button class="btn btn-ghost btn-wide" data-cancel="1">إلغاء</button>' +
+      '</div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', (ev) => {
+      if (ev.target === el || (ev.target.closest && ev.target.closest('[data-cancel]'))) { el.remove(); return; }
+      const b = ev.target.closest ? ev.target.closest('[data-pick]') : null;
+      if (!b) return;
+      const what = b.getAttribute('data-pick');
+      el.remove();
+      if (what === 'new') openNew(kind);
+      else {
+        state.kind = kind;
+        state.mode = 'list';
+        state.q = '';
+        setRoute('list/' + kind);
+        renderHome();
+        loadRecords();
+      }
+    });
   }
 
   /* ---------- سيرفي ---------- */
@@ -981,7 +966,6 @@
       state.editRec = null;
       toast(editId ? 'اتحدّث السجل' : (k === 'timesheet' ? 'اليوم اتحفظ' : (k === 'custody' ? 'التصفية اتحفظت' : 'اتحفظ السجل')));
       state.kind = k;
-      state.section = k;
       state.mode = 'list';
       await refreshMeta();
       await goHome();
@@ -1179,6 +1163,7 @@
         '<div class="uacts">' +
         '<button class="btn btn-sm btn-ghost" data-act="pass" data-id="' + esc(u.id) + '">باسورد</button>' +
         '<button class="btn btn-sm btn-ghost" data-act="act" data-id="' + esc(u.id) + '">' + (u.active ? 'إيقاف' : 'تشغيل') + '</button>' +
+        (state.user && u.id === state.user.id ? '' : '<button class="btn btn-sm btn-danger" data-act="del" data-id="' + esc(u.id) + '">حذف</button>') +
         '</div></div>'
       )).join('') + '</div></div>';
 
@@ -1232,6 +1217,10 @@
           } else if (act === 'act') {
             await api('/api/users/' + id, { method: 'PATCH', body: { active: !u.active } });
             toast(u.active ? 'اتوقف الحساب' : 'اتشغل الحساب');
+          } else if (act === 'del') {
+            if (!confirm('هيتشال حساب «' + u.name + '» (' + u.username + ') نهائي ومش هيعرف يدخل تاني.\nالسجلات اللي عملها هتفضل موجودة. متأكد؟')) return;
+            await api('/api/users/' + id, { method: 'DELETE' });
+            toast('اتمسح الحساب');
           }
           renderUsers(box);
         } catch (e) { toast(e.message); }
@@ -1337,7 +1326,6 @@
     $('#loginForm').addEventListener('submit', doLogin);
     $('#hmOut').addEventListener('click', logout);
     $('#hmSettings').addEventListener('click', openSettings);
-    $('#hmNew').addEventListener('click', () => openNew('survey'));
     $('#nwBack').addEventListener('click', goHome);
     $('#stBack').addEventListener('click', goHome);
     $('#stOut').addEventListener('click', logout);
@@ -1352,8 +1340,7 @@
     if (r.name === 'settings') { openSettings(); return; }
     if (r.name === 'new') { openNew(r.arg); return; }
     if (r.name === 'section' && r.arg && KIND_LABEL[r.arg]) {
-      state.mode = 'section';
-      state.section = r.arg;
+      state.mode = 'hub';
       goHome();
       return;
     }
