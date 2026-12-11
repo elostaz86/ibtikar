@@ -201,14 +201,3 @@ body,.screen,.list,.hub,.tabs{background:#ffffff}
 .cu-note{text-align:center}
 .cu-note::placeholder{text-align:center}
 
-/* الرسم على الصورة */
-.an-wrap{position:fixed;inset:0;z-index:60;background:#0f172a;display:flex;flex-direction:column;gap:10px;padding:10px;overflow:auto}
-.an-top{display:flex;align-items:center;gap:8px;background:#fff;border-radius:12px;padding:8px}
-.an-stage{background:#111827;border-radius:12px;padding:8px;display:flex;justify-content:center;align-items:center;overflow:auto}
-.an-stage canvas{touch-action:none;border-radius:8px;background:#fff;max-width:100%}
-.an-tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
-.an-tool{min-height:40px;padding:0 12px;border-radius:10px;border:1.5px solid var(--line);background:#fff;font-family:inherit;font-size:13px;font-weight:700;color:var(--blue-d)}
-.an-tool.on{background:var(--blue);border-color:var(--blue);color:#fff}
-.an-mini{font-weight:700}
-.an-color{width:40px;height:40px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px var(--line)}
-.an-color.on{box-shadow:0 0 0 3px var(--blue)}

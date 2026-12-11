@@ -77,7 +77,8 @@
     t.classList.add('show');
     clearTimeout(toast._t);
     toast._t = setTimeout(() => t.classList.remove('show'), 2800);
-  }
+  }  try { window.__toast = toast; } catch (e) { /* تجاهل */ }
+
   function fmtDate(iso) {
     if (!iso) return '—';
     const p = String(iso).split('-');
@@ -2054,195 +2055,19 @@ const CU_FORM_ITEMS = [
       b.onclick = () => { state.newPhotos.splice(+b.getAttribute('data-del'), 1); paintPhotos(); };
     });
     $$('#nwPhotos [data-draw]').forEach((b) => {
-      b.onclick = () => openAnnotator(+b.getAttribute('data-draw'));
+      b.onclick = () => {
+        const i = +b.getAttribute('data-draw');
+        const ph = (state.newPhotos || [])[i];
+        if (!ph || !window.ServefyEditor) { toast('محرر الرسم مش محمّل'); return; }
+        window.ServefyEditor.open(ph.src, ph.marks || [], (out) => {
+          state.newPhotos[i] = Object.assign({}, state.newPhotos[i], { src: out.src, marks: out.marks, edited: 1, ts: Date.now() });
+          paintPhotos();
+          toast('الرسم اتحفظ على الصورة');
+        });
+      };
     });
   }
 
-
-  /* ---------- الرسم على الصورة ---------- */
-  const AN_COLORS = ['#e0342b', '#f5c518', '#ffffff'];
-  let anState = null;
-  function openAnnotator(index) {
-    const item = (state.newPhotos || [])[index];
-    if (!item) return;
-    const img = new Image();
-    img.onload = () => {
-      const maxW = Math.min(window.innerWidth - 28, 720);
-      const maxH = Math.round(window.innerHeight * 0.56);
-      const sc = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
-      const w = Math.max(1, Math.round(img.naturalWidth * sc));
-      const h = Math.max(1, Math.round(img.naturalHeight * sc));
-      anState = { index, img, w, h, marks: [], tool: 'pen', color: AN_COLORS[0], width: Math.max(3, Math.round(w / 120)), cur: null };
-      const box = document.createElement('div');
-      box.className = 'an-wrap';
-      box.id = 'anWrap';
-      box.innerHTML =
-        '<div class="an-top"><button type="button" class="btn btn-sm btn-ghost" id="anCancel">إلغاء</button>' +
-          '<b style="flex:1;text-align:center;font-size:15px;color:var(--blue-d)">رسم على الصورة</b>' +
-          '<button type="button" class="btn btn-sm btn-primary" id="anSave">حفظ</button></div>' +
-        '<div class="an-stage"><canvas id="anCanvas" width="' + w + '" height="' + h + '" style="width:' + w + 'px;height:' + h + 'px"></canvas></div>' +
-        '<div class="an-tools">' +
-          ['pen|قلم', 'arrow|سهم', 'rect|مستطيل', 'ellipse|دايرة'].map((s) => {
-            const k = s.split('|')[0];
-            return '<button type="button" class="an-tool' + (k === 'pen' ? ' on' : '') + '" data-antool="' + k + '">' + s.split('|')[1] + '</button>';
-          }).join('') +
-        '</div>' +
-        '<div class="an-tools an-colors">' +
-          AN_COLORS.map((c, i) => '<button type="button" class="an-color' + (i === 0 ? ' on' : '') + '" data-ancolor="' + c + '" style="background:' + c + '"></button>').join('') +
-          '<button type="button" class="an-tool an-mini" id="anUndo">تراجع</button>' +
-          '<button type="button" class="an-tool an-mini" id="anClear">مسح</button>' +
-        '</div>';
-      document.body.appendChild(box);
-      const cv = $('#anCanvas');
-      anDraw();
-      const pos = (ev) => {
-        const r = cv.getBoundingClientRect();
-        return { x: (ev.clientX - r.left) * (cv.width / r.width), y: (ev.clientY - r.top) * (cv.height / r.height) };
-      };
-      cv.addEventListener('pointerdown', (ev) => {
-        if (!anState) return;
-        ev.preventDefault();
-        try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* تجاهل */ }
-        const p = pos(ev);
-        anState.cur = { tool: anState.tool, color: anState.color, width: anState.width, pts: [p] };
-        anDraw();
-      });
-      cv.addEventListener('pointermove', (ev) => {
-        if (!anState || !anState.cur) return;
-        ev.preventDefault();
-        anState.cur.pts.push(pos(ev));
-        anDraw();
-      });
-      const finish = (ev) => {
-        if (!anState || !anState.cur) return;
-        if (ev) { try { cv.releasePointerCapture(ev.pointerId); } catch (e) { /* تجاهل */ } }
-        if (anState.cur.pts.length > 1) anState.marks.push(anState.cur);
-        anState.cur = null;
-        anDraw();
-      };
-      cv.addEventListener('pointerup', finish);
-      cv.addEventListener('pointercancel', finish);
-      cv.addEventListener('pointerleave', finish);
-      $$('#anWrap [data-antool]').forEach((b) => {
-        b.onclick = () => {
-          anState.tool = b.getAttribute('data-antool');
-          $$('#anWrap [data-antool]').forEach((x) => x.classList.remove('on'));
-          b.classList.add('on');
-        };
-      });
-      $$('#anWrap [data-ancolor]').forEach((b) => {
-        b.onclick = () => {
-          anState.color = b.getAttribute('data-ancolor');
-          $$('#anWrap [data-ancolor]').forEach((x) => x.classList.remove('on'));
-          b.classList.add('on');
-        };
-      });
-      $('#anUndo').onclick = () => { if (!anState.marks.length) { toast('مفيش حاجة تترجع'); return; } anState.marks.pop(); anDraw(); };
-      $('#anClear').onclick = () => { if (!anState.marks.length) { toast('مفيش حاجة تتمسح'); return; } anState.marks = []; anDraw(); };
-      $('#anCancel').onclick = closeAnnotator;
-      $('#anSave').onclick = saveAnnotated;
-    };
-    img.onerror = () => toast('الصورة مش مقروءة');
-    img.src = item.src;
-  }
-  function closeAnnotator() {
-    const box = $('#anWrap');
-    if (box) box.remove();
-    anState = null;
-  }
-  function anDraw() {
-    const cv = $('#anCanvas');
-    if (!cv || !anState) return;
-    const ctx = cv.getContext('2d');
-    ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.drawImage(anState.img, 0, 0, cv.width, cv.height);
-    const all = anState.marks.concat(anState.cur ? [anState.cur] : []);
-    all.forEach((m) => {
-      ctx.strokeStyle = m.color;
-      ctx.fillStyle = m.color;
-      ctx.lineWidth = m.width;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      const p0 = m.pts[0];
-      const p1 = m.pts[m.pts.length - 1];
-      if (m.tool === 'pen') {
-        ctx.beginPath();
-        m.pts.forEach((p, i) => { i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); });
-        ctx.stroke();
-      } else if (m.tool === 'rect') {
-        ctx.strokeRect(p0.x, p0.y, p1.x - p0.x, p1.y - p0.y);
-      } else if (m.tool === 'ellipse') {
-        const cx = (p0.x + p1.x) / 2, cy = (p0.y + p1.y) / 2;
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, Math.abs(p1.x - p0.x) / 2, Math.abs(p1.y - p0.y) / 2, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      } else {
-        const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
-        const head = Math.max(12, m.width * 4);
-        ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y);
-        ctx.lineTo(p1.x, p1.y);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(p1.x, p1.y);
-        ctx.lineTo(p1.x - head * Math.cos(ang - 0.4), p1.y - head * Math.sin(ang - 0.4));
-        ctx.lineTo(p1.x - head * Math.cos(ang + 0.4), p1.y - head * Math.sin(ang + 0.4));
-        ctx.closePath();
-        ctx.fill();
-      }
-    });
-  }
-  function saveAnnotated() {
-    if (!anState) return;
-    const st = anState;
-    const c = document.createElement('canvas');
-    const outW = Math.max(st.img.naturalWidth || st.w, 600);
-    c.width = outW;
-    c.height = Math.round(outW * (st.h / st.w));
-    const k = c.width / st.w;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.drawImage(st.img, 0, 0, c.width, c.height);
-    st.marks.forEach((m) => {
-      ctx.strokeStyle = m.color;
-      ctx.fillStyle = m.color;
-      ctx.lineWidth = m.width * k;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      const pts = m.pts.map((p) => ({ x: p.x * k, y: p.y * k }));
-      const p0 = pts[0], p1 = pts[pts.length - 1];
-      if (m.tool === 'pen') {
-        ctx.beginPath();
-        pts.forEach((p, i) => { i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); });
-        ctx.stroke();
-      } else if (m.tool === 'rect') {
-        ctx.strokeRect(p0.x, p0.y, p1.x - p0.x, p1.y - p0.y);
-      } else if (m.tool === 'ellipse') {
-        ctx.beginPath();
-        ctx.ellipse((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, Math.abs(p1.x - p0.x) / 2, Math.abs(p1.y - p0.y) / 2, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      } else {
-        const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
-        const head = Math.max(12, m.width * k * 4);
-        ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y);
-        ctx.lineTo(p1.x, p1.y);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(p1.x, p1.y);
-        ctx.lineTo(p1.x - head * Math.cos(ang - 0.4), p1.y - head * Math.sin(ang - 0.4));
-        ctx.lineTo(p1.x - head * Math.cos(ang + 0.4), p1.y - head * Math.sin(ang + 0.4));
-        ctx.closePath();
-        ctx.fill();
-      }
-    });
-    const out = c.toDataURL('image/jpeg', 0.75);
-    state.newPhotos[st.index] = Object.assign({}, state.newPhotos[st.index], { src: out, edited: 1, ts: Date.now() });
-    closeAnnotator();
-    paintPhotos();
-    toast('الرسم اتحفظ على الصورة');
-  }
 
   async function compressImage(file, max, q) {
     const im = await new Promise((res, rej) => {
@@ -3316,7 +3141,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '29';
+  const APP_VERSION = '30';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
