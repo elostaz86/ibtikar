@@ -494,6 +494,14 @@ body.me-on .topbar{padding-top:8px}
       </div>
     </div>
     <div class="section">
+      <div class="section-head">الإشعارات</div>
+      <div class="card">
+        <div class="note-sm" style="margin-top:2px">لما تشغّلها بيوصلك إشعار على التليفون حتى لو الأبلكيشن مقفول (تذكير بالنسخة الاحتياطية أو أي تنبيه).</div>
+        <button class="btn btn-soft btn-wide btn-disabled" id="btnPush" disabled aria-disabled="true" style="margin-top:10px"><span class="ic" data-i="clock"></span>تشغيل الإشعارات<span class="soon">متاح قريبًا</span></button>
+        <div class="note-sm" id="pushMsg"></div>
+      </div>
+    </div>
+    <div class="section">
       <div class="section-head">تغيير الباسورد</div>
       <div class="card">
         <div class="field">
@@ -2659,7 +2667,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "3.9.0";
+const APP_VERSION = "3.9.1";
 const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false, updNoNew = false;
 
@@ -4406,6 +4414,104 @@ function bkInit(){
   if(doneOk) doneOk.addEventListener("click", () => { location.reload(); });
   bkPaintSched();
 }
+/* =====================  إشعارات (Firebase Cloud Messaging)  ===================== */
+/* ==== إعدادات Firebase — مكان واحد بس (هتيجي من محمد) ====
+   apiKey / authDomain / projectId / messagingSenderId / appId / vapidKey
+   لو أي واحدة منهم فاضية: زرار «تشغيل الإشعارات» بيفضل «متاح قريبًا». */
+const FCM_CONFIG = {
+  apiKey: "",
+  authDomain: "",
+  projectId: "",
+  messagingSenderId: "",
+  appId: "",
+  vapidKey: ""
+};
+const FCM_SW_PATH = "push/firebase-messaging-sw.js";
+const FCM_TOKEN_KEY = "servefy:fcmToken";
+
+function pushReady(){
+  return !!(FCM_CONFIG.apiKey && FCM_CONFIG.projectId && FCM_CONFIG.messagingSenderId
+    && FCM_CONFIG.appId && FCM_CONFIG.vapidKey);
+}
+function pushToken(){
+  try { return localStorage.getItem(FCM_TOKEN_KEY) || ""; } catch(e){ return ""; }
+}
+function pushMsg(t){
+  const el = $("pushMsg");
+  if(el) el.textContent = t || "";
+}
+function pushPaint(){
+  const b = $("btnPush");
+  if(!b) return;
+  if(!pushReady()){
+    b.disabled = true;
+    b.setAttribute("aria-disabled", "true");
+    b.classList.add("btn-disabled");
+    return;
+  }
+  b.disabled = false;
+  b.removeAttribute("aria-disabled");
+  b.classList.remove("btn-disabled");
+  const chip = b.querySelector(".soon");
+  if(chip) chip.remove();
+  const on = !!pushToken();
+  b.classList.toggle("btn-primary", on);
+  b.classList.toggle("btn-soft", !on);
+  const l = b.querySelector(".lbl") || b;
+  b.innerHTML = '<span class="ic" data-i="' + (on ? "check" : "clock") + '"></span>'
+    + (on ? "الإشعارات شغالة" : "تشغيل الإشعارات");
+  try { initIcons(); } catch(e){}
+  if(on) pushMsg("الإشعارات متشغلة على الجهاز ده.");
+}
+function pushLoadScript(src){
+  return new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.async = true;
+    s.onload = () => res(true);
+    s.onerror = () => rej(new Error("script " + src));
+    document.head.appendChild(s);
+  });
+}
+async function pushEnable(){
+  if(!pushReady()){ toast("الإشعارات لسه مش متاحة"); return; }
+  if(!("Notification" in window) || !("serviceWorker" in navigator)){
+    pushMsg("التليفون أو المتصفح ده مش بيدعم الإشعارات.");
+    return;
+  }
+  try {
+    const perm = await Notification.requestPermission();
+    if(perm !== "granted"){
+      pushMsg("الإشعارات مقفولة. لو حبيت تشغلها افتحها من إعدادات المتصفح للتطبيق.");
+      return;
+    }
+    pushMsg("بيجهّز الإشعارات…");
+    if(!window.firebase){
+      await pushLoadScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js");
+      await pushLoadScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js");
+    }
+    if(!window.firebase) throw new Error("no-firebase");
+    const q = new URLSearchParams();
+    Object.keys(FCM_CONFIG).forEach(k => q.set(k, FCM_CONFIG[k]));
+    q.set("v", APP_VERSION);
+    const reg = await navigator.serviceWorker.register("./" + FCM_SW_PATH + "?" + q.toString(), { scope: "./push/" });
+    try { if(firebase && firebase.apps && !firebase.apps.length) firebase.initializeApp(FCM_CONFIG); } catch(e){}
+    const msg = firebase.messaging();
+    try { msg.useServiceWorker(reg); } catch(e){}
+    const token = await msg.getToken({ vapidKey: FCM_CONFIG.vapidKey, serviceWorkerRegistration: reg });
+    if(!token){ pushMsg("مقدرتش أجيب توكن الإشعارات."); return; }
+    try { localStorage.setItem(FCM_TOKEN_KEY, token); } catch(e){}
+    pushPaint();
+    toast("الإشعارات اتشغلت");
+  } catch(e){
+    pushMsg("مش قادر أشغل الإشعارات دلوقتي — جرّب تاني بعد شوية.");
+  }
+}
+function pushInit(){
+  const b = $("btnPush");
+  if(b) b.addEventListener("click", () => { pushEnable(); });
+  pushPaint();
+}
 
 /* =====================  التقرير والتصدير  ===================== */
 const REPORT_CSS = ''
@@ -4587,6 +4693,7 @@ function init(){
   try { tsInit(); } catch(e){ console.warn("ts", e); }
   try { opsInit(); } catch(e){ console.warn("ops", e); }
   try { bkInit(); } catch(e){ console.warn("bk", e); }
+  try { pushInit(); } catch(e){ console.warn("push", e); }
   ["fDate","tsDate","hoDate","cuDate"].forEach(id => {
     const el = $(id);
     if(!el) return;
