@@ -300,9 +300,9 @@ body.me-on .topbar{padding-top:8px}
       <div class="brand-sub">+20 102 775 4700</div>
       <div class="home-actions">
         <button class="btn btn-primary btn-wide" id="btnSite"><span class="ic" data-i="plus"></span>موقع جديد</button>
-        <button class="btn btn-disabled btn-wide" type="button" disabled><span class="ic" data-i="check"></span>تسليم موقع<span class="soon">متاح قريباً</span></button>
+        <button class="btn btn-soft btn-wide" id="btnHandover"><span class="ic" data-i="check"></span>تسليم موقع</button>
         <button class="btn btn-soft btn-wide" id="btnTs"><span class="ic" data-i="clock"></span>تايم شيت</button>
-        <button class="btn btn-disabled btn-wide" type="button" disabled><span class="ic" data-i="box"></span>تصفية العهدة<span class="soon">متاح قريباً</span></button>
+        <button class="btn btn-soft btn-wide" id="btnCustody"><span class="ic" data-i="box"></span>تصفية العهدة</button>
       </div>
       <div class="home-foot">Version 1 · IBTIKAR for Telecommunication Services</div>
     </div>
@@ -421,6 +421,84 @@ body.me-on .topbar{padding-top:8px}
   </div>
 </section>
 
+<!-- ============ HANDOVER (تسليم موقع) ============ -->
+<section id="screen-ho" class="screen">
+  <div class="topbar">
+    <button class="iconbtn" id="btnHoBack"><span class="ic" data-i="chev-right"></span></button>
+    <h1>تسليم موقع</h1>
+    <span style="width:42px"></span>
+  </div>
+  <div class="scroll">
+    <div class="section">
+      <div class="card">
+        <div class="field">
+          <label for="hoDate">التاريخ</label>
+          <div class="date-wrap">
+            <input type="date" id="hoDate" inputmode="none">
+            <button class="mini-btn" id="hoToday">اليوم</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="hoSite">رقم الموقع</label>
+          <input id="hoSite" maxlength="40" placeholder="مثال: 1240">
+        </div>
+        <div class="field">
+          <label for="hoCoord">الكوردينيتور</label>
+          <select id="hoCoord"></select>
+        </div>
+        <div class="field">
+          <label for="hoNotes">ملاحظات التسليم</label>
+          <textarea id="hoNotes" placeholder="اللي اتسلم، الناقص، أي اتفاق"></textarea>
+        </div>
+      </div>
+    </div>
+    <button class="btn btn-primary btn-wide" id="btnHoSave"><span class="ic" data-i="save"></span>حفظ التسليم</button>
+    <div class="section" style="margin-top:16px">
+      <div class="section-head">التسليمات المحفوظة</div>
+      <div id="hoList"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CUSTODY (تصفية العهدة) ============ -->
+<section id="screen-cu" class="screen">
+  <div class="topbar">
+    <button class="iconbtn" id="btnCuBack"><span class="ic" data-i="chev-right"></span></button>
+    <h1>تصفية العهدة</h1>
+    <span style="width:42px"></span>
+  </div>
+  <div class="scroll">
+    <div class="section">
+      <div class="card">
+        <div class="field">
+          <label for="cuDate">التاريخ</label>
+          <div class="date-wrap">
+            <input type="date" id="cuDate" inputmode="none">
+            <button class="mini-btn" id="cuToday">اليوم</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="cuCoord">الكوردينيتور</label>
+          <select id="cuCoord"></select>
+        </div>
+        <div class="field">
+          <label for="cuItems">بنود العهدة</label>
+          <textarea id="cuItems" placeholder="كل بند في سطر — مثال: ٢ سلم ٦ متر"></textarea>
+        </div>
+        <div class="field">
+          <label for="cuNotes">ملاحظات</label>
+          <textarea id="cuNotes" placeholder="أي ملاحظات على التصفية"></textarea>
+        </div>
+      </div>
+    </div>
+    <button class="btn btn-primary btn-wide" id="btnCuSave"><span class="ic" data-i="save"></span>حفظ التصفية</button>
+    <div class="section" style="margin-top:16px">
+      <div class="section-head">التصفيات المحفوظة</div>
+      <div id="cuList"></div>
+    </div>
+  </div>
+</section>
+
 <!-- ============ TIMESHEET HUB ============ -->
 <section id="screen-ts" class="screen">
   <div class="topbar">
@@ -490,18 +568,43 @@ body.me-on .topbar{padding-top:8px}
           <div class="field">
             <label for="tsBonus">حافز إنتاج</label>
             <select id="tsBonus">
-              <option value="">بدون</option>
+              <option value="">بدون حافز</option>
+              <option value="yes">حافز إنتاج</option>
+            </select>
+          </div>
+          <div class="field hidden" id="tsBonusNumWrap">
+            <label for="tsBonusNum">العدد</label>
+            <select id="tsBonusNum">
               <option value="1">١</option>
               <option value="1.5">١٫٥</option>
               <option value="2">٢</option>
+              <option value="2.5">٢٫٥</option>
               <option value="3">٣</option>
+              <option value="3.5">٣٫٥</option>
+              <option value="4">٤</option>
+              <option value="4.5">٤٫٥</option>
+              <option value="5">٥</option>
             </select>
           </div>
           <div class="field">
             <label for="tsTravel">بدل سفر</label>
             <select id="tsTravel">
-              <option value="">بدون</option>
-              <option value="travel">بدل سفر</option>
+              <option value="">بدون بدل سفر</option>
+              <option value="yes">بدل سفر</option>
+            </select>
+          </div>
+          <div class="field hidden" id="tsTravelNumWrap">
+            <label for="tsTravelNum">العدد</label>
+            <select id="tsTravelNum">
+              <option value="1">١</option>
+              <option value="1.5">١٫٥</option>
+              <option value="2">٢</option>
+              <option value="2.5">٢٫٥</option>
+              <option value="3">٣</option>
+              <option value="3.5">٣٫٥</option>
+              <option value="4">٤</option>
+              <option value="4.5">٤٫٥</option>
+              <option value="5">٥</option>
             </select>
           </div>
           <div class="field hidden" id="tsGovWrap">
@@ -841,7 +944,7 @@ function surveyTitle(sv){
 
 /* =====================  التنقل  ===================== */
 function show(id){
-  ["screen-home","screen-site","screen-form","screen-saved","screen-me","screen-ts","screen-tsday","screen-tsview"].forEach(s => {
+  ["screen-home","screen-site","screen-form","screen-saved","screen-me","screen-ts","screen-tsday","screen-tsview","screen-ho","screen-cu"].forEach(s => {
     $(s).classList.toggle("active", s === id);
   });
   window.scrollTo(0,0);
@@ -2336,12 +2439,22 @@ function lockInit(){
 const TS_KEY = "servefy:timesheet";
 const TS_MONTHS_AR = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
 const TS_KINDS = { work:"يوم عمل", phone:"على تليفون", off_bal:"إجازة رصيد", off_alt:"إجازة بديلة", off_week:"إجازة أسبوعية" };
-const TS_BONUS = { "1":"١", "1.5":"١٫٥", "2":"٢", "3":"٣" };
+const TS_BONUS = { "1":"١", "1.5":"١٫٥", "2":"٢", "2.5":"٢٫٥", "3":"٣", "3.5":"٣٫٥", "4":"٤", "4.5":"٤٫٥", "5":"٥" };
 
 function tsKindOf(d){ return (d && TS_KINDS[d.kind]) ? d.kind : "work"; }
 function tsKindLabel(d){ return TS_KINDS[tsKindOf(d)]; }
 function tsBonusLabel(v){ return TS_BONUS[String(v)] || ""; }
 function tsTravelLabel(v){ return v === "travel" ? "بدل سفر" : ""; }
+function tsBonusCell(r){
+  if(!r) return "";
+  if(r.bonus === "yes") return tsBonusLabel(r.bonusNum);
+  return TS_BONUS[String(r.bonus || "")] || "";
+}
+function tsTravelCell(r){
+  if(!r) return "";
+  if(r.travel === "yes") return "بدل سفر" + (r.travelNum ? (" " + tsBonusLabel(r.travelNum)) : "");
+  return r.travel === "travel" ? "بدل سفر" : "";
+}
 
 function tsAll(){
   try {
@@ -2390,7 +2503,11 @@ const TS_FIELDS = [
 function tsSyncWork(){
   const kind = $("tsKind").value || "work";
   $("tsWorkFields").classList.toggle("hidden", kind !== "work");
-  $("tsGovWrap").classList.toggle("hidden", ($("tsTravel").value || "") !== "travel");
+  const bonus = ($("tsBonus").value || "") === "yes";
+  const travel = ($("tsTravel").value || "") === "yes";
+  $("tsBonusNumWrap").classList.toggle("hidden", !bonus);
+  $("tsTravelNumWrap").classList.toggle("hidden", !travel);
+  $("tsGovWrap").classList.toggle("hidden", !travel);
 }
 function tsFillDay(iso){
   const d = tsGetDay(iso) || {};
@@ -2402,8 +2519,12 @@ function tsFillDay(iso){
     if(id === "tsFrom" || id === "tsTo") return;
     $(id).value = d[k] || "";
   });
-  if($("tsBonus").value !== (d.bonus || "")) $("tsBonus").value = d.bonus || "";
-  if($("tsTravel").value !== (d.travel || "")) $("tsTravel").value = d.travel || "";
+  const oldBonus = TS_BONUS[String(d.bonus || "")] ? "yes" : (d.bonus === "yes" ? "yes" : "");
+  const oldTravel = (d.travel === "travel" || d.travel === "yes") ? "yes" : "";
+  $("tsBonus").value = oldBonus;
+  $("tsTravel").value = oldTravel;
+  $("tsBonusNum").value = TS_BONUS[String(d.bonusNum || d.bonus || "")] ? String(d.bonusNum || d.bonus) : "1";
+  $("tsTravelNum").value = TS_BONUS[String(d.travelNum || "")] ? String(d.travelNum) : "1";
   tsSyncWork();
   $("tsDayHint").textContent = tsGetDay(iso)
     ? "اليوم ده متسجل قبل كده — أي تعديل هيحفظ فوق القديم."
@@ -2414,6 +2535,11 @@ function tsReadDay(){
   const d = { ts: Date.now(), kind: kind };
   if(kind === "work"){
     TS_FIELDS.forEach(([id, k]) => { d[k] = ($(id).value || "").trim(); });
+    d.bonus = ($("tsBonus").value || "") === "yes" ? "yes" : "";
+    d.bonusNum = d.bonus ? ($("tsBonusNum").value || "") : "";
+    d.travel = ($("tsTravel").value || "") === "yes" ? "yes" : "";
+    d.travelNum = d.travel ? ($("tsTravelNum").value || "") : "";
+    if(!d.travel) d.gov = "";
   } else {
     d.notes = ($("tsNotes").value || "").trim();
   }
@@ -2467,9 +2593,9 @@ function tsRowVals(r){
     work ? (r.site || "") : "",
     work ? (r.from || "") : "",
     work ? (r.to || "") : "",
-    work ? tsBonusLabel(r.bonus) : "",
-    work ? tsTravelLabel(r.travel) : "",
-    work ? ((r.travel === "travel") ? (r.gov || "") : "") : "",
+    work ? tsBonusCell(r) : "",
+    work ? tsTravelCell(r) : "",
+    work ? (tsTravelCell(r) ? (r.gov || "") : "") : "",
     work ? (r.extra || "") : "",
     work ? (r.extraWhy || "") : "",
     r.notes || ""
@@ -2663,6 +2789,7 @@ function tsInit(){
   $("tsDate").addEventListener("change", () => { if($("tsDate").value) tsFillDay($("tsDate").value); });
   $("tsToday").addEventListener("click", () => tsFillDay(tsToday()));
   $("tsKind").addEventListener("change", tsSyncWork);
+  $("tsBonus").addEventListener("change", tsSyncWork);
   $("tsTravel").addEventListener("change", tsSyncWork);
   $("btnTsSave").addEventListener("click", tsSaveDay);
   $("btnTsImg").addEventListener("click", tsShareImage);
@@ -2706,6 +2833,103 @@ function coordinatorOptions(selected){
   ).join("");
 }
 try { window.SERVEY_COORDINATORS = HANDOVER_COORDINATORS; } catch(e){}
+
+/* =====================  تسليم موقع + تصفية عهدة (نسخة أولى شغالة)  ===================== */
+const HO_KEY = "servefy:handovers";
+const CU_KEY = "servefy:custody";
+
+function opsRead(k){
+  try {
+    const o = JSON.parse(localStorage.getItem(k) || "[]");
+    return Array.isArray(o) ? o : [];
+  } catch(e){ return []; }
+}
+function opsWrite(k, arr){
+  try { localStorage.setItem(k, JSON.stringify(arr)); return true; } catch(e){ return false; }
+}
+function opsRow(title, sub, meta){
+  return '<div class="card" style="margin-bottom:8px;padding:10px 12px">'
+    + '<div style="font-weight:800;font-size:14px;color:#123c78">' + esc(title) + "</div>"
+    + (sub ? '<div style="font-size:12.5px;color:#33415c;margin-top:3px;line-height:1.6;white-space:pre-wrap">' + esc(sub) + "</div>" : "")
+    + (meta ? '<div style="font-size:11.5px;color:#8794a8;margin-top:5px">' + esc(meta) + "</div>" : "")
+    + "</div>";
+}
+function opsEmpty(txt){ return '<div class="ts-empty">' + esc(txt) + "</div>"; }
+
+/* ---------- تسليم موقع ---------- */
+function hoRender(){
+  const list = opsRead(HO_KEY).slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  const box = $("hoList");
+  if(!list.length){ box.innerHTML = opsEmpty("مفيش تسليمات محفوظة لسه."); return; }
+  box.innerHTML = list.map(h => {
+    const c = coordinatorById(h.coord);
+    return opsRow((h.site ? ("موقع " + h.site) : "تسليم"),
+      h.notes || "",
+      (h.date || "") + (c ? (" · " + coordinatorLabel(c)) : ""));
+  }).join("");
+}
+function hoOpen(){
+  const sel = $("hoCoord");
+  if(!sel.options.length) sel.innerHTML = coordinatorOptions("");
+  if(!$("hoDate").value) $("hoDate").value = tsToday();
+  hoRender();
+  show("screen-ho");
+}
+function hoSave(){
+  const date = $("hoDate").value || tsToday();
+  const site = ($("hoSite").value || "").trim();
+  const coord = $("hoCoord").value || "";
+  const notes = ($("hoNotes").value || "").trim();
+  if(!site && !notes){ toast("اكتب رقم الموقع أو ملاحظات الأول"); return; }
+  const arr = opsRead(HO_KEY);
+  arr.push({ id: uid("ho"), date: date, site: site, coord: coord, notes: notes, ts: Date.now() });
+  if(!opsWrite(HO_KEY, arr)){ toast("المتصفح مش بيسمح بالحفظ"); return; }
+  $("hoSite").value = ""; $("hoNotes").value = "";
+  hoRender();
+  toast("التسليم اتحفظ");
+}
+
+/* ---------- تصفية العهدة ---------- */
+function cuRender(){
+  const list = opsRead(CU_KEY).slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  const box = $("cuList");
+  if(!list.length){ box.innerHTML = opsEmpty("مفيش تصفيات محفوظة لسه."); return; }
+  box.innerHTML = list.map(c => {
+    const co = coordinatorById(c.coord);
+    return opsRow(c.date || "تصفية", c.items || "", co ? coordinatorLabel(co) : "");
+  }).join("");
+}
+function cuOpen(){
+  const sel = $("cuCoord");
+  if(!sel.options.length) sel.innerHTML = coordinatorOptions("");
+  if(!$("cuDate").value) $("cuDate").value = tsToday();
+  cuRender();
+  show("screen-cu");
+}
+function cuSave(){
+  const date = $("cuDate").value || tsToday();
+  const coord = $("cuCoord").value || "";
+  const items = ($("cuItems").value || "").trim();
+  const notes = ($("cuNotes").value || "").trim();
+  if(!items && !notes){ toast("اكتب بنود العهدة الأول"); return; }
+  const arr = opsRead(CU_KEY);
+  arr.push({ id: uid("cu"), date: date, coord: coord, items: items, notes: notes, ts: Date.now() });
+  if(!opsWrite(CU_KEY, arr)){ toast("المتصفح مش بيسمح بالحفظ"); return; }
+  $("cuItems").value = ""; $("cuNotes").value = "";
+  cuRender();
+  toast("التصفية اتحفظت");
+}
+
+function opsInit(){
+  $("btnHandover").addEventListener("click", hoOpen);
+  $("btnHoBack").addEventListener("click", goHome);
+  $("hoToday").addEventListener("click", () => { $("hoDate").value = tsToday(); });
+  $("btnHoSave").addEventListener("click", hoSave);
+  $("btnCustody").addEventListener("click", cuOpen);
+  $("btnCuBack").addEventListener("click", goHome);
+  $("cuToday").addEventListener("click", () => { $("cuDate").value = tsToday(); });
+  $("btnCuSave").addEventListener("click", cuSave);
+}
 
 /* =====================  التقرير والتصدير  ===================== */
 const REPORT_CSS = ''
@@ -2885,6 +3109,7 @@ function init(){
   try { lockInit(); } catch(e){ console.warn("lock", e); }
   try { initMe(); } catch(e){ console.warn("me", e); }
   try { tsInit(); } catch(e){ console.warn("ts", e); }
+  try { opsInit(); } catch(e){ console.warn("ops", e); }
   window.addEventListener("beforeunload", (e) => {
     if(storageOK || !cur) return;
     const has = (cur.photos && cur.photos.length) || Object.keys(cur.f || {}).some(k => String(cur.f[k] || "").trim()) || String(cur.notes || "").trim();
