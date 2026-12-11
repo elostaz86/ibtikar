@@ -458,11 +458,38 @@ body.me-on .topbar{padding-top:8px}
     <div class="section">
       <div class="section-head">النسخة الاحتياطية</div>
       <div class="card">
-        <div class="note-sm" style="margin-top:2px">البيانات كلها على التليفون بس. خد نسخة كل فترة واحفظها في مكان أمين (واتساب لنفسك أو درايف).</div>
-        <div class="row" style="display:flex;gap:8px;margin-top:10px">
-          <button class="btn btn-primary" id="btnBackup"><span class="ic" data-i="save"></span>نسخة احتياطية</button>
-          <button class="btn btn-ghost" id="btnRestore"><span class="ic" data-i="folder-open"></span>استرجاع</button>
+        <div class="note-sm" style="margin-top:2px">البيانات كلها على التليفون بس. النسخة بتطلع ملف واحد فيه كل حاجة: السيرفيهات بالصور، التايم شيت، تصفية العهدة، تسليم المواقع، وبياناتك.</div>
+
+        <div class="field" style="margin-top:14px">
+          <label>نسخة على جهازك</label>
+          <div class="row" style="display:flex;gap:8px">
+            <button class="btn btn-primary" id="btnBackup"><span class="ic" data-i="save"></span>تصدير</button>
+            <button class="btn btn-ghost" id="btnRestore"><span class="ic" data-i="folder-open"></span>استيراد</button>
+          </div>
+          <div class="note-sm">التصدير بيفتح شير شيت النظام — ابعتها لنفسك على واتساب أو احفظها على الدرايف. الاستيراد بياخد نفس الملف ويرجّع كل حاجة.</div>
         </div>
+
+        <div class="field" style="margin-top:14px">
+          <label>نسخة على جوجل درايف</label>
+          <button class="btn btn-soft btn-wide btn-disabled" id="btnDrive" disabled aria-disabled="true"><span class="ic" data-i="save"></span>ارفع على درايف<span class="soon">متاح قريبًا</span></button>
+        </div>
+
+        <div class="field" style="margin-top:14px">
+          <label for="bkEmail">ابعت على إيميل</label>
+          <input id="bkEmail" type="email" inputmode="email" placeholder="example@gmail.com" autocomplete="email" spellcheck="false">
+          <button class="btn btn-soft btn-wide btn-disabled" id="btnEmailBackup" disabled aria-disabled="true" style="margin-top:8px"><span class="ic" data-i="share"></span>ابعت النسخة على الإيميل<span class="soon">متاح قريبًا</span></button>
+        </div>
+
+        <div class="field" style="margin-top:14px">
+          <label for="bkEvery">فاضل قد إيه على النسخة</label>
+          <select id="bkEvery">
+            <option value="2">كل ٢ ساعة</option>
+            <option value="24">كل ٢٤ ساعة</option>
+            <option value="168">كل أسبوع</option>
+            <option value="0">يدوي</option>
+          </select>
+        </div>
+        <div class="note-sm" id="bkLast"></div>
         <input type="file" id="fileRestore" accept=".json,application/json" class="hidden">
       </div>
     </div>
@@ -951,6 +978,23 @@ body.me-on .topbar{padding-top:8px}
     <p class="note-sm" style="margin:0 0 8px">اختار اليوم اللي عايز تعدّله.</p>
     <div id="tsDaysList" style="max-height:52vh;overflow-y:auto;margin-bottom:10px"></div>
     <button class="btn btn-soft btn-wide" id="tsDaysClose">إغلاق</button>
+  </div>
+</div>
+
+<div class="txtdlg hidden" id="bkDueSheet">
+  <div class="txtbox">
+    <h4>وقت النسخة الاحتياطية</h4>
+    <p class="note-sm" id="bkDueTxt" style="margin:0 0 12px;line-height:1.8"></p>
+    <button class="btn btn-primary btn-wide" id="bkDueNow" style="margin-bottom:8px"><span class="ic" data-i="save"></span>تصدير نسخة دلوقتي</button>
+    <button class="btn btn-soft btn-wide" id="bkDueLater">بعدين</button>
+  </div>
+</div>
+
+<div class="txtdlg hidden" id="bkDoneSheet">
+  <div class="txtbox">
+    <h4>تم الاستيراد</h4>
+    <p class="note-sm" id="bkDoneTxt" style="margin:0 0 12px;line-height:1.8"></p>
+    <button class="btn btn-primary btn-wide" id="bkDoneOk">تمام</button>
   </div>
 </div>
 
@@ -2615,7 +2659,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "3.8.9";
+const APP_VERSION = "3.9.0";
 const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false, updNoNew = false;
 
@@ -2733,6 +2777,7 @@ function unlockApp(){
   $("lockInner").classList.remove("hidden");
   lockBuf = ""; lockTmp = "";
   paintMeBar();
+  setTimeout(() => { try { bkRemind().catch(() => {}); } catch(e){} }, 1200);
 }
 function lockInit(){
   buildKeypad();
@@ -4126,6 +4171,240 @@ function opsInit(){
   $("btnCuNew").addEventListener("click", cuOpen);
   $("btnCuSaved").addEventListener("click", cuListOpen);
   $("btnCuListBack").addEventListener("click", cuMenuOpen);
+}
+/* =====================  نسخة احتياطية / استيراد  ===================== */
+/* ==== إعدادات جوجل — مكان واحد بس (هييجي الـ Client ID من محمد) ====
+   درايف: https://www.googleapis.com/auth/drive.file
+   إيميل: https://www.googleapis.com/auth/gmail.send
+   لو GOOGLE_CLIENT_ID فاضي: زراير درايف والإيميل بتفضل «متاح قريبًا». */
+const GOOGLE_CLIENT_ID = "";
+const GOOGLE_SCOPES = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/gmail.send";
+const BK_FORMAT = "servefy-backup";
+const BK_SCHED_KEY = "servefy:bksched";   /* {every: ساعات أو 0 ليدوي, last: آخر نسخة} */
+const BK_LS_KEYS = [
+  ["timesheet", "servefy:timesheet"],
+  ["handovers", "servefy:handovers"],
+  ["custody", "servefy:custody"],
+  ["profile", "servefy:profile"],
+  ["rates", "servefy:rates"]
+];
+
+function bkSched(){
+  let o = {};
+  try { o = JSON.parse(localStorage.getItem(BK_SCHED_KEY) || "{}") || {}; } catch(e){ o = {}; }
+  const every = Number(o.every);
+  return { every: (isFinite(every) && every >= 0) ? every : 24, last: Number(o.last) || 0 };
+}
+function bkSetSched(patch){
+  const next = Object.assign({}, bkSched(), patch || {});
+  try { localStorage.setItem(BK_SCHED_KEY, JSON.stringify(next)); } catch(e){}
+  bkPaintSched();
+  return next;
+}
+function bkPaintSched(){
+  const s = bkSched();
+  const sel = $("bkEvery");
+  if(sel) sel.value = String(s.every);
+  const l = $("bkLast");
+  if(!l) return;
+  if(!s.last){ l.textContent = "لسه مفيش نسخة اتعملت من الجهاز ده."; return; }
+  const d = new Date(s.last);
+  let txt = "آخر نسخة: " + d.toLocaleDateString("ar-EG");
+  try { txt += " — " + d.toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" }); } catch(e){}
+  l.textContent = txt;
+}
+function bkCounts(data){
+  data = data || {};
+  const ts = data.timesheet || {};
+  let days = 0;
+  Object.keys(ts).forEach(m => { days += Object.keys(ts[m] || {}).length; });
+  return {
+    surveys: Array.isArray(data.surveys) ? data.surveys.length : 0,
+    months: Object.keys(ts).length,
+    days: days,
+    ho: Array.isArray(data.handovers) ? data.handovers.length : 0,
+    cu: Array.isArray(data.custody) ? data.custody.length : 0,
+    me: !!(data.profile && data.profile.name)
+  };
+}
+function bkSummary(c){
+  return "سيرفيهات: " + c.surveys
+    + " · تايم شيت: " + c.days + " يوم في " + c.months + " شهر"
+    + " · تصفيات عهدة: " + c.cu
+    + " · تسليمات: " + c.ho
+    + " · بياناتي: " + (c.me ? "موجودة" : "مش موجودة");
+}
+function bkSize(txt){
+  const kb = txt.length / 1024;
+  if(kb < 1024) return Math.round(kb) + " كيلو";
+  return (Math.round(kb / 102.4) / 10) + " ميجا";
+}
+function bkFileName(){
+  const d = new Date();
+  return "servefy-backup-" + d.getFullYear() + "-" + tsPad(d.getMonth() + 1) + "-" + tsPad(d.getDate()) + ".json";
+}
+async function bkCollectAll(){
+  const data = {};
+  try { data.surveys = await allSurveys(); } catch(e){ data.surveys = []; }
+  BK_LS_KEYS.forEach(([k, key]) => {
+    try {
+      const raw = localStorage.getItem(key);
+      if(raw) data[k] = JSON.parse(raw);
+    } catch(e){}
+  });
+  return data;
+}
+async function bkExport(){
+  let data;
+  try { data = await bkCollectAll(); }
+  catch(e){ toast("مش قادر أقرأ البيانات"); return; }
+  const c = bkCounts(data);
+  const payload = {
+    app: "servefy", brand: "ابتكار", format: BK_FORMAT, version: 2,
+    exported_at: new Date().toISOString(), counts: c, data: data
+  };
+  const txt = JSON.stringify(payload);
+  const name = bkFileName();
+  const blob = new Blob([txt], { type: "application/json" });
+  const sizeTxt = bkSize(txt);
+  try {
+    const file = new File([blob], name, { type: "application/json" });
+    if(navigator.canShare && navigator.canShare({ files: [file] })){
+      await navigator.share({ files: [file], title: name });
+      bkSetSched({ last: Date.now() });
+      toast("النسخة اتصدرت (" + sizeTxt + ")");
+      return;
+    }
+  } catch(e){
+    if(e && e.name === "AbortError") return;
+  }
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+    bkSetSched({ last: Date.now() });
+    toast("النسخة اتحملت: " + name + " (" + sizeTxt + ")");
+  } catch(e){ toast("مش قادر أحفظ النسخة"); }
+}
+async function bkApply(data){
+  let ok = true;
+  BK_LS_KEYS.forEach(([k, key]) => {
+    const v = data[k];
+    if(v === undefined || v === null) return;
+    try { localStorage.setItem(key, JSON.stringify(v)); }
+    catch(e){ ok = false; }
+  });
+  /* السيرفيهات: بتتبدل باللي في الملف */
+  if(Array.isArray(data.surveys)){
+    const list = data.surveys.filter(sv => sv && sv.id);
+    try {
+      await dbTx("readwrite", st => st.clear());
+      for(let i = 0; i < list.length; i++){
+        const sv = clone(list[i]);
+        delete sv._thumb;
+        await dbTx("readwrite", st => st.put(sv));
+      }
+    } catch(e){
+      ok = false;
+      try { lsWrite(list.map(sv => { const c = clone(sv); delete c._thumb; return c; })); } catch(e2){ ok = false; }
+    }
+  }
+  return ok;
+}
+function bkShowDone(summary){
+  const t = $("bkDoneTxt");
+  if(t) t.textContent = summary;
+  const s = $("bkDoneSheet");
+  if(s) s.classList.remove("hidden");
+}
+async function bkImportFile(file){
+  if(!file) return;
+  let obj = null;
+  try {
+    const txt = await file.text();
+    obj = JSON.parse(txt);
+  } catch(e){ toast("الملف مش مقروء — اتأكد إنه ملف نسخة احتياطية"); return; }
+  if(!obj || obj.format !== BK_FORMAT || !obj.data || typeof obj.data !== "object"){
+    toast("الملف ده مش نسخة احتياطية من التطبيق");
+    return;
+  }
+  const c = bkCounts(obj.data);
+  const msg = "هيترجع من الملف:\n" + bkSummary(c)
+    + "\n\nالبيانات اللي على الجهاز دلوقتي هتتبدل باللي في الملف. متأكد؟";
+  if(!confirm(msg)) return;
+  const ok = await bkApply(obj.data);
+  if(!ok){ toast("المتصفح مش بيسمح بالحفظ"); return; }
+  try { paintMeBar(); } catch(e){}
+  bkShowDone("تم الاستيراد\n" + bkSummary(c));
+}
+function bkDue(){
+  const s = bkSched();
+  if(!s.every) return false;
+  if(!s.last) return true;
+  return (Date.now() - s.last) >= (s.every * 3600 * 1000);
+}
+async function bkRemind(){
+  if(!bkDue()) return;
+  const st0 = bkSched();
+  if(!st0.last){
+    /* أول مرة: منزنش غير لما يكون فيه بيانات فعلًا */
+    let n = 0;
+    try { n = (await allSurveys()).length; } catch(e){}
+    const hasTs = !!localStorage.getItem("servefy:timesheet");
+    const hasCu = !!localStorage.getItem("servefy:custody");
+    if(!n && !hasTs && !hasCu) return;
+  }
+  try {
+    if(sessionStorage.getItem("servefy:bkremind") === "1") return;
+    sessionStorage.setItem("servefy:bkremind", "1");
+  } catch(e){}
+  const s = bkSched();
+  const t = $("bkDueTxt");
+  if(t){
+    t.textContent = s.last
+      ? ("آخر نسخة كانت " + new Date(s.last).toLocaleDateString("ar-EG") + ". الأفضل تطلع نسخة دلوقتي وتحفظها بره التليفون.")
+      : "لسه مفيش نسخة احتياطية على الجهاز ده. اطلع نسخة واحفظها بره التليفون (واتساب لنفسك أو درايف).";
+  }
+  const sh = $("bkDueSheet");
+  if(sh) sh.classList.remove("hidden");
+}
+function bkInit(){
+  const b = $("btnBackup");
+  if(b) b.addEventListener("click", () => { bkExport(); });
+  const r = $("btnRestore");
+  if(r) r.addEventListener("click", () => { const f = $("fileRestore"); if(f) f.click(); });
+  const f = $("fileRestore");
+  if(f) f.addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    await bkImportFile(file);
+  });
+  const sel = $("bkEvery");
+  if(sel) sel.addEventListener("change", () => { bkSetSched({ every: Number(sel.value) || 0 }); });
+  const now = $("bkDueNow");
+  if(now) now.addEventListener("click", async () => {
+    const s = $("bkDueSheet"); if(s) s.classList.add("hidden");
+    await bkExport();
+  });
+  const later = $("bkDueLater");
+  if(later) later.addEventListener("click", () => { const s = $("bkDueSheet"); if(s) s.classList.add("hidden"); });
+  /* درايف/الإيميل: بيتفعّلوا أول ما الـ Client ID يتحط */
+  if(GOOGLE_CLIENT_ID){
+    ["btnDrive", "btnEmailBackup"].forEach(id => {
+      const el = $(id);
+      if(!el) return;
+      el.disabled = false;
+      el.removeAttribute("aria-disabled");
+      el.classList.remove("btn-disabled");
+      const chip = el.querySelector(".soon");
+      if(chip) chip.remove();
+    });
+  }
+  const doneOk = $("bkDoneOk");
+  if(doneOk) doneOk.addEventListener("click", () => { location.reload(); });
+  bkPaintSched();
 }
 
 /* =====================  التقرير والتصدير  ===================== */
