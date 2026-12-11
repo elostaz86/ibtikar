@@ -249,6 +249,14 @@ h1,h2,h3,p{margin:0}
 .field select:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(28,86,168,.10)}
 .date-hint{font-size:11.5px;color:#6b7789;margin-top:6px;text-align:right;direction:rtl}
 
+/* ---------- ملخص الفلوس المتوقعة ---------- */
+.pay-card{margin:0 12px 10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.pay-title{font-size:13px;font-weight:900;color:#0d2c56;margin-bottom:4px}
+.pay-line{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13.5px;color:#33415c;padding:3px 0}
+.pay-line b{font-size:15px;color:#0d2c56}
+.pay-sub{font-size:11.5px;color:#6b7789;margin-top:4px;line-height:1.7}
+.pay-note{font-size:11px;color:#8794a8;margin-top:6px}
+
 /* ---------- زرار التحديث في شاشة القفل ---------- */
 .upd{
   position:fixed;top:calc(12px + env(safe-area-inset-top));left:12px;z-index:110;
@@ -449,6 +457,10 @@ body.me-on .topbar{padding-top:8px}
         <div class="field">
           <label for="mePhoneIn">رقم الموبايل</label>
           <input id="mePhoneIn" type="tel" maxlength="20" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel">
+        </div>
+        <div class="field">
+          <label for="meSalaryIn">المرتب الشهري (الأساسي)</label>
+          <input id="meSalaryIn" maxlength="12" inputmode="numeric" placeholder="مثال: 8000" autocomplete="off">
         </div>
         <div class="note-sm" id="meMsg"></div>
         <div class="note-sm" id="meVer" style="opacity:.7;margin-top:6px"></div>
@@ -663,6 +675,7 @@ body.me-on .topbar{padding-top:8px}
       <button class="btn btn-primary btn-wide" id="btnTsDay"><span class="ic" data-i="clock"></span>تسجيل يوم</button>
       <button class="btn btn-ghost btn-wide" id="btnTsView"><span class="ic" data-i="folder"></span>مشاهدة تايم شيت</button>
     </div>
+    <div class="ts-hint" id="tsMissHint"></div>
   </div>
 </section>
 
@@ -842,6 +855,13 @@ body.me-on .topbar{padding-top:8px}
     <button class="iconbtn" id="btnTsRates" title="معدلات الحافز والبدل"><span class="ic" data-i="dots"></span></button>
   </div>
   <div class="ts-months" id="tsMonths"></div>
+  <div class="pay-card" id="tsPay" style="display:none">
+    <div class="pay-title">المتوقع (تقديري)</div>
+    <div class="pay-line"><span>دفعة يوم ٥</span><b id="pay5">—</b></div>
+    <div class="pay-line"><span>دفعة يوم ٢٠</span><b id="pay20">—</b></div>
+    <div class="pay-sub" id="payBreak"></div>
+    <div class="pay-note" id="payNote">الأرقام تقديرية وممكن تقل لو في خصومات — مش وعد برقم نهائي، ومش جزء من الفورمة المطبوعة.</div>
+  </div>
   <div class="ts-hint" id="tsScrollHint">اسحب الجدول يمين/شمال تشوف باقي الأعمدة</div>
   <div class="scroll" id="tsBody"></div>
   <div class="bottombar">
@@ -986,6 +1006,15 @@ body.me-on .topbar{padding-top:8px}
     <p class="note-sm" style="margin:0 0 8px">اختار اليوم اللي عايز تعدّله.</p>
     <div id="tsDaysList" style="max-height:52vh;overflow-y:auto;margin-bottom:10px"></div>
     <button class="btn btn-soft btn-wide" id="tsDaysClose">إغلاق</button>
+  </div>
+</div>
+
+<div class="txtdlg hidden" id="tsRemindSheet">
+  <div class="txtbox">
+    <h4>املي شغل النهارده</h4>
+    <p class="note-sm" id="tsRemindTxt" style="margin:0 0 12px;line-height:1.8"></p>
+    <button class="btn btn-primary btn-wide" id="tsRemindGo" style="margin-bottom:8px"><span class="ic" data-i="clock"></span>سجّل النهارده</button>
+    <button class="btn btn-soft btn-wide" id="tsRemindLater">بعدين</button>
   </div>
 </div>
 
@@ -2541,16 +2570,18 @@ const PROFILE = {
     return {
       name:  String(o.name  || legacy || "").trim(),
       empno: String(o.empno || "").trim(),
-      phone: String(o.phone || "").trim()
+      phone: String(o.phone || "").trim(),
+      salary: String(o.salary || "").trim()
     };
   },
   set(patch){
     const cur = PROFILE.get();
-    const next = { name: cur.name, empno: cur.empno, phone: cur.phone };
+    const next = { name: cur.name, empno: cur.empno, phone: cur.phone, salary: cur.salary };
     if(patch && typeof patch === "object"){
       if("name"  in patch) next.name  = String(patch.name  == null ? "" : patch.name ).trim();
       if("empno" in patch) next.empno = String(patch.empno == null ? "" : patch.empno).trim();
       if("phone" in patch) next.phone = String(patch.phone == null ? "" : patch.phone).trim();
+      if("salary" in patch) next.salary = String(patch.salary == null ? "" : patch.salary).replace(/[^0-9.]/g, "").trim();
     }
     next.ts = Date.now();
     let ok = true;
@@ -2630,6 +2661,7 @@ function openMe(){
   $("meNameIn").value = p.name;
   $("meNoIn").value = p.empno;
   $("mePhoneIn").value = p.phone;
+  if($("meSalaryIn")) $("meSalaryIn").value = p.salary || "";
   $("pwOld").value = ""; $("pwNew").value = ""; $("pwNew2").value = "";
   $("pwMsg").textContent = ""; $("pwMsg").style.color = "#6b7789";
   show("screen-me");
@@ -2640,11 +2672,12 @@ function meAutoSave(){
   const nm = ($("meNameIn").value || "").trim();
   const no = ($("meNoIn").value || "").trim();
   const ph = ($("mePhoneIn").value || "").trim();
+  const sal = ($("meSalaryIn") ? ($("meSalaryIn").value || "") : "").replace(/[^0-9.]/g, "").trim();
   if(nm.length < 3){ msg.style.color = "#d33a3a"; msg.textContent = "الاسم لازم ٣ حروف على الأقل — مش هيتحفظ"; return; }
   if(!no){ msg.style.color = "#d33a3a"; msg.textContent = "الرقم الوظيفي مطلوب — مش هيتحفظ"; return; }
   if(ph.replace(/\D/g, "").length < 7){ msg.style.color = "#d33a3a"; msg.textContent = "رقم الموبايل مطلوب — مش هيتحفظ"; return; }
   meSaveT = setTimeout(() => {
-    PROFILE.set({ name: nm, empno: no, phone: ph });
+    PROFILE.set({ name: nm, empno: no, phone: ph, salary: sal });
     msg.style.color = "#128a4a"; msg.textContent = "اتحفظ";
   }, 400);
 }
@@ -2673,7 +2706,7 @@ function initMe(){
   const bar = $("meBar");
   if(bar) bar.addEventListener("click", openMe);
   $("btnBackMe").addEventListener("click", () => show(mePrev));
-  ["meNameIn","meNoIn","mePhoneIn"].forEach(id => {
+  ["meNameIn","meNoIn","mePhoneIn","meSalaryIn"].forEach(id => {
     $(id).addEventListener("input", meAutoSave);
     $(id).addEventListener("blur", meAutoSave);
   });
@@ -2685,7 +2718,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "3.9.2";
+const APP_VERSION = "3.9.7";
 const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false, updNoNew = false;
 
@@ -3143,6 +3176,7 @@ function tsRowVals(r){
   ];
 }
 function tsRenderTable(){
+  try { tsRenderPay(tsMonthCur); } catch(e){}
   const box = $("tsBody");
   const months = tsMonthKeys();
   if(!months.length){
@@ -3463,6 +3497,108 @@ function tsCanvas(month){
   g.fillText("اتعمل من تطبيق ابتكار — " + new Date().toLocaleDateString("ar-EG"), W - 24, H - 14);
   return cv;
 }
+/* ---------- ملخص الفلوس المتوقعة (تقدير داخلي — مش على الفورمة) ---------- */
+function tsMonthSums(month){
+  const a = tsAll()[month] || {};
+  let bonus = 0, travel = 0, extra = 0;
+  Object.keys(a).forEach(k => {
+    const r = a[k];
+    if(!r || tsKindOf(r) !== "work") return;
+    bonus += tsBonusCount(r);
+    travel += tsTravelCount(r);
+    extra += tsExtraCount(r);
+  });
+  return { bonus: bonus, travel: travel, extra: extra };
+}
+function tsMonthShift(m, n){
+  const p = String(m).split("-");
+  let y = parseInt(p[0], 10), mo = parseInt(p[1], 10) + n;
+  while(mo < 1){ mo += 12; y--; }
+  while(mo > 12){ mo -= 12; y++; }
+  return y + "-" + tsPad(mo);
+}
+function tsSalary(){
+  const p = PROFILE.get();
+  const v = Number(String(p.salary || "").replace(/[^0-9.]/g, ""));
+  return isFinite(v) ? v : 0;
+}
+/* القاعدة (آخر تأكيد من محمد):
+   دفعة يوم ٥ = المرتب الأساسي.
+   دفعة يوم ٢٠ من شهر م = حوافز الشهر م + أيام إضافي الشهر م + بدلات الشهر (م-٢).
+   لو مفيش شهر قديم (أول شهر استخدام) البدلات بتتحسب صفر من غير أي خطأ. */
+function tsPay(month){
+  const salary = tsSalary();
+  const rt = tsRates();
+  const tM = tsMonthShift(month, -2);
+  const cur = tsMonthSums(month);
+  const tSum = tsMonthSums(tM);
+  const b = cur.bonus * rt.bonus;
+  const t = tSum.travel * rt.travel;
+  const e = cur.extra * (salary / 30);
+  return { salary: salary, bM: month, tM: tM, day5: salary, b: b, t: t, e: e, day20: b + t + e };
+}
+function tsRenderPay(month){
+  const box = $("tsPay");
+  if(!box) return;
+  const v = tsPay(month);
+  const any = !!(v.salary || v.b || v.t || v.e);
+  box.style.display = any ? "" : "none";
+  if(!any) return;
+  $("pay5").textContent = v.salary ? (tsMoney(v.salary) + " جنيه") : "—";
+  $("pay20").textContent = tsMoney(v.day20) + " جنيه";
+  const parts = [];
+  if(v.b) parts.push("حوافز " + tsMonthName(v.bM).split(" ")[0] + " " + tsMoney(v.b));
+  if(v.e) parts.push("إضافي " + tsMonthName(v.bM).split(" ")[0] + " " + tsMoney(v.e));
+  if(v.t) parts.push("بدلات " + tsMonthName(v.tM).split(" ")[0] + " " + tsMoney(v.t));
+  const br = $("payBreak");
+  if(br){
+    if(!v.salary) br.textContent = "حط المرتب الشهري في «بياناتي» عشان تتحسب دفعة يوم ٥ والإضافي.";
+    else br.textContent = parts.length ? ("التفصيل: " + parts.join(" · ")) : "";
+  }
+}
+
+/* ---------- الأيام الناقصة + تنبيه ٩ بالليل ---------- */
+const TS_REMIND_KEY = "servefy:tsremind";
+function tsMissingDays(month){
+  const today = tsToday();
+  const a = tsAll()[month] || {};
+  const isCur = (month === tsMonthOf(today));
+  const last = isCur ? parseInt(today.slice(8, 10), 10) : tsLastDay(month);
+  const out = [];
+  for(let d = 1; d <= last; d++){
+    if(a[String(d)]) continue;
+    const iso = month + "-" + tsPad(d);
+    if(tsWeekday(iso) === "الجمعة") continue;
+    out.push(d);
+  }
+  return out;
+}
+function tsPaintMiss(){
+  const el = $("tsMissHint");
+  if(!el) return;
+  const m = tsMonthOf(tsToday());
+  const miss = tsMissingDays(m);
+  if(!miss.length){ el.textContent = "كل أيام " + tsMonthName(m).split(" ")[0] + " مسجلة ✓"; return; }
+  el.textContent = "فاضل " + tsNum(miss.length) + " يوم مش مسجل في " + tsMonthName(m).split(" ")[0] + " (من غير الجمعة).";
+}
+function tsRemindCheck(){
+  const now = new Date();
+  if(now.getHours() < 21) return;
+  const iso = tsToday();
+  if(tsGetDay(iso)) return;
+  try { if(localStorage.getItem(TS_REMIND_KEY) === iso) return; } catch(e){}
+  try { localStorage.setItem(TS_REMIND_KEY, iso); } catch(e){}
+  const t = $("tsRemindTxt");
+  if(t) t.textContent = "النهارده " + tsNum(parseInt(iso.slice(8, 10), 10)) + " " + tsMonthName(tsMonthOf(iso)).split(" ")[0] + " ومش مسجل في التايم شيت. سجّله عشان ما يضيعش.";
+  const sh = $("tsRemindSheet");
+  if(sh) sh.classList.remove("hidden");
+}
+function tsRemindStart(){
+  try { tsRemindCheck(); } catch(e){}
+  try { setInterval(tsRemindCheck, 60000); } catch(e){}
+}
+function tsNum(v){ return tsArNum(String(v)); }
+
 function tsFileBase(month){
   const p = PROFILE.get();
   return ("تايم شيت " + tsMonthName(month) + (p.name ? (" - " + p.name) : "")).replace(/[\\/:*?"<>|]/g, "-");
@@ -3558,7 +3694,7 @@ function tsSaveRatesUI(){
 }
 
 function tsInit(){
-  $("btnTs").addEventListener("click", () => show("screen-ts"));
+  $("btnTs").addEventListener("click", () => { tsPaintMiss(); show("screen-ts"); });
   $("btnBackTs").addEventListener("click", goHome);
   $("btnTsDay").addEventListener("click", () => { tsFillDay(tsToday()); show("screen-tsday"); });
   $("btnTsDayBack").addEventListener("click", () => show("screen-ts"));
@@ -3577,6 +3713,15 @@ function tsInit(){
   $("btnTsSave").addEventListener("click", tsSaveDay);
   $("btnTsImg").addEventListener("click", () => tsShareImage(tsMonthCur));
   $("btnTsPdf").addEventListener("click", tsPrintMonth);
+  const rg = $("tsRemindGo");
+  if(rg) rg.addEventListener("click", () => {
+    $("tsRemindSheet").classList.add("hidden");
+    tsFillDay(tsToday());
+    show("screen-tsday");
+  });
+  const rl = $("tsRemindLater");
+  if(rl) rl.addEventListener("click", () => $("tsRemindSheet").classList.add("hidden"));
+  tsRemindStart();
   $("tsGuardGo").addEventListener("click", () => {
     const f = tsGuardCb; tsGuardCb = null;
     $("tsGuard").classList.add("hidden");
@@ -4437,15 +4582,25 @@ function bkInit(){
    apiKey / authDomain / projectId / messagingSenderId / appId / vapidKey
    لو أي واحدة منهم فاضية: زرار «تشغيل الإشعارات» بيفضل «متاح قريبًا». */
 const FCM_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  messagingSenderId: "",
-  appId: "",
-  vapidKey: ""
+  apiKey: "AIzaSyBiqtAZs-rGDJGObVSiXxlRKLyj_cVIaX0",
+  authDomain: "servefy-push.firebaseapp.com",
+  projectId: "servefy-push",
+  messagingSenderId: "240578502816",
+  appId: "1:240578502816:web:21825e2d8c91dc5384a9c5",
+  vapidKey: "BGKTALvtTgm9974wFZGlYu4kj5RZJuSeiQDR-kiJIcYo3ekVjDvN3Djivn7g1rjjyXaUPnuXabhN5uuc-vSOoIg"
 };
-const FCM_SW_PATH = "push/firebase-messaging-sw.js";
+/* رابط استقبال التوكن على السيرفر (هيتحدد بعدين). لو فاضي مفيش إرسال. */
+const PUSH_ENDPOINT = "";
 const FCM_TOKEN_KEY = "servefy:fcmToken";
+/* نفس الـ service worker بتاع الأبلكيشن، بس بياخد إعدادات Firebase في الرابط
+   عشان تفضل في مكان واحد في الكود. */
+function swUrl(){
+  if(!pushReady()) return "sw.js";
+  const q = new URLSearchParams();
+  ["apiKey", "authDomain", "projectId", "messagingSenderId", "appId"].forEach(k => q.set(k, FCM_CONFIG[k]));
+  q.set("v", APP_VERSION);
+  return "sw.js?" + q.toString();
+}
 
 function pushReady(){
   return !!(FCM_CONFIG.apiKey && FCM_CONFIG.projectId && FCM_CONFIG.messagingSenderId
@@ -4509,10 +4664,7 @@ async function pushEnable(){
       await pushLoadScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js");
     }
     if(!window.firebase) throw new Error("no-firebase");
-    const q = new URLSearchParams();
-    Object.keys(FCM_CONFIG).forEach(k => q.set(k, FCM_CONFIG[k]));
-    q.set("v", APP_VERSION);
-    const reg = await navigator.serviceWorker.register("./" + FCM_SW_PATH + "?" + q.toString(), { scope: "./push/" });
+    const reg = await navigator.serviceWorker.register(swUrl(), { scope: "./" });
     try { if(firebase && firebase.apps && !firebase.apps.length) firebase.initializeApp(FCM_CONFIG); } catch(e){}
     const msg = firebase.messaging();
     try { msg.useServiceWorker(reg); } catch(e){}
@@ -4521,9 +4673,20 @@ async function pushEnable(){
     try { localStorage.setItem(FCM_TOKEN_KEY, token); } catch(e){}
     pushPaint();
     toast("الإشعارات اتشغلت");
+    pushSendToken(token);
   } catch(e){
     pushMsg("مش قادر أشغل الإشعارات دلوقتي — جرّب تاني بعد شوية.");
   }
+}
+async function pushSendToken(token){
+  if(!PUSH_ENDPOINT || !token) return;
+  try {
+    await fetch(PUSH_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: token, app: "servefy", version: APP_VERSION, empno: PROFILE.get().empno || "" })
+    });
+  } catch(e){}
 }
 function pushInit(){
   const b = $("btnPush");
@@ -4722,7 +4885,7 @@ function init(){
   try {
     if("serviceWorker" in navigator && /^https?:/.test(location.protocol)){
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("sw.js").catch(() => {});
+        navigator.serviceWorker.register((typeof swUrl === "function" ? swUrl() : "sw.js")).catch(() => {});
       });
     }
   } catch(e){}

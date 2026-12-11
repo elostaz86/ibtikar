@@ -58,3 +58,49 @@ self.addEventListener("message", (e) => {
     );
   }
 });
+
+/* =====================  إشعارات (Firebase Cloud Messaging)  =====================
+   الإعدادات بتيجي في رابط التسجيل من التطبيق (نفس المكان الواحد في الكود).
+   لو الشبكة مش متاحة أو Firebase فشل، الـ service worker بيكمل عادي ويشتغل أوفلاين. */
+const _q = new URL(self.location.href).searchParams;
+const _fcm = {
+  apiKey: _q.get("apiKey") || "",
+  authDomain: _q.get("authDomain") || "",
+  projectId: _q.get("projectId") || "",
+  messagingSenderId: _q.get("messagingSenderId") || "",
+  appId: _q.get("appId") || ""
+};
+if (_fcm.apiKey && _fcm.projectId && _fcm.appId) {
+  try {
+    importScripts("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js");
+    importScripts("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js");
+    if (!firebase.apps.length) firebase.initializeApp(_fcm);
+    const _msg = firebase.messaging();
+    _msg.onBackgroundMessage((payload) => {
+      const n = (payload && payload.notification) || {};
+      const d = (payload && payload.data) || {};
+      self.registration.showNotification(n.title || d.title || "سيرفي", {
+        body: n.body || d.body || "عندك تنبيه جديد.",
+        icon: "./icon-192.png",
+        badge: "./icon-192.png",
+        dir: "rtl",
+        lang: "ar",
+        tag: d.tag || "servefy",
+        data: { url: d.url || "./" }
+      });
+    });
+  } catch (e) { /* من غير نت: نكمل عادي */ }
+}
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || "./";
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if (c.url.indexOf(self.registration.scope) === 0 && "focus" in c) return c.focus();
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(url);
+    })
+  );
+});
