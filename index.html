@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#123c78">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1104,6 +1104,15 @@ function drawMarks(ctx, marks, imgW, imgH, scale, dx, dy, opt){
       ctx.beginPath(); ctx.arc(X(pt[0]), Y(pt[1]), 3.2, 0, Math.PI * 2);
       ctx.fillStyle = "#1c56a8"; ctx.fill();
     });
+    const bp = bendHandlePoint(m);
+    if(bp){
+      const bx = X(bp[0]), by = Y(bp[1]);
+      ctx.beginPath(); ctx.arc(bx, by, 10, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,0.95)"; ctx.fill();
+      ctx.lineWidth = 2.5; ctx.strokeStyle = "#e08a00"; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(bx - 4, by - 4); ctx.lineTo(bx + 4, by - 4); ctx.lineTo(bx + 4, by + 4);
+      ctx.strokeStyle = "#e08a00"; ctx.lineWidth = 2.2; ctx.stroke();
+    }
     const rh = rotateHandlePoint(m);
     const bb2 = bboxOf(m, imgAspect());
     ctx.beginPath();
@@ -1167,6 +1176,20 @@ function imgAspect(){ return ed.img ? (ed.img.height / ed.img.width) : 1; }
 function sizeHandlePoint(m){
   const b = bboxOf(m, imgAspect());
   return [b.x2, b.y2];
+}
+function bendHandlePoint(m){
+  if(!m || m.t !== "arrow" || !m.pts || m.pts.length < 2) return null;
+  const n = m.pts.length, lp = m.pts[n - 1], pv = m.pts[n - 2];
+  const dx = lp[0] - pv[0], dy = lp[1] - pv[1], len = Math.hypot(dx, dy) || 1;
+  const ar = imgAspect();
+  return [lp[0] + (dx / len) * 0.05, lp[1] + (dy / len) * 0.05 / ar];
+}
+function hitBendHandle(e){
+  if(ed.sel < 0 || !ed.marks[ed.sel]) return false;
+  const bp = bendHandlePoint(ed.marks[ed.sel]);
+  if(!bp) return false;
+  const p = canvasPt(e), c = ptToCanvas(bp[0], bp[1]);
+  return Math.hypot(c.x - p.x, c.y - p.y) < 28;
 }
 function rotateHandlePoint(m){
   const b = bboxOf(m, imgAspect());
@@ -1401,18 +1424,11 @@ function bindEditor(){
       }
       return;
     }
-    if(ed.tool === "arrow"){
-      const pp = evtToNorm(e);
-      for(let i = ed.marks.length - 1; i >= 0; i--){
-        const mm = ed.marks[i];
-        if(mm.t !== "arrow" || mm.c !== ed.color || (mm["in"] || 1.5) !== ed.pipeSize) continue;
-        const lp = mm.pts[mm.pts.length - 1];
-        if(Math.abs(pp.x - lp[0]) < 0.05 && Math.abs(pp.y - lp[1]) < 0.05){
-          ed.sel = i;
-          ed.drag = {mode:"extend", id:e.pointerId, mark:mm, x1:lp[0], y1:lp[1], x2:lp[0], y2:lp[1], preview:null};
-          edDraw(); return;
-        }
-      }
+    if(hitBendHandle(e)){
+      const m = ed.marks[ed.sel];
+      const lp = m.pts[m.pts.length - 1];
+      ed.drag = {mode:"bend", id:e.pointerId, mark:m, x1:lp[0], y1:lp[1], x2:lp[0], y2:lp[1], preview:null};
+      edDraw(); return;
     }
     if(hitRotateHandle(e)){
       const m = ed.marks[ed.sel], b = bboxOf(m, imgAspect());
@@ -1524,7 +1540,10 @@ function bindEditor(){
       clampMark(d.mark);
       d.last = p; ed.dirty = true; edDraw(); return;
     }
-    if(d.mode === "extend"){
+    if(d.mode === "bend"){
+      d.x2 = p.x; d.y2 = p.y;
+      d.preview = {t:"arrow", c:d.mark.c, pts:d.mark.pts.concat([[p.x, p.y]]), "in":d.mark["in"] || 1.5};
+    } else if(d.mode === "extend"){
       d.x2 = p.x; d.y2 = p.y;
       d.preview = {t:"arrow", c:d.mark.c, pts:d.mark.pts.concat([[p.x, p.y]]), "in":d.mark["in"] || 1.5};
     } else if(d.mode === "arrow"){
@@ -1550,6 +1569,11 @@ function bindEditor(){
       const s = snapEnd(d.x1, d.y1, d.x2, d.y2);
       ed.marks.push({t:"arrow", c:ed.color, pts:[[d.x1, d.y1], [s.x, s.y]], "in":ed.pipeSize});
       ed.sel = ed.marks.length - 1; ed.dirty = true;
+    } else if(d.mode === "bend" && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 0.01){
+      const s = snapEnd(d.x1, d.y1, d.x2, d.y2);
+      d.mark.pts = d.mark.pts.concat([[s.x, s.y]]);
+      ed.sel = ed.marks.indexOf(d.mark); ed.dirty = true;
+      toast("اتعمل كسر — الماسورة بقت متصلة");
     } else if(d.mode === "extend" && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 0.01){
       const s = snapEnd(d.x1, d.y1, d.x2, d.y2);
       d.mark.pts = d.mark.pts.concat([[s.x, s.y]]);
