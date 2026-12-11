@@ -164,7 +164,7 @@ h1,h2,h3,p{margin:0}
 /* ---------- toast ---------- */
 #toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
   background:#101a2b;color:#fff;padding:11px 18px;border-radius:12px;font-size:14px;font-weight:700;
-  opacity:0;pointer-events:none;transition:all .22s ease;z-index:90;max-width:86vw;text-align:center;box-shadow:0 10px 24px rgba(0,0,0,.25)}
+  opacity:0;pointer-events:none;transition:all .22s ease;z-index:300;max-width:86vw;text-align:center;box-shadow:0 10px 24px rgba(0,0,0,.25)}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
 /* ---------- saved list ---------- */
@@ -260,6 +260,8 @@ h1,h2,h3,p{margin:0}
 .upd .dot{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.85);display:none}
 .upd.ready{background:#0b7a3b;animation:updpulse 1.5s ease-in-out infinite}
 .upd.ready .dot{display:block;background:#ffe07a}
+.upd.none{background:rgba(255,255,255,.16);color:rgba(255,255,255,.62);box-shadow:none;animation:none}
+.upd.none .dot{display:none}
 @keyframes updpulse{
   0%,100%{box-shadow:0 8px 20px rgba(0,0,0,.28),0 0 0 0 rgba(18,161,80,.55)}
   50%{box-shadow:0 8px 20px rgba(0,0,0,.28),0 0 0 12px rgba(18,161,80,0)}
@@ -925,16 +927,6 @@ body.me-on .topbar{padding-top:8px}
     <p class="note-sm" style="margin:0 0 8px">اختار اليوم اللي عايز تعدّله.</p>
     <div id="tsDaysList" style="max-height:52vh;overflow-y:auto;margin-bottom:10px"></div>
     <button class="btn btn-soft btn-wide" id="tsDaysClose">إغلاق</button>
-  </div>
-</div>
-
-<div class="txtdlg hidden" id="waSheet">
-  <div class="txtbox">
-    <h4>تبعت على أنهي واتساب؟</h4>
-    <p class="note-sm" style="margin:0 0 10px">النص بس. الصورة بتروح من زرار «مشاركة».</p>
-    <button class="btn btn-primary btn-wide" id="waNormal" style="margin-bottom:8px">واتساب</button>
-    <button class="btn btn-ghost btn-wide" id="waBiz" style="margin-bottom:8px">واتساب بيزنس</button>
-    <button class="btn btn-soft btn-wide" id="waCancel">إغلاق</button>
   </div>
 </div>
 
@@ -2599,17 +2591,27 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "3.8.7";
+const APP_VERSION = "3.8.8";
 const UPD_TRY_KEY = "servefy:updTry";
-let updReady = false;
+let updReady = false, updNoNew = false;
 
-function updSetReady(on){
-  updReady = !!on;
+function updPaint(){
   const b = $("btnUpdate");
   if(!b) return;
-  b.classList.toggle("ready", updReady);
+  b.classList.toggle("ready", updReady && !updNoNew);
+  b.classList.toggle("none", updNoNew);
   const l = $("updLbl");
-  if(l) l.textContent = updReady ? "تحديث متاح" : "تحديث";
+  if(l) l.textContent = updNoNew ? "لا يوجد تحديثات" : (updReady ? "تحديث متاح" : "تحديث");
+}
+function updSetReady(on){
+  updReady = !!on;
+  if(updReady) updNoNew = false;
+  updPaint();
+}
+function updSetNoNew(on){
+  updNoNew = !!on;
+  if(updNoNew) updReady = false;
+  updPaint();
 }
 function updTried(){
   try { return localStorage.getItem(UPD_TRY_KEY) || ""; } catch(e){ return ""; }
@@ -2628,9 +2630,10 @@ async function updServerVersion(){
 async function updCheck(){
   const srv = await updServerVersion();
   if(!srv) return;
-  if(srv === APP_VERSION){ updMarkTried(""); updSetReady(false); return; }
+  if(srv === APP_VERSION){ updMarkTried(""); updSetNoNew(true); return; }
   /* جربنا التحديث للإصدار ده قبل كده — منزنش تاني، الزرار العادي لسه بيحدّث لو حب */
-  if(srv === updTried()){ updSetReady(false); return; }
+  if(srv === updTried()){ updSetNoNew(false); updSetReady(false); return; }
+  updSetNoNew(false);
   updSetReady(true);
 }
 async function updClear(){
@@ -2656,6 +2659,7 @@ async function updReload(){
   const l = $("updLbl"); if(l) l.textContent = "بيحدّث…";
   const srv = await updServerVersion();
   if(srv && srv !== APP_VERSION) updMarkTried(srv);
+  updSetNoNew(false);
   updSetReady(false);
   await updClear();
   setTimeout(() => {
@@ -2668,16 +2672,20 @@ async function updReload(){
     }
   }, 220);
 }
+function updClick(){
+  if(updNoNew){ toast("لا يوجد تحديثات"); return; }
+  updReload();
+}
 function updInit(){
   const b = $("btnUpdate");
-  if(b) b.addEventListener("click", updReload);
+  if(b) b.addEventListener("click", updClick);
   setTimeout(updBoot, 700);
 }
 /* أول ما التطبيق يفتح وهو على شاشة القفل: لو الجهاز شايل نسخة قديمة، نحدّثها مرة واحدة قبل ما يبدأ شغل */
 async function updBoot(){
   const srv = await updServerVersion();
   if(!srv) return;
-  if(srv === APP_VERSION){ updMarkTried(""); updSetReady(false); return; }
+  if(srv === APP_VERSION){ updMarkTried(""); updSetNoNew(true); return; }
   let healed = "";
   try { healed = sessionStorage.getItem("servefy:healed") || ""; } catch(e){}
   if(healed === srv){ await updCheck(); return; }
@@ -3606,6 +3614,17 @@ const CU_FORM_ITEMS = [
   [19,"إيجارات"],[14,"مزايا عينية"],[15,"أدوات مكتبية"],[16,"تأمينات"],[17,"جراج"]
 ];
 
+function cuRecTotal(rec){
+  const items = (rec && rec.items) || [];
+  let sum = 0, any = false;
+  items.forEach(it => {
+    if(!it) return;
+    const v = parseFloat(String(it.amount === undefined || it.amount === null ? "" : it.amount).replace(/[^0-9.\-]/g, ""));
+    if(isFinite(v)){ sum += v; any = true; }
+  });
+  if(any) return sum;
+  return Number(rec && rec.total) || 0;
+}
 function cuFormCanvas(rec){
   const S = 5;                       /* بكسل لكل ملليمتر */
   const W = Math.round(210 * S), H = Math.round(297 * S);
@@ -3700,7 +3719,7 @@ function cuFormCanvas(rec){
     line(cx[3], tT, cx[3], y);
     /* الإجمالي */
     txt("الإجمالي المبلغ", cx[1] + cw[1] / 2, y + rowH / 2, 7.5, "center", cw[1] - 2);
-    txt(Number(rec.total || 0).toFixed(2), cx[2] + cw[2] / 2, y + rowH / 2, 9, "center", cw[2] - 2);
+    txt(cuRecTotal(rec).toFixed(2), cx[2] + cw[2] / 2, y + rowH / 2, 9, "center", cw[2] - 2);
     line(tL, y + rowH, tL + tW, y + rowH);
 
     /* صناديق الأقسام */
@@ -3851,7 +3870,7 @@ async function opsCanvas(kind, rec){
     g.fillStyle = "#0d2c56"; g.fillRect(40, y, W - 80, 58);
     g.fillStyle = "#fff"; g.font = "900 26px " + FONT;
     g.fillText("إجمالي المبلغ", xr - 12, y + 38);
-    g.fillText(Number(rec.total || 0).toFixed(2), xr - c1 - 12, y + 38);
+    g.fillText(cuRecTotal(rec).toFixed(2), xr - c1 - 12, y + 38);
     y += 78;
   }
 
@@ -3867,29 +3886,13 @@ async function opsCanvas(kind, rec){
   g.fillText("اتعمل من تطبيق ابتكار — " + new Date().toLocaleDateString("ar-EG"), W - 40, H - 26);
   return cv;
 }
-function opsText(kind, rec){
-  const p = PROFILE.get();
-  const co = coordinatorById(rec.coord);
-  const lines = [];
-  lines.push((kind === "cu" ? "تصفية عهدة" : "تسليم موقع") + " — " + (dmy(rec.date) || rec.date || ""));
-  lines.push(p.name + (p.empno ? (" — " + p.empno) : ""));
-  if(rec.ibt) lines.push("IBT-Code: " + rec.ibt);
-  if(rec.site) lines.push("Site ID: " + rec.site);
-  if(co) lines.push("الكوردينيتور: " + coordinatorLabel(co));
-  if(kind === "cu"){
-    const items = (rec.items || []).filter(it => it.amount > 0 || it.note);
-    items.forEach(it => lines.push("• " + it.name + ": " + (it.amount || 0) + (it.note ? (" — " + it.note) : "")));
-    lines.push("الإجمالي: " + Number(rec.total || 0).toFixed(2));
-  }
-  if(rec.notes) lines.push("ملاحظات: " + rec.notes);
-  return lines.join("\n");
-}
 async function opsBuildFile(kind, rec){
   const cv = kind === "cu" ? await cuFormCanvas(rec) : await opsCanvas(kind, rec);
   const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.92));
   if(!blob) return null;
   const base = (kind === "cu" ? "تصفية عهدة" : "تسليم موقع") + " " + (dmy(rec.date) || "").replace(/\//g, "-");
-  return { file: new File([blob], base + ".jpg", { type: "image/jpeg" }), base: base };
+  const safe = (kind === "cu" ? "custody-" : "handover-") + ((dmy(rec.date) || "").replace(/\//g, "-") || String(Date.now())) + ".jpg";
+  return { file: new File([blob], safe, { type: "image/jpeg" }), base: base, safe: safe };
 }
 async function opsDownloadFile(file, name){
   try {
@@ -3904,62 +3907,22 @@ async function opsDownloadFile(file, name){
 async function opsShare(kind, id, mode){
   const rec = opsFind(kind, id);
   if(!rec){ toast("مش لاقي العنصر"); return; }
-  if(mode === "wa"){ opsWhatsAppSheet(opsText(kind, rec)); return; }
   let pack = null;
   try { pack = await opsBuildFile(kind, rec); }
   catch(e){ pack = null; }
   if(!pack){ toast("مش قادر أعمل الصورة"); return; }
   const file = pack.file, base = pack.base;
-  const shortText = (kind === "cu" ? "تصفية عهدة" : "تسليم موقع")
-    + " — " + (dmy(rec.date) || "")
-    + (rec.site ? (" — Site ID: " + rec.site) : "");
-
   const canFiles = !!(navigator.canShare && navigator.canShare({ files: [file] }));
   if(canFiles){
     try {
+      if(mode === "wa") toast("اختار واتساب من القائمة");
       await navigator.share({ files: [file], title: base });
       return;
     } catch(e){
       if(e && e.name === "AbortError") return;
     }
   }
-  if(mode === "wa"){ opsWhatsAppSheet(opsText(kind, rec)); return; }
-  await opsDownloadFile(file, base + ".jpg");
-}
-
-/* ---------- واتساب: اختيار واتساب أو واتساب بيزنس ---------- */
-let waPending = "";
-function waIntentFor(pkg, text){
-  return "intent://send?text=" + encodeURIComponent(text) + "#Intent;scheme=whatsapp;package=" + pkg + ";end";
-}
-function waLink(text){
-  return "https://wa.me/?text=" + encodeURIComponent(text);
-}
-function waLaunch(pkg){
-  const text = waPending || "";
-  const url = waIntentFor(pkg, text);
-  try {
-    const a = document.createElement("a");
-    a.href = url; a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { try { a.remove(); } catch(e){} }, 1500);
-  } catch(e){}
-  setTimeout(() => {
-    let hidden = false;
-    try { hidden = document.hidden || document.visibilityState === "hidden"; } catch(e){}
-    if(hidden) return;
-    try { window.open(waLink(text), "_blank"); } catch(e){ location.href = waLink(text); }
-  }, 1400);
-}
-function opsWhatsAppSheet(text){
-  waPending = text || "";
-  $("waSheet").classList.remove("hidden");
-}
-function waInit(){
-  $("waNormal").addEventListener("click", () => { $("waSheet").classList.add("hidden"); waLaunch("com.whatsapp"); });
-  $("waBiz").addEventListener("click", () => { $("waSheet").classList.add("hidden"); waLaunch("com.whatsapp.w4b"); });
-  $("waCancel").addEventListener("click", () => { $("waSheet").classList.add("hidden"); });
+  await opsDownloadFile(file, pack.safe || (base + ".jpg"));
 }
 
 /* ---------- تسليم موقع ---------- */
@@ -4078,7 +4041,7 @@ function cuRender(){
   box.innerHTML = list.map(c => {
     const co = coordinatorById(c.coord);
     const sub = (c.site ? ("Site ID: " + c.site) : "") + (c.ibt ? (" · IBT-Code: " + c.ibt) : "");
-    const meta = (dmy(c.date) || c.date || "") + " · إجمالي " + (Number(c.total || 0)).toFixed(2) + (co ? (" · " + coordinatorLabel(co)) : "");
+    const meta = (dmy(c.date) || c.date || "") + " · إجمالي " + cuRecTotal(c).toFixed(2) + (co ? (" · " + coordinatorLabel(co)) : "");
     return opsRow(sub || "تصفية عهدة", c.notes || "", meta, "cu", c.id);
   }).join("");
   opsBindActions(box, "cu");
@@ -4130,7 +4093,6 @@ function opsInit(){
   $("cuToday").addEventListener("click", () => { $("cuDate").value = tsToday(); paintDateHints(); });
   $("btnCuSave").addEventListener("click", cuSave);
   $("cuDate").addEventListener("change", paintDateHints);
-  waInit();
 }
 
 /* =====================  التقرير والتصدير  ===================== */
