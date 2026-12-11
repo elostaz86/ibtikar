@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "ابتكار",
   "short_name": "ابتكار",
   "description": "تقارير المعاينة الميدانية — IBTIKAR for Telecommunication Services",
@@ -29,5 +30,6 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "prefer_related_applications": false
 }

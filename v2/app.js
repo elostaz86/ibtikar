@@ -265,7 +265,7 @@
           '<div class="logo-card"><img src="../icon-192.png" alt="ابتكار"></div>' +
           '<div class="brand-line">ابتكار</div>' +
           '<div class="brand-sub">by Mohamed Farag</div>' +
-          '<div class="brand-sub">+20 102 775 4700</div>' +
+          '<div class="brand-sub"><span class="num-ltr">+20 102 775 4700</span></div>' +
         '</div>' +
         '<div class="home-actions">' +
           '<button class="btn btn-primary btn-wide" id="hubNew">＋ سجل جديد</button>' +
@@ -276,6 +276,7 @@
               : '<button class="btn btn-soft btn-wide" data-sec="' + k + '">' + esc(KIND_LABEL[k]) + '</button>';
           }).join('') +
           (role === 'admin' ? '<button class="btn btn-ghost btn-wide" id="hubAdmin">الإدارة</button>' : '') +
+          '<button class="btn btn-ghost btn-wide hidden" id="hubInstall">تثبيت التطبيق على الموبايل</button>' +
         '</div>' +
         (role === 'coordinator' && !kinds.length
           ? '<p class="hint" style="text-align:center;margin-top:16px">مفيش أقسام مفتوحة لحسابك لسه — كلم مسؤول النظام.</p>'
@@ -285,6 +286,11 @@
     $('#hubNew').onclick = () => openNew(allowedKinds()[0]);
     const adm = $('#hubAdmin');
     if (adm) adm.onclick = openAdmin;
+    const ins = $('#hubInstall');
+    if (ins) {
+      ins.onclick = doInstall;
+      if (installEvt) ins.classList.remove('hidden');
+    }
     $$('#hmBody [data-sec]').forEach((b) => {
       b.onclick = () => { state.kind = b.getAttribute('data-sec'); state.mode = 'list'; renderHome(); loadRecords(); };
     });
@@ -927,6 +933,23 @@
       if (h.needsSetup) { show('scr-setup'); return; }
     } catch (e) { /* لو السيرفر مش راد، نعرض الدخول */ }
     show('scr-login');
+  }
+
+  /* تثبيت التطبيق على الموبايل */
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installEvt = e;
+    const b = document.getElementById('hubInstall');
+    if (b) b.classList.remove('hidden');
+  });
+  async function doInstall() {
+    if (!installEvt) { toast('من قائمة المتصفح: «إضافة إلى الشاشة الرئيسية»'); return; }
+    installEvt.prompt();
+    try { await installEvt.userChoice; } catch (e) {}
+    installEvt = null;
+    const b = document.getElementById('hubInstall');
+    if (b) b.classList.add('hidden');
   }
 
   /* سيرفس وركر خاص بالنسخة دي — كاش بنسخة، والشبكة الأول للصفحات */

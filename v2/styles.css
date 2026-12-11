@@ -157,3 +157,5 @@ h1,h2,h3,h4,p{margin:0}
 .hub{padding-bottom:110px!important}
 .list{padding-bottom:110px}
 .home-foot{margin-bottom:40px}
+
+.num-ltr{direction:ltr;unicode-bidi:isolate;display:inline-block}
