@@ -520,6 +520,7 @@ body.me-on .topbar{padding-top:8px}
         <div class="note-sm" id="bioMsg">تقدر تدخل بالبصمة أو الوجه بدل ما تكتب الرقم السري كل مرة.</div>
         <button class="btn btn-primary btn-wide" id="btnBioSet" style="margin-top:10px"><span class="ic" data-i="check"></span>تشغيل البصمة أو الوجه</button>
         <button class="btn btn-soft btn-wide hidden" id="btnBioOff" style="margin-top:8px"><span class="ic" data-i="trash"></span>إيقاف البصمة</button>
+        <button class="btn btn-ghost btn-wide hidden" id="btnBioRetry" style="margin-top:8px"><span class="ic" data-i="check"></span>جرّب تاني</button>
         <button class="btn btn-ghost btn-wide hidden" id="btnBioChrome" style="margin-top:8px"><span class="ic" data-i="share"></span>افتح في كروم</button>
         <div class="note-sm" id="bioDiag" style="opacity:.8;margin-top:8px"></div>
       </div>
@@ -2760,7 +2761,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "4.1.3";
+const APP_VERSION = "4.1.4";
 const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false, updNoNew = false;
 
@@ -5088,6 +5089,7 @@ function bioErrText(e){
     AbortError: "العملية اتلغت.",
     ConstraintError: "مفيش بصمة أو وش متاح على الجهاز ده.",
     TimeoutError: "الوقت خلص قبل ما تتأكد البصمة. جرّب تاني.",
+    NotReadableError: "جهازك مش قادر يقرا البصمة دلوقتي. جرّب تاني بعد ما تقفل الشاشة وتفتحها، أو استخدم رقم التليفون (قفل الشاشة) بدل البصمة.",
     UnknownError: "المتصفح رفض العملية (ممكن يكون الجهاز مش فيه قفل شاشة أو البصمة مش متاحة للمتصفح)."
   };
   return (map[n] || "حصل خطأ في البصمة.") + " (" + n + ")";
@@ -5098,7 +5100,9 @@ function bioMsg(t, bad){
   el.textContent = t || "";
   el.style.color = bad ? "#d33a3a" : "#6b7789";
 }
+let _bioBusy = false;
 async function bioEnroll(){
+  if(_bioBusy) return;
   const app = inAppName();
   if(app){
     bioMsg("انت فاتح التطبيق جوه " + app + ". البصمة مش بتشتغل جوه متصفح " + app + ". افتح الأبلكيشن من كروم أو من الأيقونة على الشاشة.", true);
@@ -5114,7 +5118,9 @@ async function bioEnroll(){
     bioMsg("الجهاز ده مش فيه بصمة أو وش متاح للمتصفح. اتأكد إن فيه قفل شاشة مفعّل (بصمة/نمط/رقم) وجرّب تاني — أو استخدم الرقم السري.", true);
     return;
   }
+  _bioBusy = true;
   try {
+    try { if(navigator.credentials.preventSilentAccess) await navigator.credentials.preventSilentAccess(); } catch(e){}
     const p = PROFILE.get();
     const cred = await navigator.credentials.create({
       publicKey: {
@@ -5126,8 +5132,8 @@ async function bioEnroll(){
           displayName: p.name || "سيرفي"
         },
         pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
-        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "preferred", residentKey: "preferred" },
-        timeout: 60000,
+        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
+        timeout: 120000,
         attestation: "none"
       }
     });
@@ -5135,11 +5141,19 @@ async function bioEnroll(){
     const okSet = bioSet({ id: bioB64(cred.rawId), ts: Date.now() });
     if(!okSet){ bioMsg("المتصفح مش بيسمح بالحفظ.", true); return; }
     try { localStorage.setItem(BIO_ASK_KEY, "1"); } catch(e){}
+    bioShowRetry(false);
     bioPaint();
     toast("البصمة اتشغلت");
   } catch(e){
-    bioMsg(bioErrText(e), true);
+    bioMsg(bioErrText(e) + " · في نافذة البصمة اللي بتطلع، لو ظهرلك اختيار «استخدام رقم الشاشة» تقدر تختاره بدل البصمة.", true);
+    bioShowRetry(true);
+  } finally {
+    _bioBusy = false;
   }
+}
+function bioShowRetry(on){
+  const b = $("btnBioRetry");
+  if(b) b.classList.toggle("hidden", !on);
 }
 async function bioLogin(){
   const rec = bioGet();
@@ -5204,6 +5218,8 @@ async function bioInit(){
   if(lb) lb.addEventListener("click", () => { bioLogin(); });
   const ch = $("btnBioChrome");
   if(ch) ch.addEventListener("click", () => { try { location.href = chromeIntent(); } catch(e){} });
+  const rt = $("btnBioRetry");
+  if(rt) rt.addEventListener("click", () => { bioShowRetry(false); bioEnroll(); });
   try { bioDiag(); } catch(e){}
   const askGo = $("bioAskGo");
   if(askGo) askGo.addEventListener("click", () => {
