@@ -528,6 +528,35 @@ body.me-on .topbar{padding-top:8px}
   </div>
 </section>
 
+<!-- ============ CUSTODY MENU ============ -->
+<section id="screen-cumenu" class="screen">
+  <div class="topbar">
+    <button class="iconbtn" id="btnCuMenuBack"><span class="ic" data-i="chev-right"></span></button>
+    <h1>تصفية العهدة</h1>
+    <span style="width:42px"></span>
+  </div>
+  <div class="scroll">
+    <div class="section">
+      <button class="btn btn-primary btn-wide" id="btnCuNew"><span class="ic" data-i="plus"></span>تصفية عهدة جديدة</button>
+      <button class="btn btn-soft btn-wide" id="btnCuSaved" style="margin-top:10px"><span class="ic" data-i="folder"></span>التصفيات المحفوظة</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CUSTODY SAVED LIST ============ -->
+<section id="screen-culist" class="screen">
+  <div class="topbar">
+    <button class="iconbtn" id="btnCuListBack"><span class="ic" data-i="chev-right"></span></button>
+    <h1>التصفيات المحفوظة</h1>
+    <span style="width:42px"></span>
+  </div>
+  <div class="scroll">
+    <div class="section">
+      <div id="cuList"></div>
+    </div>
+  </div>
+</section>
+
 <!-- ============ CUSTODY (تصفية العهدة) ============ -->
 <section id="screen-cu" class="screen">
   <div class="topbar">
@@ -584,11 +613,6 @@ body.me-on .topbar{padding-top:8px}
     </div>
 
     <button class="btn btn-primary btn-wide" id="btnCuSave"><span class="ic" data-i="save"></span>حفظ التصفية</button>
-
-    <div class="section" style="margin-top:16px">
-      <div class="section-head">التصفيات المحفوظة</div>
-      <div id="cuList"></div>
-    </div>
   </div>
 </section>
 
@@ -786,7 +810,7 @@ body.me-on .topbar{padding-top:8px}
   <div class="ts-hint" id="tsScrollHint">اسحب الجدول يمين/شمال تشوف باقي الأعمدة</div>
   <div class="scroll" id="tsBody"></div>
   <div class="bottombar">
-    <button class="btn btn-primary" id="btnTsImg"><span class="ic" data-i="share"></span>مشاركة الصورة</button>
+    <button class="btn btn-primary" id="btnTsImg"><span class="ic" data-i="share"></span>مشاركة</button>
     <button class="btn btn-ghost" id="btnTsPdf"><span class="ic" data-i="printer"></span>PDF</button>
   </div>
 </section>
@@ -1123,7 +1147,7 @@ function show(id){
   const t = $("toast");
   if(t){ t.classList.remove("show"); t.textContent = ""; clearTimeout(toastT); }
   try { paintDateHints(); } catch(e){}
-  ["screen-home","screen-site","screen-form","screen-saved","screen-me","screen-ts","screen-tsday","screen-tsview","screen-ho","screen-cu"].forEach(s => {
+  ["screen-home","screen-site","screen-form","screen-saved","screen-me","screen-ts","screen-tsday","screen-tsview","screen-ho","screen-cu","screen-cumenu","screen-culist"].forEach(s => {
     $(s).classList.toggle("active", s === id);
   });
   window.scrollTo(0,0);
@@ -2591,7 +2615,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "3.8.8";
+const APP_VERSION = "3.8.9";
 const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false, updNoNew = false;
 
@@ -3546,7 +3570,6 @@ function opsRow(title, sub, meta, kind, id){
     +   '<button class="ops-btn" data-act="edit"><span class="ic" data-i="dots"></span>تعديل</button>'
     +   '<button class="ops-btn del" data-act="del"><span class="ic" data-i="trash"></span>مسح</button>'
     +   '<button class="ops-btn" data-act="share"><span class="ic" data-i="share"></span>مشاركة</button>'
-    +   '<button class="ops-btn wa" data-act="wa"><span class="ic" data-i="share"></span>واتساب</button>'
     + "</div></div>";
 }
 function opsBindActions(box, kind){
@@ -3559,8 +3582,7 @@ function opsBindActions(box, kind){
       const act = b.getAttribute("data-act");
       if(act === "edit") opsEdit(kind, id);
       else if(act === "del") opsDelete(kind, id);
-      else if(act === "share") opsShare(kind, id, "sheet");
-      else if(act === "wa") opsShare(kind, id, "wa");
+      else if(act === "share") opsShare(kind, id);
     });
   });
 }
@@ -3904,7 +3926,7 @@ async function opsDownloadFile(file, name){
     toast("الصورة اتحملت");
   } catch(e){ toast("مش قادر يحفظ الصورة"); }
 }
-async function opsShare(kind, id, mode){
+async function opsShare(kind, id){
   const rec = opsFind(kind, id);
   if(!rec){ toast("مش لاقي العنصر"); return; }
   let pack = null;
@@ -3915,7 +3937,6 @@ async function opsShare(kind, id, mode){
   const canFiles = !!(navigator.canShare && navigator.canShare({ files: [file] }));
   if(canFiles){
     try {
-      if(mode === "wa") toast("اختار واتساب من القائمة");
       await navigator.share({ files: [file], title: base });
       return;
     } catch(e){
@@ -4046,6 +4067,13 @@ function cuRender(){
   }).join("");
   opsBindActions(box, "cu");
 }
+function cuMenuOpen(){
+  show("screen-cumenu");
+}
+function cuListOpen(){
+  cuRender();
+  show("screen-culist");
+}
 function cuOpen(){
   const sel = $("cuCoord");
   if(!sel.options.length) sel.innerHTML = coordinatorOptions("");
@@ -4078,6 +4106,7 @@ function cuSave(){
   $("cuIbt").value = ""; $("cuSite").value = ""; $("cuNotes").value = "";
   cuBuildRows(null);
   cuRender();
+  show("screen-culist");
   toast("التصفية اتحفظت");
 }
 
@@ -4088,11 +4117,15 @@ function opsInit(){
   $("btnHoBack").addEventListener("click", goHome);
   $("hoToday").addEventListener("click", () => { $("hoDate").value = tsToday(); paintDateHints(); });
   $("btnHoSave").addEventListener("click", hoSave);
-  $("btnCustody").addEventListener("click", cuOpen);
+  $("btnCustody").addEventListener("click", cuMenuOpen);
   $("btnCuBack").addEventListener("click", goHome);
   $("cuToday").addEventListener("click", () => { $("cuDate").value = tsToday(); paintDateHints(); });
   $("btnCuSave").addEventListener("click", cuSave);
   $("cuDate").addEventListener("change", paintDateHints);
+  $("btnCuMenuBack").addEventListener("click", goHome);
+  $("btnCuNew").addEventListener("click", cuOpen);
+  $("btnCuSaved").addEventListener("click", cuListOpen);
+  $("btnCuListBack").addEventListener("click", cuMenuOpen);
 }
 
 /* =====================  التقرير والتصدير  ===================== */
