@@ -211,6 +211,12 @@
     $('#stRole').textContent = ROLE_LABEL[state.user.role] || '';
     const emp = $('#stEmpno');
     if (emp) emp.textContent = state.user.empno || '—';
+    const sal = $('#stSalary');
+    if (sal) sal.textContent = Number(state.user.salary || 0) ? money(state.user.salary) + ' جنيه' : 'حدد راتبك';
+    const br = $('#stBonusRate');
+    if (br) br.textContent = money(Number(state.user.bonusRate == null ? 70 : state.user.bonusRate)) + ' جنيه';
+    const tr = $('#stTravelRate');
+    if (tr) tr.textContent = money(Number(state.user.travelRate == null ? 150 : state.user.travelRate)) + ' جنيه';
     const ver = $('#stVer');
     if (ver) ver.textContent = APP_VERSION;
     show('scr-settings');
@@ -1114,13 +1120,17 @@ function cuRecTotal(rec){
 function tsRates(){
   let s = {};
   try { s = JSON.parse(localStorage.getItem(TS_RATES_KEY) || "{}") || {}; } catch(e){ s = {}; }
+  const u = (typeof state !== "undefined" && state && state.user) ? state.user : null;
+  const srv = u ? { bonus: u.bonusRate, travel: u.travelRate } : {};
   const out = {};
   Object.keys(TS_RATES_DEF).forEach(k => {
-    const v = Number(s[k]);
-    out[k] = (isFinite(v) && v >= 0) ? v : TS_RATES_DEF[k];
+    const a = Number(srv[k]);
+    const b = Number(s[k]);
+    out[k] = (isFinite(a) && a >= 0) ? a : ((isFinite(b) && b >= 0) ? b : TS_RATES_DEF[k]);
   });
   return out;
 }
+try { window.__tsRates = tsRates; } catch (e) { /* تجاهل */ }
 
 function tsTotalText(month){
   const t = tsTotalHours(month);
@@ -1608,6 +1618,54 @@ const CU_FORM_ITEMS = [
     } catch (e) { toast(e.message || 'مش قادر أشارك السجل'); }
   }
 
+  function prevMonthOf(month) {
+    const p = String(month || '').split('-');
+    let y = parseInt(p[0], 10), m = parseInt(p[1], 10) - 1;
+    if (m < 1) { m = 12; y -= 1; }
+    return y + '-' + String(m).padStart(2, '0');
+  }
+  function monthTotals(month, records) {
+    const out = { bonusCount: 0, travelDays: 0, extraDays: 0, leaveDays: 0, days: 0 };
+    (records || []).forEach((r) => {
+      if (r.kind !== 'timesheet') return;
+      if (String(r.date || '').slice(0, 7) !== month) return;
+      const p = payloadOf(r);
+      out.days++;
+      const k = p.kind || 'work';
+      if (k === 'off_unpaid') { out.leaveDays++; return; }
+      if (k !== 'work') return;
+      if (p.bonus === 'yes') out.bonusCount += Number(p.bonusNum || 0) || 0;
+      if (p.travel === 'yes') out.travelDays += Number(p.travelNum || 0) || 0;
+      if (p.extra === 'yes') out.extraDays += Number(p.extraNum || 0) || 0;
+    });
+    return out;
+  }
+  function paintExpected(month, records) {
+    const box = $('#moExpected');
+    if (!box) return;
+    const base = Number(state.user && state.user.salary || 0);
+    const rates = (window.__tsRates ? window.__tsRates() : { bonus: 70, travel: 150 });
+    const prev = prevMonthOf(month);
+    const prevPrev = prevMonthOf(prev);
+    const cur = monthTotals(month, records);
+    const a = monthTotals(prev, records);
+    const b = monthTotals(prevPrev, records);
+    const deduct = base ? Math.round(cur.leaveDays * base / 30) : 0;
+    const day5 = Math.max(0, base - deduct);
+    const day20 = Math.round(a.bonusCount * rates.bonus + b.travelDays * rates.travel);
+    const rows = [];
+    rows.push('<div class="kv"><span class="k">المتوقع يوم ٥ (الأساسي)</span><span class="v">' +
+      (base ? money(day5) + ' جنيه' : 'حدد راتبك الأساسي من الإعدادات') + '</span></div>');
+    rows.push('<div class="kv"><span class="k">المتوقع يوم ٢٠ (حوافز وبدلات)</span><span class="v">' + money(day20) + ' جنيه</span></div>');
+    const bits = [];
+    if (base && cur.leaveDays) bits.push('خصم ' + toAr(cur.leaveDays) + ' يوم إجازة من الراتب (' + money(deduct) + ' جنيه)');
+    bits.push('حوافز ' + tsMonthName(prev) + ': ' + toAr(a.bonusCount) + ' × ' + money(rates.bonus) + ' = ' + money(a.bonusCount * rates.bonus) + ' جنيه');
+    bits.push('بدلات ' + tsMonthName(prevPrev) + ': ' + toAr(b.travelDays) + ' يوم × ' + money(rates.travel) + ' = ' + money(b.travelDays * rates.travel) + ' جنيه');
+    if (a.extraDays) bits.push('أيام إضافي مسجلة في ' + tsMonthName(prev) + ': ' + toAr(a.extraDays) + ' يوم (أيام، مش فلوس)');
+    box.innerHTML = '<h3>المتوقع <span class="hint" style="font-weight:400">(تقديري — مش جزء من الفورمة المطبوعة)</span></h3>' +
+      rows.join('') + '<div class="hint" style="margin-top:8px">' + bits.join(' · ') + '</div>';
+  }
+
   async function openMonthView(month) {
     state.tsMonthView = month;
     state.mode = 'month';
@@ -1626,6 +1684,7 @@ const CU_FORM_ITEMS = [
         '<b style="flex:1;text-align:center;font-size:16px;color:var(--blue-d)">تايم شيت ' + esc(tsMonthName(month)) + '</b>' +
       '</div>' +
       '<div class="sheet" style="padding:8px"><div id="moImg" class="hint" style="text-align:center;padding:20px">بيجهّز صورة الشيت…</div></div>' +
+      '<div class="sheet" id="moExpected" style="text-align:right"><h3>المتوقع</h3><div class="hint">بيتحسب…</div></div>' +
       '<div class="row" style="gap:8px;margin:0 0 12px">' +
         '<button class="btn btn-primary" id="moShare" style="flex:1">شير الشهر</button>' +
         '<button class="btn btn-soft" id="moExport" style="flex:1">تصدير</button>' +
@@ -1658,6 +1717,7 @@ const CU_FORM_ITEMS = [
         box.innerHTML = mine.length ? mine.map(recordCardHTML).join('') : '<div class="empty">مفيش أيام مسجلة في الشهر ده.</div>';
         bindRecordActions();
       }
+      paintExpected(month, all);
     } catch (e) {
       const box = $('#moDays');
       if (box) box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
@@ -1768,7 +1828,10 @@ const CU_FORM_ITEMS = [
   const inpStyle = 'min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;min-width:0';
   const TS_NUMS = ['0.5', '1', '1.5', '2', '2.5', '3', '3.5', '4', '4.5', '5'];
   const TS_WHY = ['تطبيق', 'بونص', 'عمل في إجازة رسمية', 'نزلة'];
-  const RATES = { bonus: 70, travel: 150 };
+  const RATES = {
+    get bonus() { try { return Number(window.__tsRates ? window.__tsRates().bonus : 70); } catch (e) { return 70; } },
+    get travel() { try { return Number(window.__tsRates ? window.__tsRates().travel : 150); } catch (e) { return 150; } },
+  };
   const AR_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
   function toAr(n) { return String(n).replace(/[0-9]/g, (d) => AR_DIGITS[+d]); }
   function taStyle() { return 'width:100%;' + inpStyle + ';height:auto;padding:10px;font-family:inherit'; }
@@ -2632,6 +2695,29 @@ const CU_FORM_ITEMS = [
     $('#nwBack').addEventListener('click', goHome);
     $('#stBack').addEventListener('click', goHome);
     $('#stOut').addEventListener('click', logout);
+    const saveSelf = async (body, msg) => {
+      try {
+        const d = await api('/api/me', { method: 'PATCH', body: Object.assign({ empno: state.user.empno || '' }, body) });
+        if (d && d.user) { state.user.salary = d.user.salary; state.user.bonusRate = d.user.bonusRate; state.user.travelRate = d.user.travelRate; }
+        toast(msg);
+        openSettings();
+      } catch (e) { toast(e.message || 'مش قادر أحفظ'); }
+    };
+    const salBtn = $('#stSalBtn');
+    if (salBtn) salBtn.onclick = () => {
+      const cur = Number(state.user.salary || 0);
+      const v = prompt('الراتب الأساسي الشهري بالجنيه:', cur ? String(cur) : '');
+      if (v === null) return;
+      saveSelf({ salary: v }, 'اتحفظ الراتب الأساسي');
+    };
+    const ratesBtn = $('#stRatesBtn');
+    if (ratesBtn) ratesBtn.onclick = () => {
+      const b = prompt('سعر الحافزة (جنيه لكل موقع):', String(Number(state.user.bonusRate == null ? 70 : state.user.bonusRate)));
+      if (b === null) return;
+      const tr = prompt('سعر يوم البدل (جنيه لليوم خارج القاهرة):', String(Number(state.user.travelRate == null ? 150 : state.user.travelRate)));
+      if (tr === null) return;
+      saveSelf({ bonusRate: b, travelRate: tr }, 'اتحفظت الأسعار');
+    };
     const empBtn = $('#stEmpBtn');
     if (empBtn) empBtn.onclick = () => askEmpno(true);
     const upd = $('#stUpdate');
@@ -2721,7 +2807,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '24';
+  const APP_VERSION = '25';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
