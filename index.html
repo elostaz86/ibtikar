@@ -2744,7 +2744,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "4.1.5";
+const APP_VERSION = "4.1.6";
 const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false, updNoNew = false;
 
@@ -4896,7 +4896,6 @@ function swUrl(){
   if(!pushReady()) return "sw.js";
   const q = new URLSearchParams();
   ["apiKey", "authDomain", "projectId", "messagingSenderId", "appId"].forEach(k => q.set(k, FCM_CONFIG[k]));
-  q.set("v", APP_VERSION);
   return "sw.js?" + q.toString();
 }
 
@@ -4988,12 +4987,44 @@ async function pushSendToken(token){
     });
   } catch(e){}
 }
+let _fbP = null;
+function fbLoad(){
+  if(window.firebase && window.firebase.messaging) return Promise.resolve(true);
+  if(_fbP) return _fbP;
+  _fbP = (async () => {
+    await pushLoadScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js");
+    await pushLoadScript("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js");
+    if(!window.firebase) throw new Error("no-firebase");
+    if(!firebase.apps || !firebase.apps.length) firebase.initializeApp(FCM_CONFIG);
+    return true;
+  })().catch(e => { _fbP = null; throw e; });
+  return _fbP;
+}
+/* كل مرة الأبلكيشن يفتح: نجيب توكن جديد من فايربيز (مش المحفوظ) ونبعته */
+async function pushRefresh(){
+  if(!pushReady()) return false;
+  try {
+    if(!("Notification" in window) || Notification.permission !== "granted") return false;
+  } catch(e){ return false; }
+  if(!pushToken()) return false;   /* الإشعارات ما اتشغلتش قبل كده */
+  try {
+    await fbLoad();
+    let reg = null;
+    try { reg = await navigator.serviceWorker.getRegistration("./"); } catch(e){ reg = null; }
+    if(!reg){ try { reg = await navigator.serviceWorker.ready; } catch(e){ reg = null; } }
+    const tok = await firebase.messaging().getToken({ vapidKey: FCM_CONFIG.vapidKey, serviceWorkerRegistration: reg || undefined });
+    if(!tok) return false;
+    try { localStorage.setItem(FCM_TOKEN_KEY, tok); } catch(e){}
+    await pushSendToken(tok);
+    return true;
+  } catch(e){ return false; }
+}
 function pushInit(){
   const b = $("btnPush");
   if(b) b.addEventListener("click", () => { pushEnable(); });
   pushPaint();
-  /* أي توكن متخزن قبل ما رابط التسجيل يتحدد بيتبعت هنا كل مرة */
-  try { if(pushToken()) pushSendToken(pushToken()); } catch(e){}
+  /* نجيب توكن جديد كل مرة وتبعته (التوكن القديم ممكن يكون مات) */
+  try { pushRefresh(); } catch(e){}
 }
 /* =====================  الدخول بالبصمة أو الوجه (WebAuthn)  ===================== */
 const BIO_KEY = "servefy:bio";
