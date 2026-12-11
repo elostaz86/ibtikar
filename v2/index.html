@@ -52,28 +52,7 @@
         <button class="btn btn-primary" id="lgBtn" type="submit">دخول</button>
         <div class="msg" id="lgMsg"></div>
       </form>
-      <div class="divider">أو</div>
-      <button class="btn btn-ghost" id="lgPasskey">دخول بالبصمة / الوش</button>
       <p class="hint" style="margin-top:14px">مفيش تسجيل مفتوح. الحساب بيتعمل من مسؤول النظام، وهو اللي بيحدد كل واحد يشوف إيه.</p>
-    </div>
-  </div>
-</section>
-
-<!-- ===== تسجيل البصمة أول مرة ===== -->
-<section class="screen" id="scr-passkey">
-  <div class="auth">
-    <div class="brand">
-      <div class="logo">👆</div>
-      <h1>سجّل البصمة أو الوش</h1>
-      <p>خطوة مطلوبة مرة واحدة بعد أول دخول</p>
-    </div>
-    <div class="card">
-      <p class="hint">من المرة الجاية هتدخل ببصمة إيدك أو بوشك من غير ما تكتب باسورد. الباسورد بيفضل موجود كخطة احتياطية.</p>
-      <div style="height:14px"></div>
-      <button class="btn btn-primary" id="pkRegBtn">سجّل البصمة / الوش دلوقتي</button>
-      <div class="msg" id="pkMsg"></div>
-      <div style="height:10px"></div>
-      <button class="btn btn-ghost" id="pkLogout">خروج</button>
     </div>
   </div>
 </section>
@@ -82,6 +61,7 @@
 <section class="screen" id="scr-home">
   <div class="topbar">
     <div class="who"><b id="hmName">—</b><span id="hmRole"></span></div>
+    <button class="btn btn-sm btn-ghost" id="hmSettings">⚙</button>
     <button class="btn btn-sm btn-soft hidden" id="hmAdmin">إدارة</button>
     <button class="btn btn-sm btn-ghost" id="hmOut">خروج</button>
   </div>
@@ -97,6 +77,27 @@
     <div class="who"><b id="rcTitle">—</b><span id="rcSub"></span></div>
   </div>
   <div id="rcBody"></div>
+</section>
+
+<!-- ===== الإعدادات ===== -->
+<section class="screen" id="scr-settings">
+  <div class="topbar">
+    <button class="btn btn-sm btn-ghost" id="stBack">رجوع</button>
+    <div class="who"><b>الإعدادات</b><span id="stWho"></span></div>
+  </div>
+  <div class="sheet">
+    <h3>حسابي</h3>
+    <div class="kv"><span class="k">الاسم</span><span class="v" id="stName">—</span></div>
+    <div class="kv"><span class="k">اسم المستخدم</span><span class="v" id="stUser">—</span></div>
+    <div class="kv"><span class="k">الصلاحية</span><span class="v" id="stRole">—</span></div>
+  </div>
+  <div class="sheet">
+    <h3>الدخول بالبصمة أو الوجه</h3>
+    <p class="hint">متاح قريبًا. دلوقتي الدخول باسم المستخدم والباسورد.</p>
+    <div style="height:12px"></div>
+    <button class="btn btn-ghost" disabled>تسجيل البصمة — متاح قريبًا</button>
+  </div>
+  <div class="sheet"><button class="btn btn-danger" id="stOut">خروج</button></div>
 </section>
 
 <!-- ===== إدارة ===== -->

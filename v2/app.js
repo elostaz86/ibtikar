@@ -160,57 +160,16 @@
   }
 
   function afterLogin() {
-    if (state.user && state.user.mustSetupPasskey) {
-      $('#pkMsg').textContent = '';
-      show('scr-passkey');
-    } else {
-      goHome();
-    }
+    goHome();
   }
 
-  async function passkeyLogin() {
-    const username = $('#lgUser').value.trim();
-    if (!username) { loginError('اكتب اسم المستخدم الأول، وبعدها اضغط دخول بالبصمة'); $('#lgUser').focus(); return; }
-    if (!window.ServefyPasskey.supported()) { loginError('المتصفح ده مش بيدعم البصمة'); return; }
-    loginError('');
-    try {
-      const opt = await api('/api/passkey/login/options', { method: 'POST', body: { username } });
-      const assertion = await window.ServefyPasskey.get(opt.options);
-      const d = await api('/api/passkey/login/verify', { method: 'POST', body: { challengeId: opt.challengeId, response: assertion } });
-      setToken(d.token);
-      state.user = d.user;
-      goHome();
-    } catch (e) {
-      if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) loginError('اتلغت عملية البصمة');
-      else loginError(e.message || 'تعذر الدخول بالبصمة');
-    }
-  }
-
-  async function registerPasskey() {
-    const btn = $('#pkRegBtn');
-    const msg = $('#pkMsg');
-    msg.textContent = '';
-    btn.disabled = true;
-    const old = btn.textContent;
-    btn.textContent = 'بيسجل…';
-    try {
-      const opt = await api('/api/passkey/register/options', { method: 'POST', body: {} });
-      const att = await window.ServefyPasskey.create(opt.options);
-      await api('/api/passkey/register/verify', {
-        method: 'POST',
-        body: { challengeId: opt.challengeId, response: att, label: navigator.platform || 'جهاز' },
-      });
-      state.user.mustSetupPasskey = false;
-      state.user.hasPasskey = true;
-      toast('تم تسجيل البصمة — من المرة الجاية ادخل بالبصمة');
-      goHome();
-    } catch (e) {
-      if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) msg.textContent = 'اتلغت العملية. جرب تاني.';
-      else msg.textContent = e.message || 'تعذر تسجيل البصمة';
-    } finally {
-      btn.disabled = false;
-      btn.textContent = old;
-    }
+  function openSettings() {
+    if (!state.user) return;
+    $('#stWho').textContent = state.user.username;
+    $('#stName').textContent = state.user.name || '—';
+    $('#stUser').textContent = state.user.username;
+    $('#stRole').textContent = state.user.role === 'admin' ? 'مسؤول النظام' : 'كوردينيتور';
+    show('scr-settings');
   }
 
   function logout() {
@@ -236,8 +195,7 @@
   async function goHome() {
     if (!state.user) return;
     $('#hmName').textContent = state.user.name || state.user.username;
-    $('#hmRole').textContent = (state.user.role === 'admin' ? 'مسؤول النظام' : 'كوردينيتور') +
-      (state.user.hasPasskey ? ' · البصمة مفعّلة' : '');
+    $('#hmRole').textContent = (state.user.role === 'admin' ? 'مسؤول النظام' : 'كوردينيتور');
     $('#hmAdmin').classList.toggle('hidden', state.user.role !== 'admin');
     show('scr-home');
     await loadRecords();
@@ -611,10 +569,10 @@
   function bind() {
     $('#setupForm').addEventListener('submit', doSetup);
     $('#loginForm').addEventListener('submit', doLogin);
-    $('#lgPasskey').addEventListener('click', passkeyLogin);
-    $('#pkRegBtn').addEventListener('click', registerPasskey);
-    $('#pkLogout').addEventListener('click', logout);
     $('#hmOut').addEventListener('click', logout);
+    $('#hmSettings').addEventListener('click', openSettings);
+    $('#stBack').addEventListener('click', goHome);
+    $('#stOut').addEventListener('click', logout);
     $('#hmAdmin').addEventListener('click', openAdmin);
     $('#rcBack').addEventListener('click', goHome);
     $('#adBack').addEventListener('click', goHome);
@@ -628,9 +586,6 @@
 
   async function boot() {
     bind();
-    if (!window.ServefyPasskey.supported()) {
-      $('#lgPasskey').classList.add('hidden');
-    }
     if (state.token) {
       try {
         const d = await api('/api/me');
