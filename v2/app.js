@@ -219,6 +219,7 @@
     if (tr) tr.textContent = money(Number(state.user.travelRate == null ? 150 : state.user.travelRate)) + ' جنيه';
     const ver = $('#stVer');
     if (ver) ver.textContent = APP_VERSION;
+    try { paintBk(); } catch (e) { /* تجاهل */ }
     show('scr-settings');
   }
 
@@ -295,7 +296,7 @@
       '<div class="hub" style="padding:14px">' +
         '<div class="home" style="text-align:center;max-width:420px;margin:0 auto">' +
           '<div class="logo-card"><img src="../icon-192.png" alt="ابتكار"></div>' +
-          '<div class="brand-line">ابتكار<span class="ver-badge" id="hubVerBadge">v' + esc(APP_VERSION) + '</span></div>' +
+          '<div class="brand-line">ابتكار</div>' +
           '<div class="brand-sub">by Mohamed Farag</div>' +
           '<div class="brand-sub"><span class="num-ltr">01027754700</span></div>' +
         '</div>' +
@@ -314,8 +315,7 @@
         (role === 'coordinator' && !mine.length
           ? '<p class="hint" style="text-align:center;margin-top:16px">مفيش أقسام مفتوحة لحسابك لسه — كلم مسؤول النظام.</p>'
           : '') +
-        '<div class="home-foot">IBTIKAR for Telecommunication Services</div>' +
-        '<div class="home-foot" id="homeVer" style="font-size:11px;opacity:.6;margin-top:2px">v' + esc(APP_VERSION) + '</div>' +
+        '<div class="home-foot" id="homeVer">IBTIKAR for Telecommunication Services · v' + esc(APP_VERSION) + '</div>' +
       '</div>';
     const adm = $('#hubAdmin');
     if (adm) adm.onclick = openAdmin;
@@ -2687,6 +2687,323 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- ربط ---------- */
+
+  /* ---------- النسخ الاحتياطي ---------- */
+  const GOOGLE_CLIENT_ID = '384455960708-33lv0o0rt5kbapgrmbi2sn3ii18tgama.apps.googleusercontent.com';
+  const GOOGLE_SCOPES = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/gmail.send';
+  const BK_LAST_KEY = 'srv2:bkLast';
+  const BK_DRIVE_KEY = 'srv2:bkdrive';
+  let _gTok = { token: '', exp: 0 };
+
+  function gisLoad() {
+    return new Promise((res, rej) => {
+      if (window.google && window.google.accounts && window.google.accounts.oauth2) return res();
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.async = true;
+      s.onload = () => res();
+      s.onerror = () => rej(new Error('gis'));
+      document.head.appendChild(s);
+    });
+  }
+  function gToken(quiet) {
+    if (_gTok.token && Date.now() < _gTok.exp - 60000) return Promise.resolve(_gTok.token);
+    return gisLoad().then(() => new Promise((res, rej) => {
+      let done = false;
+      const finish = (ok, val) => { if (done) return; done = true; ok ? res(val) : rej(new Error(val || 'oauth')); };
+      let client;
+      try {
+        client = google.accounts.oauth2.initTokenClient({
+          client_id: GOOGLE_CLIENT_ID,
+          scope: GOOGLE_SCOPES,
+          callback: (r) => {
+            if (r && r.access_token) {
+              _gTok = { token: r.access_token, exp: Date.now() + (Number(r.expires_in || 3600) * 1000) };
+              finish(true, r.access_token);
+            } else finish(false, 'no-token');
+          },
+        });
+      } catch (e) { return finish(false, 'init'); }
+      setTimeout(() => finish(false, 'timeout'), quiet ? 9000 : 120000);
+      try { client.requestAccessToken({ prompt: quiet ? 'none' : '' }); } catch (e) { finish(false, 'request'); }
+    }));
+  }
+  function bkLastGet() { try { return Number(localStorage.getItem(BK_LAST_KEY) || 0) || 0; } catch (e) { return 0; } }
+  function bkLastSet(ts) { try { localStorage.setItem(BK_LAST_KEY, String(ts || Date.now())); } catch (e) { /* تجاهل */ } }
+  function bkDriveOn() { try { return localStorage.getItem(BK_DRIVE_KEY) === '1'; } catch (e) { return false; } }
+  function bkDriveSet(v) { try { localStorage.setItem(BK_DRIVE_KEY, v ? '1' : '0'); } catch (e) { /* تجاهل */ } }
+  function bkEveryHours() { const n = Number(state.user && state.user.bkEvery); return isFinite(n) && n > 0 ? n : 24; }
+  function bkDue() { const last = bkLastGet(); return !last || (Date.now() - last) >= bkEveryHours() * 3600 * 1000; }
+  function bkFileName() {
+    const d = new Date();
+    const p2 = (n) => String(n).padStart(2, '0');
+    return 'servefy-backup-' + d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + '.json';
+  }
+  async function bkSnapshot() {
+    const d = await api('/api/backup');
+    if (!d || !d.backup) throw new Error('مش قادر أجهّز النسخة');
+    return d.backup;
+  }
+  function bkSummary(counts) {
+    const c = counts || {};
+    const parts = [];
+    if (c.records) parts.push('سجلات: ' + toAr(c.records));
+    ['survey', 'timesheet', 'custody', 'handover'].forEach((k) => { if (c[k]) parts.push(KIND_LABEL[k] + ': ' + toAr(c[k])); });
+    if (c.users) parts.push('حسابات: ' + toAr(c.users));
+    return parts.join(' · ') || 'مفيش بيانات';
+  }
+  async function bkDownloadNow() {
+    try {
+      toast('بيجهّز النسخة…');
+      const snap = await bkSnapshot();
+      downloadBlob(new Blob([JSON.stringify(snap, null, 1)], { type: 'application/json' }), bkFileName());
+      bkLastSet(Date.now());
+      paintBk();
+      toast('نزلت النسخة على الموبايل');
+    } catch (e) { toast(e.message || 'مش قادر أنزّل النسخة'); }
+  }
+  async function bkUploadDrive(quiet) {
+    const snap = await bkSnapshot();
+    const tok = await gToken(!!quiet);
+    const boundary = 'servefy' + Date.now();
+    const meta = { name: bkFileName(), mimeType: 'application/json' };
+    const body = '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'
+      + JSON.stringify(meta)
+      + '\r\n--' + boundary + '\r\nContent-Type: application/json\r\n\r\n'
+      + JSON.stringify(snap)
+      + '\r\n--' + boundary + '--';
+    const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'multipart/related; boundary=' + boundary },
+      body: body,
+    });
+    if (!r.ok) throw new Error('drive ' + r.status);
+    bkDriveSet(true);
+    bkLastSet(Date.now());
+    await bkPruneDrive(tok);
+    return true;
+  }
+  async function bkPruneDrive(tok) {
+    try {
+      const q = encodeURIComponent("name contains 'servefy-backup' and trashed = false");
+      const r = await fetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&orderBy=createdTime desc&pageSize=100&fields=files(id,name,createdTime)', {
+        headers: { Authorization: 'Bearer ' + tok },
+      });
+      if (!r.ok) return;
+      const d = await r.json();
+      const files = d.files || [];
+      for (const f of files.slice(7)) {
+        await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id), { method: 'DELETE', headers: { Authorization: 'Bearer ' + tok } });
+      }
+    } catch (e) { /* تجاهل */ }
+  }
+  async function bkDriveListFiles(tok) {
+    const q = encodeURIComponent("name contains 'servefy-backup' and trashed = false");
+    const r = await fetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&orderBy=createdTime desc&pageSize=30&fields=files(id,name,createdTime,size)', {
+      headers: { Authorization: 'Bearer ' + tok },
+    });
+    if (!r.ok) throw new Error('drive ' + r.status);
+    const d = await r.json();
+    return d.files || [];
+  }
+  function bkCountsOf(data) {
+    const c = {};
+    const recs = (data && data.records) || [];
+    c.records = recs.length;
+    recs.forEach((r) => { c[r.kind] = (c[r.kind] || 0) + 1; });
+    if (data && data.users) c.users = data.users.length;
+    return c;
+  }
+  async function bkRestoreText(txt) {
+    let obj = null;
+    try { obj = JSON.parse(txt); } catch (e) { toast('الملف مش مقروء'); return; }
+    const pack = obj && obj.backup ? obj.backup : obj;
+    if (!pack || pack.format !== 'servefy-backup' || !pack.data) { toast('الملف ده مش نسخة احتياطية من التطبيق'); return; }
+    const c = bkCountsOf(pack.data);
+    const ok = confirm('هيترجع من الملف:\n' + bkSummary(c) + '\n\nالسجلات اللي بنفس الرقم هتتحدّث. الحسابات بتترجع بالاسم والدور والراتب — كلمات السر مش بتتنقل. متأكد؟');
+    if (!ok) return;
+    try {
+      toast('بيرجع البيانات…');
+      const d = await api('/api/backup/restore', { method: 'POST', body: { backup: pack } });
+      await refreshMeta();
+      toast('تم الاستيراد: ' + bkSummary(d.restored));
+      paintBk();
+      renderHome();
+    } catch (e) { toast(e.message || 'مش قادر أستورد'); }
+  }
+  async function bkPickDrive() {
+    try {
+      toast('بيفتح جوجل…');
+      const tok = await gToken(false);
+      const files = await bkDriveListFiles(tok);
+      if (!files.length) { toast('مفيش نسخ على درايف'); return; }
+      const box = document.createElement('div');
+      box.className = 'picker';
+      box.id = 'bkPick';
+      box.innerHTML = '<div class="picker-box"><h3>نسخ درايف</h3>'
+        + files.map((f) => '<button class="btn btn-soft btn-wide" data-bkf="' + esc(f.id) + '" style="margin-bottom:8px">'
+          + esc(f.name) + '<span class="hint" style="display:block;font-size:11px">' + esc(String(f.createdTime || '').slice(0, 10)) + '</span></button>').join('')
+        + '<button class="btn btn-ghost btn-wide" data-bkf="">إلغاء</button></div>';
+      document.body.appendChild(box);
+      box.addEventListener('click', async (ev) => {
+        const b = ev.target.closest ? ev.target.closest('[data-bkf]') : null;
+        if (!b) return;
+        const id = b.getAttribute('data-bkf');
+        box.remove();
+        if (!id) return;
+        try {
+          toast('بينزّل النسخة…');
+          const r = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?alt=media', { headers: { Authorization: 'Bearer ' + tok } });
+          if (!r.ok) throw new Error('drive ' + r.status);
+          await bkRestoreText(await r.text());
+        } catch (e) { toast(e.message || 'مش قادر أنزّل النسخة'); }
+      });
+    } catch (e) { toast(e.message || 'جوجل مش رد'); }
+  }
+  async function bkEmailNow() {
+    try {
+      toast('بيجهّز الإيميل…');
+      const snap = await bkSnapshot();
+      const tok = await gToken(false);
+      const prof = await (await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', { headers: { Authorization: 'Bearer ' + tok } })).json();
+      const to = (prof && prof.emailAddress) || '';
+      if (!to) throw new Error('مش عارف بريد الحساب');
+      const raw = [
+        'To: ' + to,
+        'Subject: =?UTF-8?B?' + btoa(unescape(encodeURIComponent('نسخة احتياطية — ابتكار ' + bkFileName().replace('servefy-backup-', '').replace('.json', '')))) + '?=',
+        'MIME-Version: 1.0',
+        'Content-Type: multipart/mixed; boundary="bk' + Date.now() + '"',
+        '',
+        '--bk' + Date.now(),
+        'Content-Type: text/plain; charset="UTF-8"',
+        '',
+        'نسخة احتياطية من تطبيق ابتكار — ' + bkSummary(snap.counts),
+        '',
+        '--bk' + Date.now(),
+        'Content-Type: application/json; name="' + bkFileName() + '"',
+        'Content-Disposition: attachment; filename="' + bkFileName() + '"',
+        'Content-Transfer-Encoding: base64',
+        '',
+        btoa(unescape(encodeURIComponent(JSON.stringify(snap)))),
+        '',
+        '--bk' + Date.now() + '--',
+      ].join('\r\n');
+      const body = JSON.stringify({ raw: btoa(unescape(encodeURIComponent(raw))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') });
+      const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+        body: body,
+      });
+      if (!r.ok) throw new Error('gmail ' + r.status);
+      bkLastSet(Date.now());
+      paintBk();
+      toast('اتبعثت النسخة على ' + to);
+    } catch (e) { toast(e.message || 'مش قادر أبعت الإيميل'); }
+  }
+  async function bkServerNow() {
+    try {
+      const d = await api('/api/backup/server', { method: 'POST', body: {} });
+      toast('اتعملت نسخة على السيرفر (' + bkSummary(d.counts) + ')');
+      paintBk();
+    } catch (e) { toast(e.message || 'مش قادر أعمل نسخة'); }
+  }
+  async function bkServerPaint() {
+    const box = $('#bkServerList');
+    if (!box) return;
+    if (!state.user || state.user.role !== 'admin') { box.textContent = ''; return; }
+    try {
+      const d = await api('/api/backup/server');
+      const list = d.backups || [];
+      box.innerHTML = list.length
+        ? list.map((b) => '<div class="kv"><span class="k">' + esc(new Date(Number(b.created_at)).toLocaleDateString('ar-EG'))
+          + (b.kind === 'manual' ? ' (يدوي)' : '') + '</span><span class="v"><button class="btn btn-sm btn-soft" data-bksrv="' + esc(b.id) + '">نزّل</button></span></div>').join('')
+        : '<div class="hint">مفيش نسخ على السيرفر لسه.</div>';
+    } catch (e) { box.textContent = ''; }
+  }
+  async function bkServerDownload(id) {
+    try {
+      const d = await api('/api/backup/server/' + encodeURIComponent(id));
+      downloadBlob(new Blob([JSON.stringify(d.backup, null, 1)], { type: 'application/json' }), bkFileName());
+      toast('نزلت النسخة');
+    } catch (e) { toast(e.message || 'مش قادر أنزّل النسخة'); }
+  }
+  function paintBk() {
+    const on = $('#bkOnTxt');
+    if (on) on.textContent = (state.user && Number(state.user.bkOn)) ? 'شغال' : 'متوقف';
+    const ev = $('#bkEveryTxt');
+    if (ev) ev.textContent = toAr(bkEveryHours()) + ' ساعة';
+    const ls = $('#bkLastTxt');
+    if (ls) {
+      const last = bkLastGet();
+      ls.textContent = last ? new Date(last).toLocaleDateString('ar-EG') : 'لسه مفيش';
+    }
+    const adminBox = $('#bkAdminBox');
+    if (adminBox) adminBox.classList.toggle('hidden', !(state.user && state.user.role === 'admin'));
+    if (state.user && state.user.role === 'admin') bkServerPaint();
+  }
+  async function bkAuto() {
+    if (!state.user || !Number(state.user.bkOn)) return false;
+    if (!bkDriveOn() || !bkDue()) return false;
+    try {
+      await bkUploadDrive(true);
+      toast('النسخة اترفعت على درايف لوحدها');
+      paintBk();
+      return true;
+    } catch (e) { return false; }
+  }
+  function bindBk() {
+    const t = $('#bkToggle');
+    if (t) t.onclick = async () => {
+      const next = Number(state.user.bkOn) ? 0 : 1;
+      try {
+        const d = await api('/api/me', { method: 'PATCH', body: { empno: state.user.empno || '', bkOn: next } });
+        if (d && d.user) state.user.bkOn = d.user.bkOn;
+        paintBk();
+        toast(next ? 'النسخ التلقائي شغال' : 'النسخ التلقائي اتوقف');
+      } catch (e) { toast(e.message || 'مش قادر أحفظ'); }
+    };
+    const e = $('#bkEveryBtn');
+    if (e) e.onclick = async () => {
+      const v = prompt('النسخ التلقائي كل كام ساعة؟ (مثلاً 24)', String(bkEveryHours()));
+      if (v === null) return;
+      const n = Math.round(Number(String(v).replace(/[^0-9]/g, '')));
+      if (!n || n < 1) { toast('اكتب رقم ساعات صحيح'); return; }
+      try {
+        const d = await api('/api/me', { method: 'PATCH', body: { empno: state.user.empno || '', bkEvery: n } });
+        if (d && d.user) state.user.bkEvery = d.user.bkEvery;
+        paintBk();
+        toast('بقى كل ' + toAr(bkEveryHours()) + ' ساعة');
+      } catch (err) { toast(err.message || 'مش قادر أحفظ'); }
+    };
+    const dl = $('#bkDownload');
+    if (dl) dl.onclick = bkDownloadNow;
+    const im = $('#bkImport');
+    if (im) im.onclick = () => { const f = $('#bkFile'); if (f) f.click(); };
+    const fl = $('#bkFile');
+    if (fl) fl.onchange = async () => {
+      const file = fl.files && fl.files[0];
+      fl.value = '';
+      if (!file) return;
+      try { await bkRestoreText(await file.text()); } catch (e) { toast('الملف مش مقروء'); }
+    };
+    const du = $('#bkDriveUp');
+    if (du) du.onclick = async () => {
+      try { toast('بيفتح جوجل…'); await bkUploadDrive(false); paintBk(); toast('اترفعت على درايف'); }
+      catch (e) { toast(e.message || 'مش قادر أرفع على درايف'); }
+    };
+    const di = $('#bkDriveIn');
+    if (di) di.onclick = bkPickDrive;
+    const em = $('#bkEmail');
+    if (em) em.onclick = bkEmailNow;
+    const sn = $('#bkServerNow');
+    if (sn) sn.onclick = bkServerNow;
+    const box = $('#bkServerList');
+    if (box) box.addEventListener('click', (ev) => {
+      const b = ev.target.closest ? ev.target.closest('[data-bksrv]') : null;
+      if (b) bkServerDownload(b.getAttribute('data-bksrv'));
+    });
+  }
+
   function bind() {
     $('#setupForm').addEventListener('submit', doSetup);
     $('#loginForm').addEventListener('submit', doLogin);
@@ -2729,6 +3046,7 @@ const CU_FORM_ITEMS = [
     };
     $('#rcBack').addEventListener('click', goHome);
     $('#adBack').addEventListener('click', goHome);
+    bindBk();
   }
 
   async function restoreRoute() {
@@ -2776,6 +3094,7 @@ const CU_FORM_ITEMS = [
         state.grants = d.grants || [];
         state.byKind = d.byKind || {};
         restoreRoute();
+        try { bkAuto(); } catch (e) { /* تجاهل */ }
         return;
       } catch (e) {
         setToken('');
@@ -2807,7 +3126,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '27';
+  const APP_VERSION = '28';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');

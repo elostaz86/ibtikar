@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="../icon-192.png">
 <link rel="apple-touch-icon" href="../icon-192.png">
-<link rel="stylesheet" href="styles.css?v=27">
+<link rel="stylesheet" href="styles.css?v=28">
 </head>
 <body>
 <div id="bootSplash" aria-hidden="true"><img src="../icon-192.png" alt="ابتكار"></div>
@@ -121,6 +121,33 @@
     <button class="btn btn-soft" id="stRatesBtn">تعديل سعر حافز الإنتاج والبدل</button>
     <div style="height:8px"></div>
     <button class="btn btn-ghost" id="stUpdate" style="font-size:13px;opacity:.75">تحديث التطبيق</button></div>
+  <div class="sheet" id="bkSheet">
+    <h3>النسخ الاحتياطي</h3>
+    <div class="kv"><span class="k">النسخ التلقائي</span><span class="v" id="bkOnTxt">—</span></div>
+    <div class="kv"><span class="k">كل</span><span class="v" id="bkEveryTxt">—</span></div>
+    <div class="kv"><span class="k">آخر نسخة</span><span class="v" id="bkLastTxt">—</span></div>
+    <div style="height:10px"></div>
+    <button class="btn btn-soft" id="bkToggle">تشغيل / إيقاف النسخ التلقائي</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-soft" id="bkEveryBtn">تعديل المدة</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-primary" id="bkDownload">نزّل نسخة على الموبايل</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-soft" id="bkImport">استيراد من ملف</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-soft" id="bkDriveUp">ارفع على درايف</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-soft" id="bkDriveIn">استيراد من درايف</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-soft" id="bkEmail">ابعت النسخة على الإيميل</button>
+    <div id="bkAdminBox" class="hidden">
+      <div style="height:8px"></div>
+      <button class="btn btn-soft" id="bkServerNow">نسخة على السيرفر دلوقتي</button>
+      <div id="bkServerList" style="margin-top:8px"></div>
+    </div>
+    <p class="hint" style="margin-top:10px">الباك أب فيه السجلات والحسابات والإعدادات — من غير أي كلمات سر أو توكنات. نسخ درايف بيسيب آخر ٧ بس.</p>
+    <input type="file" id="bkFile" accept=".json,application/json" style="display:none">
+  </div>
   <div class="sheet"><button class="btn btn-danger" id="stOut">خروج</button></div>
 </section>
 
@@ -139,7 +166,7 @@
 </section>
 
 <div class="toast" id="toast"></div>
-<script src="webauthn.js?v=27"></script>
-<script src="app.js?v=27"></script>
+<script src="webauthn.js?v=28"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>
