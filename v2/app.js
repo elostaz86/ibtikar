@@ -738,19 +738,18 @@
       '<p class="hint" style="margin-top:6px">ابعتله اسم المستخدم والباسورد، وأول ما يدخل هيطلب منه يسجل البصمة.</p></div>' +
       '<div class="field"><label>الصلاحية</label><select id="nuRole"><option value="coordinator">كوردينيتور</option><option value="tech">فني</option></select></div>' +
       '<button class="btn btn-primary" id="nuSave">إنشاء الحساب</button><div class="msg" id="nuMsg"></div></div></div>' +
-      '<div class="sec"><h2>الحسابات (' + users.length + ')</h2><div class="sheet" style="padding:6px 10px">' +
-      '<table class="utable"><thead><tr><th>الاسم</th><th>المستخدم</th><th>بصمة</th><th>سجلات</th><th>الحالة</th><th></th></tr></thead><tbody>' +
+      '<div class="sec"><h2>الحسابات (' + users.length + ')</h2><div class="sheet" style="padding:4px 12px">' +
       users.map((u) => (
-        '<tr><td><b>' + esc(u.name) + '</b><div class="hint" style="font-size:12px">' + esc(ROLE_LABEL[u.role] || u.role) + '</div></td>' +
-        '<td>' + esc(u.username) + '</td>' +
-        '<td>' + (Number(u.passkeys) ? '<span class="badge green">' + u.passkeys + '</span>' : '<span class="badge amber">لسه</span>') + '</td>' +
-        '<td>' + Number(u.perms || 0) + '</td>' +
-        '<td>' + (u.active ? '<span class="badge">شغال</span>' : '<span class="badge red">موقوف</span>') + '</td>' +
-        '<td style="text-align:left"><button class="btn btn-sm btn-ghost" data-act="pass" data-id="' + esc(u.id) + '">باسورد</button> ' +
-        '<button class="btn btn-sm btn-ghost" data-act="pk" data-id="' + esc(u.id) + '">بصمة</button> ' +
-        '<button class="btn btn-sm btn-ghost" data-act="act" data-id="' + esc(u.id) + '">' + (u.active ? 'إيقاف' : 'تشغيل') + '</button></td></tr>'
-      )).join('') +
-      '</tbody></table></div></div>';
+        '<div class="ucard">' +
+        '<div class="uinfo"><b>' + esc(u.name) + '</b>' +
+        '<div class="hint" style="font-size:12.5px">' + esc(u.username) + ' · ' + esc(ROLE_LABEL[u.role] || u.role) +
+        (u.active ? '' : ' · <span style="color:#a52020">موقوف</span>') +
+        (Number(u.perms) ? ' · ' + u.perms + ' قسم' : '') + '</div></div>' +
+        '<div class="uacts">' +
+        '<button class="btn btn-sm btn-ghost" data-act="pass" data-id="' + esc(u.id) + '">باسورد</button>' +
+        '<button class="btn btn-sm btn-ghost" data-act="act" data-id="' + esc(u.id) + '">' + (u.active ? 'إيقاف' : 'تشغيل') + '</button>' +
+        '</div></div>'
+      )).join('') + '</div></div>';
 
     $('#nuGen').onclick = () => {
       const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';

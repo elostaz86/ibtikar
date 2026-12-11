@@ -159,3 +159,13 @@ h1,h2,h3,h4,p{margin:0}
 .home-foot{margin-bottom:40px}
 
 .num-ltr{direction:ltr;unicode-bidi:isolate;display:inline-block}
+
+/* ---------- منع أي سحب أفقي للصفحة ---------- */
+html,body{overflow-x:hidden;max-width:100%}
+.sheet,.card{max-width:100%;overflow-x:auto}
+.ucard{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 2px;border-bottom:1px solid var(--line)}
+.ucard:last-child{border-bottom:0}
+.uinfo{min-width:0;flex:1 1 140px}
+.uinfo b{display:block;font-size:14.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.uacts{display:flex;gap:6px;flex-wrap:wrap;flex:0 0 auto}
+.row{flex-wrap:wrap}
