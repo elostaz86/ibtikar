@@ -483,13 +483,18 @@ body.me-on .topbar{padding-top:8px}
 
         <div class="field" style="margin-top:14px">
           <label>نسخة على جوجل درايف</label>
-          <button class="btn btn-soft btn-wide btn-disabled" id="btnDrive" disabled aria-disabled="true"><span class="ic" data-i="save"></span>ارفع على درايف<span class="soon">متاح قريبًا</span></button>
+          <div class="row" style="display:flex;gap:8px">
+            <button class="btn btn-primary" id="btnDrive"><span class="ic" data-i="save"></span>ارفع على درايف</button>
+            <button class="btn btn-ghost" id="btnDriveImport"><span class="ic" data-i="folder-open"></span>استيراد من درايف</button>
+          </div>
+          <div class="note-sm">بيستخدم حساب جوجل بتاعك، والملف بيتحفظ في درايفك انت.</div>
         </div>
 
         <div class="field" style="margin-top:14px">
           <label for="bkEmail">ابعت على إيميل</label>
           <input id="bkEmail" type="email" inputmode="email" placeholder="example@gmail.com" autocomplete="email" spellcheck="false">
-          <button class="btn btn-soft btn-wide btn-disabled" id="btnEmailBackup" disabled aria-disabled="true" style="margin-top:8px"><span class="ic" data-i="share"></span>ابعت النسخة على الإيميل<span class="soon">متاح قريبًا</span></button>
+          <button class="btn btn-primary btn-wide" id="btnEmailBackup" style="margin-top:8px"><span class="ic" data-i="share"></span>ابعت النسخة على الإيميل</button>
+          <div class="note-sm">بيتبعت من حسابك انت على الإيميل اللي فوق.</div>
         </div>
 
         <div class="field" style="margin-top:14px">
@@ -707,6 +712,7 @@ body.me-on .topbar{padding-top:8px}
             <option value="off_week">إجازة أسبوعية</option>
             <option value="off_official">إجازة رسمية</option>
             <option value="off_sick">إجازة مرضي</option>
+            <option value="off_unpaid">إجازة من الراتب</option>
             <option value="course">حضور كورس</option>
           </select>
         </div>
@@ -1023,7 +1029,17 @@ body.me-on .topbar{padding-top:8px}
     <h4>وقت النسخة الاحتياطية</h4>
     <p class="note-sm" id="bkDueTxt" style="margin:0 0 12px;line-height:1.8"></p>
     <button class="btn btn-primary btn-wide" id="bkDueNow" style="margin-bottom:8px"><span class="ic" data-i="save"></span>تصدير نسخة دلوقتي</button>
+    <button class="btn btn-ghost btn-wide" id="bkDueDrive" style="margin-bottom:8px"><span class="ic" data-i="save"></span>ارفع على درايف</button>
     <button class="btn btn-soft btn-wide" id="bkDueLater">بعدين</button>
+  </div>
+</div>
+
+<div class="txtdlg hidden" id="bkDriveSheet">
+  <div class="txtbox">
+    <h4>استيراد من درايف</h4>
+    <p class="note-sm" style="margin:0 0 10px">اختار النسخة اللي عايز ترجعها.</p>
+    <div id="bkDriveList" style="max-height:44vh;overflow:auto;margin-bottom:8px"></div>
+    <button class="btn btn-soft btn-wide" id="bkDriveClose">إغلاق</button>
   </div>
 </div>
 
@@ -2718,7 +2734,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "3.9.8";
+const APP_VERSION = "4.0.0";
 const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false, updNoNew = false;
 
@@ -2861,7 +2877,7 @@ function lockInit(){
 /* =====================  تايم شيت  ===================== */
 const TS_KEY = "servefy:timesheet";
 const TS_MONTHS_AR = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
-const TS_KINDS = { work:"يوم عمل", phone:"على تليفون", off_bal:"إجازة رصيد", off_alt:"إجازة بديلة", off_week:"إجازة أسبوعية", off_official:"إجازة رسمية", off_sick:"إجازة مرضي", course:"حضور كورس" };
+const TS_KINDS = { work:"يوم عمل", phone:"على تليفون", off_bal:"إجازة رصيد", off_alt:"إجازة بديلة", off_week:"إجازة أسبوعية", off_official:"إجازة رسمية", off_sick:"إجازة مرضي", off_unpaid:"إجازة من الراتب", course:"حضور كورس" };
 const TS_BONUS = { "0.5":"٠٫٥", "1":"١", "1.5":"١٫٥", "2":"٢", "2.5":"٢٫٥", "3":"٣", "3.5":"٣٫٥", "4":"٤", "4.5":"٤٫٥", "5":"٥" };
 
 function tsKindOf(d){ return (d && TS_KINDS[d.kind]) ? d.kind : "work"; }
@@ -3176,7 +3192,7 @@ function tsRowVals(r){
   ];
 }
 function tsRenderTable(){
-  try { tsRenderPay(tsMonthCur); } catch(e){}
+  try { tsRenderPay(); } catch(e){}
   const box = $("tsBody");
   const months = tsMonthKeys();
   if(!months.length){
@@ -3517,6 +3533,12 @@ function tsMonthShift(m, n){
   while(mo > 12){ mo -= 12; y++; }
   return y + "-" + tsPad(mo);
 }
+function tsUnpaidDays(month){
+  const a = tsAll()[month] || {};
+  let n = 0;
+  Object.keys(a).forEach(k => { if(a[k] && tsKindOf(a[k]) === "off_unpaid") n++; });
+  return n;
+}
 function tsSalary(){
   const p = PROFILE.get();
   const v = Number(String(p.salary || "").replace(/[^0-9.]/g, ""));
@@ -3537,28 +3559,41 @@ function tsPay(month){
   const b = bSum.bonus * rt.bonus;
   const t = tSum.travel * rt.travel;
   const e = bSum.extra * (salary / 30);
-  return { salary: salary, bM: bM, tM: tM, day5: salary, b: b, t: t, e: e, day20: b + t + e };
+  const unpaid = tsUnpaidDays(month);
+  const ded = unpaid * (salary / 30);
+  return { salary: salary, bM: bM, tM: tM, unpaid: unpaid, ded: ded,
+           day5: salary - ded, b: b, t: t, e: e, day20: b + t + e };
 }
-function tsRenderPay(month){
+/* الدفعات الجاية بس: يوم ٥ لو عدّى نجيب الشهر الجاي، ويوم ٢٠ لو لسه مجاش نجيبه وإلا الشهر الجاي */
+function tsPayDates(now){
+  now = now || new Date();
+  const curM = now.getFullYear() + "-" + tsPad(now.getMonth() + 1);
+  const nextM = tsMonthShift(curM, 1);
+  const d = now.getDate();
+  return { d5: (d > 5) ? nextM : curM, d20: (d <= 20) ? curM : nextM };
+}
+function tsRenderPay(){
   const box = $("tsPay");
   if(!box) return;
-  const v = tsPay(month);
-  const any = !!(v.salary || v.b || v.t || v.e);
+  const dates = tsPayDates();
+  const p5 = tsPay(dates.d5);
+  const v = tsPay(dates.d20);
+  const any = !!(p5.salary || v.b || v.t || v.e);
   box.style.display = any ? "" : "none";
   if(!any) return;
-  const mName = tsMonthName(month).split(" ")[0];
   const l5 = $("pay5Lbl"), l20 = $("pay20Lbl");
-  if(l5) l5.textContent = tsArNum("5") + " " + mName;
-  if(l20) l20.textContent = tsArNum("20") + " " + mName;
-  $("pay5").textContent = v.salary ? (tsMoney(v.salary) + " جنيه") : "—";
+  if(l5) l5.textContent = tsArNum("5") + " " + tsMonthName(dates.d5).split(" ")[0];
+  if(l20) l20.textContent = tsArNum("20") + " " + tsMonthName(dates.d20).split(" ")[0];
+  $("pay5").textContent = p5.salary ? (tsMoney(p5.day5) + " جنيه") : "—";
   $("pay20").textContent = tsMoney(v.day20) + " جنيه";
   const parts = [];
+  if(p5.ded) parts.push("خصم " + tsArNum(String(p5.unpaid)) + " يوم إجازة من الراتب " + tsMoney(p5.ded));
   if(v.b) parts.push("حوافز " + tsMonthName(v.bM).split(" ")[0] + " " + tsMoney(v.b));
   if(v.e) parts.push("إضافي " + tsMonthName(v.bM).split(" ")[0] + " " + tsMoney(v.e));
   if(v.t) parts.push("بدلات " + tsMonthName(v.tM).split(" ")[0] + " " + tsMoney(v.t));
   const br = $("payBreak");
   if(br){
-    if(!v.salary) br.textContent = "حط المرتب الشهري في «بياناتي» عشان تتحسب دفعة يوم ٥ والإضافي.";
+    if(!p5.salary) br.textContent = "حط المرتب الشهري في «بياناتي» عشان تتحسب دفعة يوم ٥ والإضافي.";
     else br.textContent = parts.length ? ("التفصيل: " + parts.join(" · ")) : "";
   }
 }
@@ -4354,8 +4389,9 @@ function opsInit(){
    درايف: https://www.googleapis.com/auth/drive.file
    إيميل: https://www.googleapis.com/auth/gmail.send
    لو GOOGLE_CLIENT_ID فاضي: زراير درايف والإيميل بتفضل «متاح قريبًا». */
-const GOOGLE_CLIENT_ID = "";
+const GOOGLE_CLIENT_ID = "384455960708-33lv0o0rt5kbapgrmbi2sn3ii18tgama.apps.googleusercontent.com";
 const GOOGLE_SCOPES = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/gmail.send";
+const BK_EMAIL_KEY = "servefy:bkemail";
 const BK_FORMAT = "servefy-backup";
 const BK_SCHED_KEY = "servefy:bksched";   /* {every: ساعات أو 0 ليدوي, last: آخر نسخة} */
 const BK_LS_KEYS = [
@@ -4405,16 +4441,17 @@ function bkCounts(data){
   };
 }
 function bkSummary(c){
-  return "سيرفيهات: " + c.surveys
-    + " · تايم شيت: " + c.days + " يوم في " + c.months + " شهر"
-    + " · تصفيات عهدة: " + c.cu
-    + " · تسليمات: " + c.ho
+  const n = v => tsArNum(String(v));
+  return "سيرفيهات: " + n(c.surveys)
+    + " · تايم شيت: " + n(c.days) + " يوم في " + n(c.months) + " شهر"
+    + " · تصفيات عهدة: " + n(c.cu)
+    + " · تسليمات: " + n(c.ho)
     + " · بياناتي: " + (c.me ? "موجودة" : "مش موجودة");
 }
 function bkSize(txt){
   const kb = txt.length / 1024;
-  if(kb < 1024) return Math.round(kb) + " كيلو";
-  return (Math.round(kb / 102.4) / 10) + " ميجا";
+  if(kb < 1024) return tsArNum(String(Math.round(kb))) + " كيلو";
+  return tsArNum(String(Math.round(kb / 102.4) / 10)) + " ميجا";
 }
 function bkFileName(){
   const d = new Date();
@@ -4498,11 +4535,15 @@ function bkShowDone(summary){
 }
 async function bkImportFile(file){
   if(!file) return;
+  let txt = "";
+  try { txt = await file.text(); }
+  catch(e){ toast("الملف مش مقروء"); return; }
+  await bkImportText(txt);
+}
+async function bkImportText(txt){
   let obj = null;
-  try {
-    const txt = await file.text();
-    obj = JSON.parse(txt);
-  } catch(e){ toast("الملف مش مقروء — اتأكد إنه ملف نسخة احتياطية"); return; }
+  try { obj = JSON.parse(txt); }
+  catch(e){ toast("الملف مش مقروء — اتأكد إنه ملف نسخة احتياطية"); return; }
   if(!obj || obj.format !== BK_FORMAT || !obj.data || typeof obj.data !== "object"){
     toast("الملف ده مش نسخة احتياطية من التطبيق");
     return;
@@ -4569,7 +4610,7 @@ function bkInit(){
   if(later) later.addEventListener("click", () => { const s = $("bkDueSheet"); if(s) s.classList.add("hidden"); });
   /* درايف/الإيميل: بيتفعّلوا أول ما الـ Client ID يتحط */
   if(GOOGLE_CLIENT_ID){
-    ["btnDrive", "btnEmailBackup"].forEach(id => {
+    ["btnDrive", "btnDriveImport", "btnEmailBackup"].forEach(id => {
       const el = $(id);
       if(!el) return;
       el.disabled = false;
@@ -4578,10 +4619,201 @@ function bkInit(){
       const chip = el.querySelector(".soon");
       if(chip) chip.remove();
     });
+    try { gisLoad(); } catch(e){}
   }
+  const be = $("bkEmail");
+  if(be){
+    try { be.value = localStorage.getItem(BK_EMAIL_KEY) || ""; } catch(e){}
+    be.addEventListener("change", () => { try { localStorage.setItem(BK_EMAIL_KEY, (be.value || "").trim()); } catch(e){} });
+  }
+  const bd = $("btnDrive");
+  if(bd) bd.addEventListener("click", () => { bkDriveExport(); });
+  const bdi = $("btnDriveImport");
+  if(bdi) bdi.addEventListener("click", () => { bkDriveImport(); });
+  const bem = $("btnEmailBackup");
+  if(bem) bem.addEventListener("click", () => { bkEmailExport(); });
+  const dueDrive = $("bkDueDrive");
+  if(dueDrive) dueDrive.addEventListener("click", () => { const s = $("bkDueSheet"); if(s) s.classList.add("hidden"); bkDriveExport(); });
+  const dlClose = $("bkDriveClose");
+  if(dlClose) dlClose.addEventListener("click", () => { const s = $("bkDriveSheet"); if(s) s.classList.add("hidden"); });
   const doneOk = $("bkDoneOk");
   if(doneOk) doneOk.addEventListener("click", () => { location.reload(); });
   bkPaintSched();
+}
+
+/* =====================  جوجل: درايف + إيميل  ===================== */
+let _gisP = null, _gTok = { token: "", exp: 0 };
+function gisLoad(){
+  if(window.google && google.accounts && google.accounts.oauth2) return Promise.resolve(true);
+  if(_gisP) return _gisP;
+  _gisP = new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = "https://accounts.google.com/gsi/client";
+    s.async = true;
+    s.defer = true;
+    s.onload = () => res(true);
+    s.onerror = () => rej(new Error("gis-load"));
+    document.head.appendChild(s);
+  });
+  return _gisP;
+}
+function gToken(){
+  if(_gTok.token && Date.now() < _gTok.exp - 60000) return Promise.resolve(_gTok.token);
+  return gisLoad().then(() => new Promise((res, rej) => {
+    let done = false;
+    const finish = (ok, val) => { if(done) return; done = true; ok ? res(val) : rej(new Error(val || "oauth")); };
+    let client;
+    try {
+      client = google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: GOOGLE_SCOPES,
+        callback: (r) => {
+          if(r && r.access_token){
+            _gTok = { token: r.access_token, exp: Date.now() + (Number(r.expires_in || 3600) * 1000) };
+            finish(true, r.access_token);
+          } else finish(false, "no-token");
+        }
+      });
+    } catch(e){ return finish(false, "init"); }
+    setTimeout(() => finish(false, "timeout"), 120000);
+    try { client.requestAccessToken({ prompt: "" }); } catch(e){ finish(false, "request"); }
+  }));
+}
+function bkPayload(){
+  return bkCollectAll().then(data => {
+    const c = bkCounts(data);
+    return {
+      c: c,
+      name: bkFileName(),
+      txt: JSON.stringify({ app: "servefy", brand: "ابتكار", format: BK_FORMAT, version: 2,
+        exported_at: new Date().toISOString(), counts: c, data: data })
+    };
+  });
+}
+async function bkDriveExport(){
+  try {
+    toast("بيفتح جوجل…");
+    const pack = await bkPayload();
+    const tok = await gToken();
+    const boundary = "servefy" + Date.now();
+    const meta = { name: pack.name, mimeType: "application/json" };
+    const body = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
+      + JSON.stringify(meta)
+      + "\r\n--" + boundary + "\r\nContent-Type: application/json\r\n\r\n"
+      + pack.txt
+      + "\r\n--" + boundary + "--";
+    const r = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + tok, "Content-Type": "multipart/related; boundary=" + boundary },
+      body: body
+    });
+    if(!r.ok) throw new Error("drive " + r.status);
+    bkSetSched({ last: Date.now() });
+    toast("النسخة اترفعت على درايف (" + bkSize(pack.txt) + ")");
+  } catch(e){
+    toast("مش قادر أرفع على درايف دلوقتي");
+  }
+}
+async function bkDriveImport(){
+  const sheet = $("bkDriveSheet"), list = $("bkDriveList");
+  if(!sheet || !list) return;
+  list.innerHTML = '<div class="ts-empty">بيجيب الملفات…</div>';
+  sheet.classList.remove("hidden");
+  try {
+    const tok = await gToken();
+    const q = encodeURIComponent("name contains 'servefy-backup' and trashed = false");
+    const r = await fetch("https://www.googleapis.com/drive/v3/files?q=" + q
+      + "&orderBy=createdTime desc&pageSize=20&fields=files(id,name,createdTime,size)", {
+      headers: { Authorization: "Bearer " + tok }
+    });
+    if(!r.ok) throw new Error("list " + r.status);
+    const j = await r.json();
+    const files = (j && j.files) || [];
+    if(!files.length){ list.innerHTML = '<div class="ts-empty">مفيش نسخ على درايف لسه.</div>'; return; }
+    list.innerHTML = "";
+    files.forEach(f => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ops-btn";
+      b.style.cssText = "display:block;width:100%;margin-bottom:8px;text-align:right";
+      const dt = f.createdTime ? new Date(f.createdTime) : null;
+      b.textContent = (dt ? (dt.toLocaleDateString("ar-EG") + " — " + dt.toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })) : f.name)
+        + (f.size ? (" · " + bkSize("x".repeat(Number(f.size)))) : "");
+      b.addEventListener("click", async () => {
+        sheet.classList.add("hidden");
+        try {
+          const rr = await fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(f.id) + "?alt=media", {
+            headers: { Authorization: "Bearer " + tok }
+          });
+          if(!rr.ok) throw new Error("get");
+          const txt = await rr.text();
+          await bkImportText(txt);
+        } catch(e){ toast("مش قادر أقرا الملف من درايف"); }
+      });
+      list.appendChild(b);
+    });
+  } catch(e){
+    list.innerHTML = '<div class="ts-empty">مش قادر أوصل لدرايف دلوقتي.</div>';
+  }
+}
+function b64urlBytes(str){
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  for(let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function b64wrap(str){
+  return (str.match(/.{1,76}/g) || []).join("\r\n");
+}
+function b64utf(str){
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  for(let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+async function bkEmailExport(){
+  const inp = $("bkEmail");
+  const to = ((inp && inp.value) || "").trim();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)){ toast("اكتب إيميل صحيح الأول"); if(inp) inp.focus(); return; }
+  try { localStorage.setItem(BK_EMAIL_KEY, to); } catch(e){}
+  try {
+    toast("بيفتح جوجل…");
+    const pack = await bkPayload();
+    const tok = await gToken();
+    const bnd = "servefy" + Date.now();
+    const subject = "=?UTF-8?B?" + b64utf("نسخة احتياطية — سيرفي") + "?=";
+    const mime = [
+      "To: " + to,
+      "Subject: " + subject,
+      "MIME-Version: 1.0",
+      'Content-Type: multipart/mixed; boundary="' + bnd + '"',
+      "",
+      "--" + bnd,
+      "Content-Type: text/plain; charset=UTF-8",
+      "",
+      "نسخة احتياطية من تطبيق سيرفي — " + new Date().toLocaleDateString("ar-EG"),
+      "الملف مرفق. تحفظه في مكان أمين.",
+      "",
+      "--" + bnd,
+      'Content-Type: application/json; name="' + pack.name + '"',
+      'Content-Disposition: attachment; filename="' + pack.name + '"',
+      "Content-Transfer-Encoding: base64",
+      "",
+      b64wrap(b64utf(pack.txt)),
+      "--" + bnd + "--",
+      ""
+    ].join("\r\n");
+    const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
+      body: JSON.stringify({ raw: b64urlBytes(mime) })
+    });
+    if(!r.ok) throw new Error("gmail " + r.status);
+    bkSetSched({ last: Date.now() });
+    toast("النسخة اتبعتت على " + to);
+  } catch(e){
+    toast("مش قادر أبعت الإيميل دلوقتي");
+  }
 }
 /* =====================  إشعارات (Firebase Cloud Messaging)  ===================== */
 /* ==== إعدادات Firebase — مكان واحد بس (هتيجي من محمد) ====
