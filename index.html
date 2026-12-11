@@ -725,8 +725,35 @@ body.me-on .topbar{padding-top:8px}
           </div>
           <div class="date-hint" id="tsTravelHint"></div>
           <div class="field">
-            <label for="tsExtraText">يوم إضافي</label>
-            <input id="tsExtraText" maxlength="60" placeholder="مثال: يوم إضافي نزلة" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <label for="tsExtra">يوم إضافي</label>
+            <select id="tsExtra">
+              <option value="">بدون يوم إضافي</option>
+              <option value="yes">يوم إضافي</option>
+            </select>
+          </div>
+          <div class="field hidden" id="tsExtraNumWrap">
+            <label for="tsExtraNum">العدد</label>
+            <select id="tsExtraNum">
+              <option value="0.5">٠٫٥</option>
+              <option value="1" selected>١</option>
+              <option value="1.5">١٫٥</option>
+              <option value="2">٢</option>
+              <option value="2.5">٢٫٥</option>
+              <option value="3">٣</option>
+              <option value="3.5">٣٫٥</option>
+              <option value="4">٤</option>
+              <option value="4.5">٤٫٥</option>
+              <option value="5">٥</option>
+            </select>
+          </div>
+          <div class="field hidden" id="tsExtraWhyWrap">
+            <label for="tsExtraWhy">السبب</label>
+            <select id="tsExtraWhy">
+              <option value="تطبيق">تطبيق</option>
+              <option value="بونص">بونص</option>
+              <option value="عمل في إجازة رسمية">عمل في إجازة رسمية</option>
+              <option value="نزلة">نزلة</option>
+            </select>
           </div>
         </div>
       </div>
@@ -2572,7 +2599,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "3.8.6";
+const APP_VERSION = "3.8.7";
 const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false;
 
@@ -2800,8 +2827,31 @@ function tsLastDay(m){
 
 const TS_FIELDS = [
   ["tsSite","site"], ["tsFrom","from"], ["tsTo","to"], ["tsGov","gov"],
-  ["tsExtraText","extraText"], ["tsNotes","notes"]
+  ["tsNotes","notes"]
 ];
+/* يوم إضافي: عدد من قايمة + سبب من قايمة (زي الحافز والبدل) */
+function tsExtraCount(r){
+  if(!r) return 0;
+  if(r.extraNum !== undefined && r.extraNum !== null && r.extraNum !== "") return Number(r.extraNum) || 0;
+  if(typeof r.extra === "number") return r.extra;
+  const t = String(r.extra === undefined || r.extra === null ? "" : r.extra);
+  if(/^[0-9]+([.][0-9]+)?$/.test(t)) return Number(t) || 0;
+  if(t === "yes" || t === "true") return 1;
+  return 0;
+}
+function tsExtraWhyOf(r){ return (r && r.extraWhy) ? String(r.extraWhy) : ""; }
+function tsExtraCell(r){
+  const n = tsExtraCount(r);
+  if(!n) return (r && r.extraText) ? String(r.extraText) : "";
+  const w = tsExtraWhyOf(r);
+  return tsCountLabel(n) + (w ? " · " + w : "");
+}
+function tsExtraNumValue(r){
+  const n = tsExtraCount(r);
+  if(!n) return "1";
+  const k = String(n);
+  return TS_BONUS[k] ? k : "1";
+}
 
 function tsSyncWork(){
   const kind = $("tsKind").value || "work";
@@ -2810,8 +2860,11 @@ function tsSyncWork(){
   $("tsCourseWrap").classList.toggle("hidden", kind !== "course");
   const bonus = ($("tsBonus").value || "") === "yes";
   const travel = ($("tsTravel").value || "") === "yes";
+  const extra = ($("tsExtra").value || "") === "yes";
   $("tsBonusNumWrap").classList.toggle("hidden", !bonus);
   $("tsTravelNumWrap").classList.toggle("hidden", !travel);
+  if($("tsExtraNumWrap")) $("tsExtraNumWrap").classList.toggle("hidden", !extra);
+  if($("tsExtraWhyWrap")) $("tsExtraWhyWrap").classList.toggle("hidden", !extra);
   tsSyncMoney();
 }
 function tsSyncMoney(){
@@ -2824,6 +2877,9 @@ function tsSyncMoney(){
 function tsFillDay(iso){
   const d = tsGetDay(iso) || {};
   ["tsSite","tsGov","tsExtraText","tsNotes","tsCourse"].forEach(id => { if($(id)) $(id).value = ""; });
+  if($("tsExtra")) $("tsExtra").value = "";
+  if($("tsExtraNum")) $("tsExtraNum").value = "1";
+  if($("tsExtraWhy")) $("tsExtraWhy").value = "تطبيق";
   $("tsDate").value = iso;
   $("tsKind").value = tsKindOf(d);
   $("tsFrom").value = d.from || "09:00";
@@ -2832,7 +2888,9 @@ function tsFillDay(iso){
     if(id === "tsFrom" || id === "tsTo") return;
     $(id).value = d[k] || "";
   });
-  $("tsExtraText").value = d.extraText || (d.extra ? ("يوم إضافي" + (d.extraWhy ? (" " + d.extraWhy) : "")) : "");
+  $("tsExtra").value = tsExtraCount(d) ? "yes" : "";
+  $("tsExtraNum").value = tsExtraNumValue(d);
+  $("tsExtraWhy").value = tsExtraWhyOf(d) || "تطبيق";
   $("tsCourse").value = d.course || "";
   const oldBonus = TS_BONUS[String(d.bonus || "")] ? "yes" : (d.bonus === "yes" ? "yes" : "");
   const oldTravel = (d.travel === "travel" || d.travel === "yes") ? "yes" : "";
@@ -2854,6 +2912,9 @@ function tsReadDay(){
     d.bonusNum = d.bonus ? ($("tsBonusNum").value || "") : "";
     d.travel = ($("tsTravel").value || "") === "yes" ? "yes" : "";
     d.travelNum = d.travel ? ($("tsTravelNum").value || "") : "";
+    d.extra = ($("tsExtra").value || "") === "yes" ? "yes" : "";
+    d.extraNum = d.extra ? ($("tsExtraNum").value || "") : "";
+    d.extraWhy = d.extra ? ($("tsExtraWhy").value || "") : "";
   } else if(kind === "course"){
     d.course = ($("tsCourse").value || "").trim();
     d.from = $("tsFrom").value || "";
@@ -2867,6 +2928,7 @@ function tsReadDay(){
 function tsHasAny(d){
   if(!d) return false;
   if(tsKindOf(d) !== "work") return true;
+  if(tsExtraCount(d)) return true;
   return TS_FIELDS.some(([, k]) => String(d[k] || "").trim().length > 0);
 }
 function tsSaveDay(){
@@ -2973,7 +3035,7 @@ function tsRowVals(r){
     work ? tsBonusCell(r) : "",
     work ? tsTravelCell(r) : "",
     work ? (r.gov || "") : "",
-    work ? (r.extraText || (r.extra ? ("يوم إضافي" + (r.extraWhy ? " " + r.extraWhy : "")) : "")) : "",
+    work ? tsExtraCell(r) : "",
     r.notes || ""
   ];
 }
@@ -3138,6 +3200,8 @@ function tsFormCanvas(month, opt){
     const work = kind === "work";
     const course = kind === "course";
     const sp = (r && work) ? tsSiteSplit(r.site) : { code:"", name:"" };
+    const siteTxt = sp.code || sp.name || "";
+    const cityTxt = (r && r.gov) ? String(r.gov) : (sp.code ? sp.name : "");
     box(L, y0, R-L, rowH);
     ln(edges[1], y0, edges[1], y0+rowH);
     if(empty || !r || work){
@@ -3170,15 +3234,18 @@ function tsFormCanvas(month, opt){
     const bAmt = tsBonusAmount(r), tAmt = tsTravelAmount(r);
     const bonus = bAmt ? tsMoney(bAmt) : "";
     const travel = tAmt ? tsMoney(tAmt) : "";
-    const extra = r.extraText ? String(r.extraText) : (r.extra ? ("يوم إضافي" + (r.extraWhy ? " " + r.extraWhy : "")) : "");
+    const exN = tsExtraCount(r);
+    const extra = exN ? tsCountLabel(exN) : (r.extraText ? String(r.extraText) : "");
     bonusSum += tsBonusCount(r); travelSum += tsTravelCount(r);
-    if(extra) nExtra++;
-    const vals = [hh(r.from) || "-", hh(r.to) || "-", extra || "-", bonus || "-", travel || "-", sp.code || "-", r.gov || "-"];
+    if(exN) nExtra++;
+    const vals = [hh(r.from) || "-", hh(r.to) || "-", extra || "-", bonus || "-", travel || "-", siteTxt || "-", cityTxt || "-"];
     vals.forEach((v,i) => {
       const ci = i + 2;
-      const ltr = (ci === 7);
+      const sTxt = String(v === undefined || v === null ? "" : v);
+      const ltr = (ci === 7) && !/[\u0600-\u06FF]/.test(sTxt);
+      const fs = (ci === 7) ? Math.max(5.2, Math.min(8.5, fit(sTxt, cols[ci][1]-2.4, false))) : 8.5;
       if(ltr) g.direction = "ltr";
-      txt(v, (edges[ci]+edges[ci+1])/2, y0+rowH/2, 8.5, "center", cols[ci][1]-2.2);
+      txt(sTxt, (edges[ci]+edges[ci+1])/2, y0+rowH/2, fs, "center", cols[ci][1]-2.2);
       if(ltr) g.direction = "rtl";
     });
   }
