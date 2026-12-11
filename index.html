@@ -864,8 +864,9 @@ body.me-on .topbar{padding-top:8px}
   <div class="pay-card" id="tsPay" style="display:none">
     <div class="pay-title">المتوقع (تقديري)</div>
     <div class="pay-line"><span id="pay5Lbl">دفعة يوم ٥</span><b id="pay5">—</b></div>
+    <div class="pay-sub" id="pay5Sub"></div>
     <div class="pay-line"><span id="pay20Lbl">دفعة يوم ٢٠</span><b id="pay20">—</b></div>
-    <div class="pay-sub" id="payBreak"></div>
+    <div class="pay-sub" id="pay20Sub"></div>
     <div class="pay-note" id="payNote">الأرقام تقديرية وممكن تقل لو في خصومات — مش وعد برقم نهائي، ومش جزء من الفورمة المطبوعة.</div>
   </div>
   <div class="ts-hint" id="tsScrollHint">اسحب الجدول يمين/شمال تشوف باقي الأعمدة</div>
@@ -2734,7 +2735,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "4.0.0";
+const APP_VERSION = "4.0.3";
 const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false, updNoNew = false;
 
@@ -3549,9 +3550,11 @@ function tsSalary(){
    دفعة يوم ٢٠ من شهر م = حوافز الشهر (م-١) + إضافي الشهر (م-١) + بدلات الشهر (م-٢).
    مثال: ٢٠ ديسمبر = حوافز نوفمبر + إضافي نوفمبر + بدلات أكتوبر.
    لو مفيش بيانات للشهور القديمة القيمة تطلع صفر من غير أي رسالة. */
+function tsMonthHas(m){ return Object.keys(tsAll()[m] || {}).length > 0; }
 function tsPay(month){
   const salary = tsSalary();
   const rt = tsRates();
+  const dM = tsMonthShift(month, -1);   /* شهر العمل اللي الدفعة دي بتسويه */
   const bM = tsMonthShift(month, -1);
   const tM = tsMonthShift(month, -2);
   const bSum = tsMonthSums(bM);
@@ -3559,9 +3562,9 @@ function tsPay(month){
   const b = bSum.bonus * rt.bonus;
   const t = tSum.travel * rt.travel;
   const e = bSum.extra * (salary / 30);
-  const unpaid = tsUnpaidDays(month);
+  const unpaid = tsUnpaidDays(dM);
   const ded = unpaid * (salary / 30);
-  return { salary: salary, bM: bM, tM: tM, unpaid: unpaid, ded: ded,
+  return { salary: salary, dM: dM, bM: bM, tM: tM, unpaid: unpaid, ded: ded,
            day5: salary - ded, b: b, t: t, e: e, day20: b + t + e };
 }
 /* الدفعات الجاية بس: يوم ٥ لو عدّى نجيب الشهر الجاي، ويوم ٢٠ لو لسه مجاش نجيبه وإلا الشهر الجاي */
@@ -3578,26 +3581,48 @@ function tsRenderPay(){
   const dates = tsPayDates();
   const p5 = tsPay(dates.d5);
   const v = tsPay(dates.d20);
-  const any = !!(p5.salary || v.b || v.t || v.e);
+  const hasB = tsMonthHas(v.bM);
+  const hasT = tsMonthHas(v.tM);
+  const hasD = tsMonthHas(p5.dM);
+  const any = !!(p5.salary || hasB || hasT);
   box.style.display = any ? "" : "none";
   if(!any) return;
+
+  const mName = m => tsMonthName(m).split(" ")[0];
   const l5 = $("pay5Lbl"), l20 = $("pay20Lbl");
-  if(l5) l5.textContent = tsArNum("5") + " " + tsMonthName(dates.d5).split(" ")[0];
-  if(l20) l20.textContent = tsArNum("20") + " " + tsMonthName(dates.d20).split(" ")[0];
+  if(l5) l5.textContent = tsArNum("5") + " " + mName(dates.d5);
+  if(l20) l20.textContent = tsArNum("20") + " " + mName(dates.d20);
+
+  /* يوم ٥: المرتب ناقص إجازات الشهر اللي فات اللي من غير راتب */
   $("pay5").textContent = p5.salary ? (tsMoney(p5.day5) + " جنيه") : "—";
+  const s5 = $("pay5Sub");
+  if(s5){
+    const bits = [];
+    if(!p5.salary) bits.push("حط المرتب الشهري في «بياناتي» عشان تتحسب.");
+    else if(p5.ded) bits.push("خصم " + tsArNum(String(p5.unpaid)) + " يوم إجازة من الراتب " + tsMoney(p5.ded) + " (من " + mName(p5.dM) + ")");
+    if(p5.salary && !hasD) bits.push("مفيش بيانات لشهر " + mName(p5.dM) + " — الخصم مش محسوب.");
+    s5.textContent = bits.join(" · ");
+  }
+
+  /* يوم ٢٠: حوافز وإضافي الشهر اللي فات + بدلات الشهر اللي قبله بشهرين */
+  const s20 = $("pay20Sub");
+  if(!hasB && !hasT){
+    $("pay20").textContent = "مفيش بيانات";
+    if(s20) s20.textContent = "مفيش بيانات لشهر " + mName(v.bM) + " ولا " + mName(v.tM) + ".";
+    return;
+  }
   $("pay20").textContent = tsMoney(v.day20) + " جنيه";
   const parts = [];
-  if(p5.ded) parts.push("خصم " + tsArNum(String(p5.unpaid)) + " يوم إجازة من الراتب " + tsMoney(p5.ded));
-  if(v.b) parts.push("حوافز " + tsMonthName(v.bM).split(" ")[0] + " " + tsMoney(v.b));
-  if(v.e) parts.push("إضافي " + tsMonthName(v.bM).split(" ")[0] + " " + tsMoney(v.e));
-  if(v.t) parts.push("بدلات " + tsMonthName(v.tM).split(" ")[0] + " " + tsMoney(v.t));
-  const br = $("payBreak");
-  if(br){
-    if(!p5.salary) br.textContent = "حط المرتب الشهري في «بياناتي» عشان تتحسب دفعة يوم ٥ والإضافي.";
-    else br.textContent = parts.length ? ("التفصيل: " + parts.join(" · ")) : "";
-  }
+  if(hasB && v.b) parts.push("حوافز " + mName(v.bM) + " " + tsMoney(v.b));
+  if(hasB && v.e) parts.push("إضافي " + mName(v.bM) + " " + tsMoney(v.e));
+  if(hasT && v.t) parts.push("بدلات " + mName(v.tM) + " " + tsMoney(v.t));
+  let txt = parts.length ? ("التفصيل: " + parts.join(" · ")) : "";
+  const miss = [];
+  if(!hasB) miss.push(mName(v.bM));
+  if(!hasT) miss.push(mName(v.tM));
+  if(miss.length) txt = (txt ? (txt + " · ") : "") + "إجمالي جزئي — ناقص بيانات شهر " + miss.join(" و");
+  if(s20) s20.textContent = txt;
 }
-
 /* ---------- الأيام الناقصة + تنبيه ٩ بالليل ---------- */
 const TS_REMIND_KEY = "servefy:tsremind";
 function tsMissingDays(month){
@@ -4565,6 +4590,7 @@ function bkDue(){
 }
 async function bkRemind(){
   if(!bkDue()) return;
+  try { if(await bkAutoDrive()) return; } catch(e){}
   const st0 = bkSched();
   if(!st0.last){
     /* أول مرة: منزنش غير لما يكون فيه بيانات فعلًا */
@@ -4657,7 +4683,7 @@ function gisLoad(){
   });
   return _gisP;
 }
-function gToken(){
+function gToken(quiet){
   if(_gTok.token && Date.now() < _gTok.exp - 60000) return Promise.resolve(_gTok.token);
   return gisLoad().then(() => new Promise((res, rej) => {
     let done = false;
@@ -4675,9 +4701,15 @@ function gToken(){
         }
       });
     } catch(e){ return finish(false, "init"); }
-    setTimeout(() => finish(false, "timeout"), 120000);
-    try { client.requestAccessToken({ prompt: "" }); } catch(e){ finish(false, "request"); }
+    setTimeout(() => finish(false, "timeout"), quiet ? 9000 : 120000);
+    try { client.requestAccessToken({ prompt: quiet ? "none" : "" }); } catch(e){ finish(false, "request"); }
   }));
+}
+function bkDriveOn(){
+  try { return localStorage.getItem("servefy:bkdrive") === "1"; } catch(e){ return false; }
+}
+function bkDriveSetOn(){
+  try { localStorage.setItem("servefy:bkdrive", "1"); } catch(e){}
 }
 function bkPayload(){
   return bkCollectAll().then(data => {
@@ -4690,24 +4722,43 @@ function bkPayload(){
     };
   });
 }
+async function bkDriveUpload(pack, tok){
+  const boundary = "servefy" + Date.now();
+  const meta = { name: pack.name, mimeType: "application/json" };
+  const body = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
+    + JSON.stringify(meta)
+    + "\r\n--" + boundary + "\r\nContent-Type: application/json\r\n\r\n"
+    + pack.txt
+    + "\r\n--" + boundary + "--";
+  const r = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + tok, "Content-Type": "multipart/related; boundary=" + boundary },
+    body: body
+  });
+  if(!r.ok) throw new Error("drive " + r.status);
+  return r.json();
+}
+/* محاولة رفع صامتة على فتح الأبلكيشن (من غير ما تسأله حاجة لو جوجل موافق) */
+async function bkAutoDrive(){
+  if(!GOOGLE_CLIENT_ID || !bkDriveOn()) return false;
+  if(!bkDue()) return false;
+  try {
+    const tok = await gToken(true);
+    if(!tok) return false;
+    const pack = await bkPayload();
+    await bkDriveUpload(pack, tok);
+    bkSetSched({ last: Date.now() });
+    toast("النسخة اترفعت على درايف لوحدها");
+    return true;
+  } catch(e){ return false; }
+}
 async function bkDriveExport(){
   try {
     toast("بيفتح جوجل…");
     const pack = await bkPayload();
     const tok = await gToken();
-    const boundary = "servefy" + Date.now();
-    const meta = { name: pack.name, mimeType: "application/json" };
-    const body = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
-      + JSON.stringify(meta)
-      + "\r\n--" + boundary + "\r\nContent-Type: application/json\r\n\r\n"
-      + pack.txt
-      + "\r\n--" + boundary + "--";
-    const r = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,createdTime", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + tok, "Content-Type": "multipart/related; boundary=" + boundary },
-      body: body
-    });
-    if(!r.ok) throw new Error("drive " + r.status);
+    await bkDriveUpload(pack, tok);
+    bkDriveSetOn();
     bkSetSched({ last: Date.now() });
     toast("النسخة اترفعت على درايف (" + bkSize(pack.txt) + ")");
   } catch(e){
@@ -4827,8 +4878,8 @@ const FCM_CONFIG = {
   appId: "1:240578502816:web:21825e2d8c91dc5384a9c5",
   vapidKey: "BGKTALvtTgm9974wFZGlYu4kj5RZJuSeiQDR-kiJIcYo3ekVjDvN3Djivn7g1rjjyXaUPnuXabhN5uuc-vSOoIg"
 };
-/* رابط استقبال التوكن على السيرفر (هيتحدد بعدين). لو فاضي مفيش إرسال. */
-const PUSH_ENDPOINT = "";
+/* رابط استقبال التوكن (Apps Script). لو فاضي مفيش إرسال. */
+const PUSH_ENDPOINT = "https://script.google.com/macros/s/AKfycbyuCcaON5fcyaICDfGHsXjp22qIwlGaufOYkxt9UlyDsGtGxo9EbCEJcNRYRf9AhyiXqg/exec";
 const FCM_TOKEN_KEY = "servefy:fcmToken";
 /* نفس الـ service worker بتاع الأبلكيشن، بس بياخد إعدادات Firebase في الرابط
    عشان تفضل في مكان واحد في الكود. */
@@ -4919,10 +4970,12 @@ async function pushEnable(){
 async function pushSendToken(token){
   if(!PUSH_ENDPOINT || !token) return;
   try {
+    /* Apps Script مش بيرجع CORS — no-cors إجباري، والرد مش مقروء */
     await fetch(PUSH_ENDPOINT, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: token, app: "servefy", version: APP_VERSION, empno: PROFILE.get().empno || "" })
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify({ token: token })
     });
   } catch(e){}
 }
