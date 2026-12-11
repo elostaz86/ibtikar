@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0d2c56">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>سيرفي — IBTIKAR</title>
+<title>ابتكار</title>
 <style>
 :root{
   --blue:#1c56a8; --blue-d:#123c78; --blue-l:#e9f0fb;
@@ -265,6 +265,17 @@ h1,h2,h3,p{margin:0}
   50%{box-shadow:0 8px 20px rgba(0,0,0,.28),0 0 0 12px rgba(18,161,80,0)}
 }
 .ts-hint{font-size:11.5px;color:#6b7789;margin:0 4px 8px;text-align:right}
+/* ---------- أزرار العناصر المحفوظة ---------- */
+.ops-acts{display:flex;gap:6px;margin-top:9px}
+.ops-btn{
+  flex:1;min-height:38px;border-radius:10px;background:#eef2f8;color:#33415c;
+  font-size:12.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:5px;
+}
+.ops-btn:active{transform:scale(.97)}
+.ops-btn .ic{width:14px;height:14px}
+.ops-btn .ic svg{width:14px;height:14px}
+.ops-btn.del{background:#fdecec;color:#c02b2b}
+.ops-btn.wa{background:#e7f8ee;color:#128a4a}
 /* ---------- تصفية العهدة ---------- */
 .cu-who{font-size:13.5px;font-weight:800;color:#123c78;background:#f4f8ff;border:1.5px solid #e3ecf9;border-radius:12px;padding:11px 12px;line-height:1.5}
 .cu-row{display:grid;grid-template-columns:1fr 92px;gap:6px;padding:8px 0;border-bottom:1px solid #eef2f8}
@@ -2493,7 +2504,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "2.5.0";
+const APP_VERSION = "2.6.0";
 let updReady = false;
 
 function updSetReady(on){
@@ -2964,9 +2975,10 @@ function coordinatorOptions(selected){
 }
 try { window.SERVEY_COORDINATORS = HANDOVER_COORDINATORS; } catch(e){}
 
-/* =====================  تسليم موقع + تصفية عهدة (نسخة أولى شغالة)  ===================== */
+/* =====================  تسليم موقع + تصفية عهدة  ===================== */
 const HO_KEY = "servefy:handovers";
 const CU_KEY = "servefy:custody";
+let hoEditId = null, cuEditId = null;
 
 function opsRead(k){
   try {
@@ -2977,14 +2989,222 @@ function opsRead(k){
 function opsWrite(k, arr){
   try { localStorage.setItem(k, JSON.stringify(arr)); return true; } catch(e){ return false; }
 }
-function opsRow(title, sub, meta){
-  return '<div class="card" style="margin-bottom:8px;padding:10px 12px">'
+function opsEmpty(txt){ return '<div class="ts-empty">' + esc(txt) + "</div>"; }
+function opsRow(title, sub, meta, kind, id){
+  return '<div class="card" style="margin-bottom:10px;padding:10px 12px" data-kind="' + kind + '" data-id="' + esc(id) + '">'
     + '<div style="font-weight:800;font-size:14px;color:#123c78">' + esc(title) + "</div>"
     + (sub ? '<div style="font-size:12.5px;color:#33415c;margin-top:3px;line-height:1.6;white-space:pre-wrap">' + esc(sub) + "</div>" : "")
     + (meta ? '<div style="font-size:11.5px;color:#8794a8;margin-top:5px">' + esc(meta) + "</div>" : "")
-    + "</div>";
+    + '<div class="ops-acts">'
+    +   '<button class="ops-btn" data-act="edit"><span class="ic" data-i="dots"></span>تعديل</button>'
+    +   '<button class="ops-btn del" data-act="del"><span class="ic" data-i="trash"></span>مسح</button>'
+    +   '<button class="ops-btn" data-act="share"><span class="ic" data-i="share"></span>مشاركة</button>'
+    +   '<button class="ops-btn wa" data-act="wa"><span class="ic" data-i="share"></span>واتساب</button>'
+    + "</div></div>";
 }
-function opsEmpty(txt){ return '<div class="ts-empty">' + esc(txt) + "</div>"; }
+function opsBindActions(box, kind){
+  box.querySelectorAll(".ops-acts").forEach(acts => {
+    const card = acts.closest("[data-id]");
+    const id = card.getAttribute("data-id");
+    acts.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-act]");
+      if(!b) return;
+      const act = b.getAttribute("data-act");
+      if(act === "edit") opsEdit(kind, id);
+      else if(act === "del") opsDelete(kind, id);
+      else if(act === "share") opsShare(kind, id, "sheet");
+      else if(act === "wa") opsShare(kind, id, "wa");
+    });
+  });
+}
+function opsFind(kind, id){
+  const arr = opsRead(kind === "ho" ? HO_KEY : CU_KEY);
+  for(let i = 0; i < arr.length; i++) if(arr[i].id === id) return arr[i];
+  return null;
+}
+function opsDelete(kind, id){
+  const rec = opsFind(kind, id);
+  if(!rec) return;
+  const t = kind === "ho" ? "تسليم موقع" : "تصفية عهدة";
+  if(!confirm("هيتشال " + t + " نهائي من الجهاز. متأكد؟")) return;
+  const key = kind === "ho" ? HO_KEY : CU_KEY;
+  const arr = opsRead(key).filter(r => r.id !== id);
+  if(!opsWrite(key, arr)){ toast("المتصفح مش بيسمح بالحفظ"); return; }
+  if(kind === "ho"){ if(hoEditId === id) hoEditId = null; hoRender(); }
+  else { if(cuEditId === id) cuEditId = null; cuRender(); }
+  toast("اتمسح");
+}
+
+/* ---------- صورة الفورمة للمشاركة ---------- */
+function opsLogo(){
+  return new Promise(res => {
+    try {
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = () => res(null);
+      im.src = LOGO;
+    } catch(e){ res(null); }
+  });
+}
+function opsWrap(g, text, x, y, maxW, lh){
+  const words = String(text || "").split(/\s+/);
+  let line = "", yy = y;
+  for(let i = 0; i < words.length; i++){
+    const test = line ? (line + " " + words[i]) : words[i];
+    if(g.measureText(test).width > maxW && line){
+      g.fillText(line, x, yy); yy += lh; line = words[i];
+    } else line = test;
+  }
+  if(line) { g.fillText(line, x, yy); yy += lh; }
+  return yy;
+}
+async function opsCanvas(kind, rec){
+  const p = PROFILE.get();
+  const FONT = "'Segoe UI', Tahoma, 'Noto Naskh Arabic', system-ui, sans-serif";
+  const isCu = kind === "cu";
+  const W = 1240;
+  const items = isCu ? (rec.items || []).filter(it => it.amount > 0 || it.note) : [];
+  const rowH = 58;
+  const headH = 210;
+  const infoH = 190;
+  const tableH = isCu ? (70 + items.length * rowH + 70) : 0;
+  const notesH = (rec.notes ? 150 : 0);
+  const H = headH + infoH + tableH + notesH + 110;
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.direction = "rtl"; g.textAlign = "right"; g.textBaseline = "alphabetic";
+
+  /* الهيدر */
+  g.fillStyle = "#0d2c56"; g.fillRect(0, 0, W, headH);
+  const logo = await opsLogo();
+  if(logo){
+    const lw = 150, lh = Math.round(lw * (logo.height / logo.width));
+    g.fillStyle = "#fff";
+    g.fillRect(40, (headH - lh) / 2 - 6, lw + 16, lh + 12);
+    g.drawImage(logo, 48, (headH - lh) / 2, lw, lh);
+  }
+  g.fillStyle = "#fff"; g.font = "900 46px " + FONT;
+  g.fillText(isCu ? "تصفية عهدة" : "تسليم موقع", W - 40, 78);
+  g.font = "700 26px " + FONT;
+  g.fillText((p.name || "—") + (p.empno ? ("   ·   الرقم الوظيفي: " + p.empno) : "") + (p.phone ? ("   ·   " + p.phone) : ""), W - 40, 128);
+  g.font = "600 22px " + FONT;
+  g.fillStyle = "rgba(255,255,255,.72)";
+  g.fillText("IBTIKAR for Telecommunication Services", W - 40, 172);
+
+  /* بيانات الفورمة */
+  let y = headH + 54;
+  const co = coordinatorById(rec.coord);
+  const info = [
+    ["التاريخ", dmy(rec.date) || rec.date || "—"],
+    ["IBT-Code", rec.ibt || "—"],
+    ["Site ID", rec.site || "—"],
+    ["الكوردينيتور", co ? coordinatorLabel(co) : "—"]
+  ];
+  g.fillStyle = "#1c2b45"; g.font = "700 26px " + FONT;
+  info.forEach((pair, i) => {
+    const col = i % 2, row = Math.floor(i / 2);
+    const x = W - 40 - col * (W / 2 - 40);
+    const yy = y + row * 54;
+    g.fillStyle = "#6b7789"; g.font = "700 22px " + FONT;
+    g.fillText(pair[0] + ": ", x, yy);
+    const lw = g.measureText(pair[0] + ": ").width;
+    g.fillStyle = "#1c2b45"; g.font = "800 24px " + FONT;
+    g.fillText(String(pair[1]), x - lw, yy);
+  });
+  y += 130;
+
+  /* جدول البنود (تصفية العهدة) */
+  if(isCu){
+    const c1 = 560, c2 = 220, c3 = W - 80 - c1 - c2;
+    const xr = W - 40;
+    g.fillStyle = "#eef2f8"; g.fillRect(40, y, W - 80, 62);
+    g.strokeStyle = "#c9d4e4"; g.lineWidth = 2; g.strokeRect(40, y, W - 80, 62);
+    g.fillStyle = "#33415c"; g.font = "800 24px " + FONT;
+    g.fillText("البند", xr - 12, y + 40);
+    g.fillText("المبلغ", xr - c1 - 12, y + 40);
+    g.fillText("ملاحظات", xr - c1 - c2 - 12, y + 40);
+    y += 62;
+    const startY = y;
+    items.forEach(it => {
+      g.strokeStyle = "#dde5f1"; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(40, y); g.lineTo(W - 40, y); g.stroke();
+      g.fillStyle = "#1c2b45"; g.font = "700 23px " + FONT;
+      g.fillText(String(it.name || ""), xr - 12, y + 38);
+      g.font = "800 24px " + FONT;
+      g.fillText(it.amount ? String(it.amount) : "—", xr - c1 - 12, y + 38);
+      g.font = "600 22px " + FONT; g.fillStyle = "#33415c";
+      g.fillText(String(it.note || "—"), xr - c1 - c2 - 12, y + 38, c3 - 16);
+      y += rowH;
+    });
+    g.strokeStyle = "#c9d4e4"; g.lineWidth = 2;
+    g.strokeRect(40, startY - 62, W - 80, 62 + items.length * rowH);
+    g.beginPath(); g.moveTo(xr - c1, startY - 62); g.lineTo(xr - c1, y); g.stroke();
+    g.beginPath(); g.moveTo(xr - c1 - c2, startY - 62); g.lineTo(xr - c1 - c2, y); g.stroke();
+    y += 14;
+    g.fillStyle = "#0d2c56"; g.fillRect(40, y, W - 80, 58);
+    g.fillStyle = "#fff"; g.font = "900 26px " + FONT;
+    g.fillText("إجمالي المبلغ", xr - 12, y + 38);
+    g.fillText(Number(rec.total || 0).toFixed(2), xr - c1 - 12, y + 38);
+    y += 78;
+  }
+
+  /* ملاحظات */
+  if(rec.notes){
+    g.fillStyle = "#6b7789"; g.font = "800 22px " + FONT;
+    g.fillText("ملاحظات", W - 40, y + 10);
+    g.fillStyle = "#1c2b45"; g.font = "600 23px " + FONT;
+    y = opsWrap(g, rec.notes, W - 40, y + 48, W - 100, 36);
+  }
+
+  g.fillStyle = "#8794a8"; g.font = "600 20px " + FONT;
+  g.fillText("اتعمل من تطبيق سيرفي — " + new Date().toLocaleDateString("ar-EG"), W - 40, H - 26);
+  return cv;
+}
+function opsText(kind, rec){
+  const p = PROFILE.get();
+  const co = coordinatorById(rec.coord);
+  const lines = [];
+  lines.push((kind === "cu" ? "تصفية عهدة" : "تسليم موقع") + " — " + (dmy(rec.date) || rec.date || ""));
+  lines.push(p.name + (p.empno ? (" — " + p.empno) : ""));
+  if(rec.ibt) lines.push("IBT-Code: " + rec.ibt);
+  if(rec.site) lines.push("Site ID: " + rec.site);
+  if(co) lines.push("الكوردينيتور: " + coordinatorLabel(co));
+  if(kind === "cu"){
+    const items = (rec.items || []).filter(it => it.amount > 0 || it.note);
+    items.forEach(it => lines.push("• " + it.name + ": " + (it.amount || 0) + (it.note ? (" — " + it.note) : "")));
+    lines.push("الإجمالي: " + Number(rec.total || 0).toFixed(2));
+  }
+  if(rec.notes) lines.push("ملاحظات: " + rec.notes);
+  return lines.join("\n");
+}
+async function opsShare(kind, id, mode){
+  const rec = opsFind(kind, id);
+  if(!rec){ toast("مش لاقي العنصر"); return; }
+  const base = (kind === "cu" ? "تصفية عهدة" : "تسليم موقع") + " " + (dmy(rec.date) || "").replace(/\//g, "-");
+  if(mode === "wa"){
+    const url = "https://wa.me/?text=" + encodeURIComponent(opsText(kind, rec));
+    try { window.open(url, "_blank"); } catch(e){ location.href = url; }
+    return;
+  }
+  try {
+    const cv = await opsCanvas(kind, rec);
+    const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.92));
+    if(!blob){ toast("مش قادر أعمل الصورة"); return; }
+    const file = new File([blob], base + ".jpg", { type: "image/jpeg" });
+    if(navigator.canShare && navigator.canShare({ files: [file] })){
+      await navigator.share({ files: [file], title: base });
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = base + ".jpg";
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+    toast("الصورة اتحملت");
+  } catch(e){ toast("مش قادر يشارك الصورة"); }
+}
 
 /* ---------- تسليم موقع ---------- */
 function hoRender(){
@@ -2995,8 +3215,10 @@ function hoRender(){
     const c = coordinatorById(h.coord);
     return opsRow((h.site ? ("موقع " + h.site) : "تسليم"),
       h.notes || "",
-      (dmy(h.date) || h.date || "") + (c ? (" · " + coordinatorLabel(c)) : ""));
+      (dmy(h.date) || h.date || "") + (c ? (" · " + coordinatorLabel(c)) : ""),
+      "ho", h.id);
   }).join("");
+  opsBindActions(box, "ho");
 }
 function hoOpen(){
   const sel = $("hoCoord");
@@ -3012,11 +3234,41 @@ function hoSave(){
   const notes = ($("hoNotes").value || "").trim();
   if(!site && !notes){ toast("اكتب رقم الموقع أو ملاحظات الأول"); return; }
   const arr = opsRead(HO_KEY);
-  arr.push({ id: uid("ho"), date: date, site: site, coord: coord, notes: notes, ts: Date.now() });
+  if(hoEditId){
+    const i = arr.findIndex(r => r.id === hoEditId);
+    if(i >= 0){ arr[i] = Object.assign({}, arr[i], { date: date, site: site, coord: coord, notes: notes, ts: Date.now() }); }
+    hoEditId = null;
+  } else {
+    arr.push({ id: uid("ho"), date: date, site: site, coord: coord, notes: notes, ts: Date.now() });
+  }
   if(!opsWrite(HO_KEY, arr)){ toast("المتصفح مش بيسمح بالحفظ"); return; }
   $("hoSite").value = ""; $("hoNotes").value = "";
   hoRender();
   toast("التسليم اتحفظ");
+}
+function opsEdit(kind, id){
+  const rec = opsFind(kind, id);
+  if(!rec) return;
+  if(kind === "ho"){
+    hoEditId = id;
+    $("hoDate").value = rec.date || tsToday();
+    $("hoSite").value = rec.site || "";
+    $("hoCoord").value = rec.coord || "";
+    $("hoNotes").value = rec.notes || "";
+    show("screen-ho");
+    setTimeout(() => { try { $("hoSite").focus(); } catch(e){} }, 200);
+  } else {
+    cuEditId = id;
+    $("cuDate").value = rec.date || tsToday();
+    $("cuIbt").value = rec.ibt || "";
+    $("cuSite").value = rec.site || "";
+    $("cuCoord").value = rec.coord || "";
+    $("cuNotes").value = rec.notes || "";
+    cuBuildRows(rec.items || []);
+    show("screen-cu");
+    setTimeout(() => { try { $("cuSite").focus(); } catch(e){} }, 200);
+  }
+  toast("بتعدل عنصر محفوظ — احفظ لما تخلص");
 }
 
 /* ---------- تصفية العهدة ---------- */
@@ -3026,7 +3278,6 @@ const CU_ITEMS = [
   "بوفيه وصباغة","غاز + كهرباء + مياه","ض.ق.م","ض.الجدول","حامات","عدد وأدوات",
   "إيجارات","مزايا عينية","أدوات مكتبية","تأمينات","جراج"
 ];
-
 function cuBuildRows(data){
   const box = $("cuItemsBox");
   const src = Array.isArray(data) ? data : [];
@@ -3072,8 +3323,9 @@ function cuRender(){
     const co = coordinatorById(c.coord);
     const sub = (c.site ? ("Site ID: " + c.site) : "") + (c.ibt ? (" · IBT-Code: " + c.ibt) : "");
     const meta = (dmy(c.date) || c.date || "") + " · إجمالي " + (Number(c.total || 0)).toFixed(2) + (co ? (" · " + coordinatorLabel(co)) : "");
-    return opsRow(sub || "تصفية عهدة", c.notes || "", meta);
+    return opsRow(sub || "تصفية عهدة", c.notes || "", meta, "cu", c.id);
   }).join("");
+  opsBindActions(box, "cu");
 }
 function cuOpen(){
   const sel = $("cuCoord");
@@ -3096,7 +3348,13 @@ function cuSave(){
   const any = items.some(it => it.amount > 0 || it.note) || notes || site || ibt;
   if(!any){ toast("مفيش أي مبلغ أو ملاحظة — اكتب حاجة الأول"); return; }
   const arr = opsRead(CU_KEY);
-  arr.push({ id: uid("cu"), date: date, ibt: ibt, site: site, coord: coord, items: items, total: total, notes: notes, ts: Date.now() });
+  if(cuEditId){
+    const i = arr.findIndex(r => r.id === cuEditId);
+    if(i >= 0){ arr[i] = Object.assign({}, arr[i], { date: date, ibt: ibt, site: site, coord: coord, items: items, total: total, notes: notes, ts: Date.now() }); }
+    cuEditId = null;
+  } else {
+    arr.push({ id: uid("cu"), date: date, ibt: ibt, site: site, coord: coord, items: items, total: total, notes: notes, ts: Date.now() });
+  }
   if(!opsWrite(CU_KEY, arr)){ toast("المتصفح مش بيسمح بالحفظ"); return; }
   $("cuIbt").value = ""; $("cuSite").value = ""; $("cuNotes").value = "";
   cuBuildRows(null);
@@ -3107,11 +3365,11 @@ function cuSave(){
 function opsInit(){
   $("btnHandover").addEventListener("click", hoOpen);
   $("btnHoBack").addEventListener("click", goHome);
-  $("hoToday").addEventListener("click", () => { $("hoDate").value = tsToday(); });
+  $("hoToday").addEventListener("click", () => { $("hoDate").value = tsToday(); paintDateHints(); });
   $("btnHoSave").addEventListener("click", hoSave);
   $("btnCustody").addEventListener("click", cuOpen);
   $("btnCuBack").addEventListener("click", goHome);
-  $("cuToday").addEventListener("click", () => { $("cuDate").value = tsToday(); });
+  $("cuToday").addEventListener("click", () => { $("cuDate").value = tsToday(); paintDateHints(); });
   $("btnCuSave").addEventListener("click", cuSave);
   $("cuDate").addEventListener("change", paintDateHints);
 }
