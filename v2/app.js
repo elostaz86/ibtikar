@@ -306,6 +306,7 @@
           ? '<p class="hint" style="text-align:center;margin-top:16px">مفيش أقسام مفتوحة لحسابك لسه — كلم مسؤول النظام.</p>'
           : '') +
         '<div class="home-foot">IBTIKAR for Telecommunication Services</div>' +
+        '<div class="home-foot" id="homeVer" style="font-size:11px;opacity:.6;margin-top:2px">v' + esc(APP_VERSION) + '</div>' +
       '</div>';
     const adm = $('#hubAdmin');
     if (adm) adm.onclick = openAdmin;
@@ -1860,7 +1861,7 @@
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '18';
+  const APP_VERSION = '19';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
