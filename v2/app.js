@@ -315,7 +315,7 @@
           ? '<p class="hint" style="text-align:center;margin-top:16px">مفيش أقسام مفتوحة لحسابك لسه — كلم مسؤول النظام.</p>'
           : '') +
         '<div class="home-foot">IBTIKAR for Telecommunication Services</div>' +
-        '<div class="home-foot" id="homeVer" style="font-size:11px;opacity:.6;margin-top:2px">v' + esc(APP_VERSION) + '</div>' +
+        '<div class="home-foot" id="homeVer" style="font-size:12px;opacity:.75;margin-top:2px">الإصدار v' + esc(APP_VERSION) + '</div>' +
       '</div>';
     const adm = $('#hubAdmin');
     if (adm) adm.onclick = openAdmin;
@@ -1656,10 +1656,10 @@ const CU_FORM_ITEMS = [
     const rows = [];
     rows.push('<div class="kv"><span class="k">المتوقع يوم ٥ (الأساسي)</span><span class="v">' +
       (base ? money(day5) + ' جنيه' : 'حدد راتبك الأساسي من الإعدادات') + '</span></div>');
-    rows.push('<div class="kv"><span class="k">المتوقع يوم ٢٠ (حوافز وبدلات)</span><span class="v">' + money(day20) + ' جنيه</span></div>');
+    rows.push('<div class="kv"><span class="k">المتوقع يوم ٢٠ (حافز إنتاج وبدلات)</span><span class="v">' + money(day20) + ' جنيه</span></div>');
     const bits = [];
     if (base && cur.leaveDays) bits.push('خصم ' + toAr(cur.leaveDays) + ' يوم إجازة من الراتب (' + money(deduct) + ' جنيه)');
-    bits.push('حوافز ' + tsMonthName(prev) + ': ' + toAr(a.bonusCount) + ' × ' + money(rates.bonus) + ' = ' + money(a.bonusCount * rates.bonus) + ' جنيه');
+    bits.push('حافز إنتاج ' + tsMonthName(prev) + ': ' + toAr(a.bonusCount) + ' × ' + money(rates.bonus) + ' = ' + money(a.bonusCount * rates.bonus) + ' جنيه');
     bits.push('بدلات ' + tsMonthName(prevPrev) + ': ' + toAr(b.travelDays) + ' يوم × ' + money(rates.travel) + ' = ' + money(b.travelDays * rates.travel) + ' جنيه');
     if (a.extraDays) bits.push('أيام إضافي مسجلة في ' + tsMonthName(prev) + ': ' + toAr(a.extraDays) + ' يوم (أيام، مش فلوس)');
     box.innerHTML = '<h3>المتوقع <span class="hint" style="font-weight:400">(تقديري — مش جزء من الفورمة المطبوعة)</span></h3>' +
@@ -2712,7 +2712,7 @@ const CU_FORM_ITEMS = [
     };
     const ratesBtn = $('#stRatesBtn');
     if (ratesBtn) ratesBtn.onclick = () => {
-      const b = prompt('سعر الحافزة (جنيه لكل موقع):', String(Number(state.user.bonusRate == null ? 70 : state.user.bonusRate)));
+      const b = prompt('سعر حافز الإنتاج (جنيه لكل موقع):', String(Number(state.user.bonusRate == null ? 70 : state.user.bonusRate)));
       if (b === null) return;
       const tr = prompt('سعر يوم البدل (جنيه لليوم خارج القاهرة):', String(Number(state.user.travelRate == null ? 150 : state.user.travelRate)));
       if (tr === null) return;
@@ -2807,7 +2807,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '25';
+  const APP_VERSION = '26';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
