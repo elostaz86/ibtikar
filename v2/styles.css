@@ -112,6 +112,7 @@ h1,h2,h3,h4,p{margin:0}
 .logo-card img{width:100%;height:100%;object-fit:contain}
 .brand-line{font-weight:900;font-size:19px;color:var(--blue-d);margin-top:14px;letter-spacing:.2px;text-align:center}
 .brand-sub{font-size:13px;color:var(--muted);margin-top:4px;text-align:center}
+.ver-badge{display:inline-block;margin-inline-start:7px;font-size:12px;font-weight:700;color:var(--muted);background:#eef3fb;border:1px solid var(--line);border-radius:9px;padding:1px 7px;vertical-align:middle;letter-spacing:0;line-height:1.6}
 .home-brand{display:flex;align-items:center;gap:10px;padding:12px 14px 0}
 .home-brand img{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:#fff}
 .home-brand b{display:block;font-size:16px;font-weight:900;color:var(--blue-d);line-height:1.2}

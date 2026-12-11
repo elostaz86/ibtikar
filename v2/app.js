@@ -295,7 +295,7 @@
       '<div class="hub" style="padding:14px">' +
         '<div class="home" style="text-align:center;max-width:420px;margin:0 auto">' +
           '<div class="logo-card"><img src="../icon-192.png" alt="ابتكار"></div>' +
-          '<div class="brand-line">ابتكار</div>' +
+          '<div class="brand-line">ابتكار<span class="ver-badge" id="hubVerBadge">v' + esc(APP_VERSION) + '</span></div>' +
           '<div class="brand-sub">by Mohamed Farag</div>' +
           '<div class="brand-sub"><span class="num-ltr">01027754700</span></div>' +
         '</div>' +
@@ -315,7 +315,7 @@
           ? '<p class="hint" style="text-align:center;margin-top:16px">مفيش أقسام مفتوحة لحسابك لسه — كلم مسؤول النظام.</p>'
           : '') +
         '<div class="home-foot">IBTIKAR for Telecommunication Services</div>' +
-        '<div class="home-foot" id="homeVer" style="font-size:12px;opacity:.75;margin-top:2px">الإصدار v' + esc(APP_VERSION) + '</div>' +
+        '<div class="home-foot" id="homeVer" style="font-size:11px;opacity:.6;margin-top:2px">v' + esc(APP_VERSION) + '</div>' +
       '</div>';
     const adm = $('#hubAdmin');
     if (adm) adm.onclick = openAdmin;
@@ -2807,7 +2807,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '26';
+  const APP_VERSION = '27';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
