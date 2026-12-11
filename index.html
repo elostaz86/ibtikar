@@ -146,8 +146,8 @@ h1,h2,h3,p{margin:0}
 .ed-colors .chip.on{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
 
 /* ---------- export sheet ---------- */
-.sheet-wrap{position:fixed;inset:0;background:rgba(10,18,32,.45);z-index:40;display:flex;align-items:flex-end}
-.sheet{background:#fff;width:100%;border-radius:22px 22px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:88vh;overflow-y:auto}
+.sheet-wrap{position:fixed;inset:0;background:rgba(10,18,32,.45);z-index:80;display:flex;align-items:flex-end}
+.sheet{background:#fff;width:100%;border-radius:22px 22px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:88vh;overflow-y:auto;box-shadow:0 -12px 40px rgba(0,0,0,.35)}
 .sheet h3{font-size:17px;font-weight:900;margin-bottom:4px}
 .sheet p.hint{font-size:12.5px;color:var(--muted);margin-bottom:12px;line-height:1.6}
 .sheet .row{display:flex;gap:10px;margin-bottom:10px}
@@ -223,6 +223,10 @@ h1,h2,h3,p{margin:0}
 .panel .wipe{margin:14px auto 0;font-size:11.5px;color:#a3aebd;text-decoration:underline;display:block;text-align:center;background:none;border:0}
 .code{font-size:30px;font-weight:900;letter-spacing:9px;background:#fff;color:#123c78;border-radius:14px;padding:12px 16px;margin:4px 0 10px;text-align:center}
 /* ---------- text dialog ---------- */
+.icon-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}
+.icon-grid .ic-card{background:#f7f9fd;border:1.5px solid var(--line);border-radius:14px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:800;font-size:13px;color:var(--blue-d)}
+.icon-grid .ic-card canvas{width:84px;height:84px;display:block}
+.icon-grid .ic-card:active{background:#eef5ff}
 .txtdlg{position:fixed;inset:0;z-index:70;background:rgba(10,18,32,.62);display:flex;align-items:center;justify-content:center;padding:18px}
 .txtbox{background:#fff;border-radius:18px;padding:16px;width:100%;max-width:380px}
 .txtbox h4{margin:0 0 8px;font-size:16px;color:#123c78;font-weight:900}
@@ -339,8 +343,7 @@ h1,h2,h3,p{margin:0}
     <button class="tool" data-tool="line"><span class="sw" style="background:#e0342b"></span>رسم حر</button>
     <button class="tool" data-tool="rect"><span class="sw" style="background:#f5c518"></span>مستطيل</button>
     <button class="tool" data-tool="text"><span class="sw" style="background:#fff"></span>نص</button>
-    <button class="tool" data-tool="ladder"><span class="sw" style="background:#c9d0d8"></span>سلم</button>
-    <button class="tool" data-tool="pole"><span class="sw" style="background:#b9c2cc"></span>بولة</button>
+    <button class="tool" id="edIconsBtn"><span class="ic" data-i="image"></span>أيقونات</button>
     <button class="tool tool-mini" id="edUndo"><span class="ic" data-i="undo"></span>تراجع</button>
     <button class="tool tool-mini" id="edClear"><span class="ic" data-i="trash"></span>مسح</button>
   </div>
@@ -365,6 +368,16 @@ h1,h2,h3,p{margin:0}
     <button class="lock-link hidden" id="lockForgotBtn">نسيت الرقم؟</button>
   </div>
   <div class="panel hidden" id="lockPanel"></div>
+</div>
+
+
+<div class="sheet-wrap hidden" id="iconSheet">
+  <div class="sheet">
+    <h3>حط أيقونة</h3>
+    <p class="hint">اختار الأيقونة، وبعدين اسحبها في مكانها، وكبّرها ولفّها من المقابض.</p>
+    <div class="icon-grid" id="iconGrid"></div>
+    <button class="close" id="iconClose">إغلاق</button>
+  </div>
 </div>
 
 <div class="txtdlg hidden" id="txtDlg">
@@ -571,6 +584,9 @@ function normalize(sv){
         marks = p.arrows.filter(a => a && typeof a.x1 === "number")
           .map(a => ({t:"arrow", c:a.c, x1:a.x1, y1:a.y1, x2:a.x2, y2:a.y2}));
       }
+      marks = marks.map(m => (m && (m.t === "ladder" || m.t === "pole"))
+        ? {t:"icon", k:m.t, x:m.x, y:(m.y || 0) + (m.h || 0.25) / 2, h:m.h || 0.25, a:m.a || 0}
+        : m);
       return {id:p.id || uid("ph"), src:p.src, w:p.w||0, h:p.h||0, marks:marks};
     });
   if(!o.id) o.id = uid("srv");
@@ -873,54 +889,55 @@ function drawArrow(ctx, x1, y1, x2, y2, col, lw){
   ctx.closePath(); ctx.fill();
   ctx.restore();
 }
-function drawLadder(ctx, cx, top, h, lw){
-  const w = h * 0.30, x0 = cx - w / 2;
-  const rail = Math.max(2, w * 0.13);
+function silverGrad(ctx, x0, w){
   const g = ctx.createLinearGradient(x0, 0, x0 + w, 0);
   g.addColorStop(0, "#f4f6f8"); g.addColorStop(0.28, "#cfd5dc");
-  g.addColorStop(0.55, "#a7b0bb"); g.addColorStop(0.75, "#d9dee4"); g.addColorStop(1, "#eef1f4");
+  g.addColorStop(0.55, "#a7b0bb"); g.addColorStop(0.78, "#d9dee4"); g.addColorStop(1, "#eef1f4");
+  return g;
+}
+function strokeSilver(ctx, draw, w, lw){
   ctx.save();
   ctx.lineJoin = "round"; ctx.lineCap = "round";
-  ctx.shadowColor = "rgba(0,0,0,0.35)"; ctx.shadowBlur = Math.max(2, lw * 1.2);
-  ctx.strokeStyle = "rgba(48,56,68,0.65)"; ctx.lineWidth = rail + Math.max(1.5, lw * 0.35);
-  ctx.beginPath(); ctx.moveTo(x0, top); ctx.lineTo(x0, top + h);
-  ctx.moveTo(x0 + w, top); ctx.lineTo(x0 + w, top + h); ctx.stroke();
-  ctx.strokeStyle = g; ctx.lineWidth = rail;
-  ctx.beginPath(); ctx.moveTo(x0, top); ctx.lineTo(x0, top + h);
-  ctx.moveTo(x0 + w, top); ctx.lineTo(x0 + w, top + h); ctx.stroke();
-  const rungs = 7, step = h / (rungs + 1);
-  ctx.strokeStyle = "rgba(48,56,68,0.55)"; ctx.lineWidth = Math.max(2.5, rail * 0.85) + Math.max(1.2, lw * 0.3);
-  for(let i = 1; i <= rungs; i++){
-    const y = top + step * i;
-    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + w, y); ctx.stroke();
-  }
-  ctx.strokeStyle = g; ctx.lineWidth = Math.max(2.5, rail * 0.85);
-  for(let i = 1; i <= rungs; i++){
-    const y = top + step * i;
-    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + w, y); ctx.stroke();
-  }
+  ctx.shadowColor = "rgba(0,0,0,0.38)"; ctx.shadowBlur = Math.max(2, lw * 1.2);
+  ctx.strokeStyle = "rgba(45,53,64,0.62)"; ctx.lineWidth = w + Math.max(1.4, lw * 0.3);
+  draw(); ctx.stroke();
+  ctx.strokeStyle = silverGrad(ctx, -60, 120); ctx.lineWidth = w;
+  draw(); ctx.stroke();
   ctx.restore();
 }
-function drawPole(ctx, cx, top, h, lw){
-  const w = h * 0.12;
-  const g = ctx.createLinearGradient(cx - w, 0, cx + w, 0);
-  g.addColorStop(0, "#f2f4f6"); g.addColorStop(0.35, "#c3cad2");
-  g.addColorStop(0.62, "#98a2ad"); g.addColorStop(1, "#dfe4ea");
-  ctx.save();
-  ctx.lineCap = "round"; ctx.lineJoin = "round";
-  ctx.shadowColor = "rgba(0,0,0,0.35)"; ctx.shadowBlur = Math.max(2, lw);
-  ctx.strokeStyle = "rgba(45,53,64,0.6)"; ctx.lineWidth = Math.max(3, w * 0.9 + 2);
-  ctx.beginPath(); ctx.moveTo(cx, top + h); ctx.lineTo(cx, top + h * 0.08); ctx.stroke();
-  ctx.strokeStyle = g; ctx.lineWidth = Math.max(2, w * 0.9);
-  ctx.beginPath(); ctx.moveTo(cx, top + h); ctx.lineTo(cx, top + h * 0.08); ctx.stroke();
-  const arm = h * 0.16;
-  ctx.strokeStyle = "rgba(45,53,64,0.55)"; ctx.lineWidth = Math.max(2.5, w * 0.5 + 1.5);
-  ctx.beginPath(); ctx.moveTo(cx - arm, top + h * 0.16); ctx.lineTo(cx + arm, top + h * 0.16); ctx.stroke();
-  ctx.strokeStyle = g; ctx.lineWidth = Math.max(1.8, w * 0.5);
-  ctx.beginPath(); ctx.moveTo(cx - arm, top + h * 0.16); ctx.lineTo(cx + arm, top + h * 0.16); ctx.stroke();
-  ctx.beginPath(); ctx.arc(cx, top + h * 0.05, Math.max(3, h * 0.035), 0, Math.PI * 2);
-  ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = "rgba(45,53,64,0.6)"; ctx.lineWidth = 1.4; ctx.stroke();
-  ctx.restore();
+function drawIcon(ctx, k, h, lw){
+  if(k === "ladder"){
+    const rail = Math.max(2, h * 0.035), x = h * 0.13;
+    strokeSilver(ctx, () => { ctx.beginPath();
+      ctx.moveTo(-x, -h / 2); ctx.lineTo(-x, h / 2);
+      ctx.moveTo(x, -h / 2); ctx.lineTo(x, h / 2); }, rail, lw);
+    for(let i = 1; i <= 7; i++){
+      const y = -h / 2 + (h / 8) * i;
+      strokeSilver(ctx, () => { ctx.beginPath(); ctx.moveTo(-x, y); ctx.lineTo(x, y); }, Math.max(2, h * 0.028), lw);
+    }
+  } else if(k === "pole"){
+    strokeSilver(ctx, () => { ctx.beginPath(); ctx.moveTo(0, -h * 0.44); ctx.lineTo(0, h * 0.46); }, Math.max(2.5, h * 0.055), lw);
+    strokeSilver(ctx, () => { ctx.beginPath(); ctx.moveTo(-h * 0.1, -h * 0.36); ctx.lineTo(h * 0.1, -h * 0.36); }, Math.max(2, h * 0.03), lw);
+    strokeSilver(ctx, () => { ctx.beginPath(); ctx.rect(h * 0.06, -h * 0.5, h * 0.07, h * 0.16); }, Math.max(1.8, h * 0.022), lw);
+    strokeSilver(ctx, () => { ctx.beginPath(); ctx.moveTo(-h * 0.08, h * 0.46); ctx.lineTo(h * 0.08, h * 0.46); }, Math.max(2.5, h * 0.04), lw);
+  } else if(k === "fence"){
+    const w = h * 0.8, top = -h / 2, bot = h / 2;
+    strokeSilver(ctx, () => { ctx.beginPath(); ctx.rect(-w / 2, top, w, h); }, Math.max(2, h * 0.03), lw);
+    [0.28, 0.5, 0.72].forEach(f => {
+      const y = top + h * f;
+      strokeSilver(ctx, () => { ctx.beginPath(); ctx.moveTo(-w / 2, y); ctx.lineTo(w / 2, y); }, Math.max(1.8, h * 0.022), lw);
+    });
+    for(let i = 1; i < 7; i++){
+      const x = -w / 2 + (w / 7) * i;
+      strokeSilver(ctx, () => { ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bot); }, Math.max(1.5, h * 0.018), lw);
+    }
+  } else if(k === "shelter"){
+    const w = h * 0.78;
+    strokeSilver(ctx, () => { ctx.beginPath(); ctx.rect(-w / 2, -h * 0.28, w, h * 0.78); }, Math.max(2, h * 0.03), lw);
+    strokeSilver(ctx, () => { ctx.beginPath(); ctx.moveTo(-w / 2 - h * 0.06, -h * 0.28); ctx.lineTo(w / 2 + h * 0.06, -h * 0.28); }, Math.max(2.5, h * 0.045), lw);
+    strokeSilver(ctx, () => { ctx.beginPath(); ctx.moveTo(-w * 0.12, -h * 0.28); ctx.lineTo(-w * 0.12, h * 0.5); }, Math.max(1.8, h * 0.022), lw);
+    strokeSilver(ctx, () => { ctx.beginPath(); ctx.arc(w * 0.26, h * 0.12, h * 0.1, 0, Math.PI * 2); }, Math.max(1.5, h * 0.018), lw);
+  }
 }
 function legendItems(marks){
   let g = false, b = false;
@@ -1003,10 +1020,13 @@ function drawMarks(ctx, marks, imgW, imgH, scale, dx, dy, opt){
     } else if(m.t === "tag"){
       const c0 = ptToCanvas(m.x, m.y), rr = (m.r || 0.035) * ed.img.height * ed.view.scale;
       if(Math.hypot(c0.x - p.x, c0.y - p.y) < Math.max(26, rr * 1.5)) return i;
-    } else if(m.t === "ladder"){
-      drawLadder(ctx, X(m.x), Y(m.y), (m.h || 0.22) * imgH * scale, lw);
-    } else if(m.t === "pole"){
-      drawPole(ctx, X(m.x), Y(m.y), (m.h || 0.3) * imgH * scale, lw);
+    } else if(m.t === "icon"){
+      const hh = Math.max(8, (m.h || 0.25) * imgH * scale);
+      ctx.save();
+      ctx.translate(X(m.x), Y(m.y));
+      ctx.rotate(m.a || 0);
+      drawIcon(ctx, m.k || "ladder", hh, lw);
+      ctx.restore();
     } else if(m.t === "tag"){
       const R = Math.max(7, (m.r || 0.035) * imgH * scale);
       ctx.save();
@@ -1027,6 +1047,16 @@ function drawMarks(ctx, marks, imgW, imgH, scale, dx, dy, opt){
       ctx.beginPath(); ctx.arc(X(pt[0]), Y(pt[1]), 3.2, 0, Math.PI * 2);
       ctx.fillStyle = "#1c56a8"; ctx.fill();
     });
+    const rh = rotateHandlePoint(m);
+    const bb2 = bboxOf(m, imgAspect());
+    ctx.beginPath();
+    ctx.moveTo(X((bb2.x1 + bb2.x2) / 2), Y(bb2.y1)); ctx.lineTo(X(rh[0]), Y(rh[1]));
+    ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(X(rh[0]), Y(rh[1]), 10, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255,255,255,0.95)"; ctx.fill();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = "#1c56a8"; ctx.stroke();
+    ctx.beginPath(); ctx.arc(X(rh[0]), Y(rh[1]), 4.2, 0.6, Math.PI * 1.7);
+    ctx.strokeStyle = "#1c56a8"; ctx.lineWidth = 2; ctx.stroke();
     const sh = sizeHandlePoint(m);
     const sx = X(sh[0]), sy = Y(sh[1]);
     ctx.beginPath(); ctx.arc(sx, sy, 11, 0, Math.PI * 2);
@@ -1042,8 +1072,7 @@ function handlePoints(m){
   if(m.t === "arrow") return [[m.x1, m.y1], [m.x2, m.y2]];
   if(m.t === "rect") return [[m.x1, m.y1], [m.x2, m.y1], [m.x2, m.y2], [m.x1, m.y2]];
   if(m.t === "line") return m.pts && m.pts.length ? [m.pts[0], m.pts[m.pts.length - 1]] : [];
-  if(m.t === "ladder") return [[m.x, m.y], [m.x, m.y + (m.h || 0.22)]];
-  if(m.t === "pole") return [[m.x, m.y], [m.x, m.y + (m.h || 0.3)]];
+  if(m.t === "icon") return [[m.x, m.y]];
   if(m.t === "tag") return [[m.x, m.y]];
   if(m.t === "text") return [[m.x, m.y]];
   return [];
@@ -1063,13 +1092,9 @@ function bboxOf(m, imgAspect){
     const w = len * fs * 0.55 / ar, h = fs * 1.2;
     return {x1:m.x - w / 2, y1:m.y - h / 2, x2:m.x + w / 2, y2:m.y + h / 2};
   }
-  if(m.t === "ladder"){
-    const h = m.h || 0.22, w = h * 0.30 / ar;
-    return {x1:m.x - w / 2, y1:m.y, x2:m.x + w / 2, y2:m.y + h};
-  }
-  if(m.t === "pole"){
-    const h = m.h || 0.3, w = h * 0.16 / ar;
-    return {x1:m.x - w / 2, y1:m.y, x2:m.x + w / 2, y2:m.y + h};
+  if(m.t === "icon"){
+    const r = (m.h || 0.25) / 2;
+    return {x1:m.x - r / ar, y1:m.y - r, x2:m.x + r / ar, y2:m.y + r};
   }
   if(m.t === "tag"){
     const r = m.r || 0.035;
@@ -1082,6 +1107,10 @@ function sizeHandlePoint(m){
   const b = bboxOf(m, imgAspect());
   return [b.x2, b.y2];
 }
+function rotateHandlePoint(m){
+  const b = bboxOf(m, imgAspect());
+  return [(b.x1 + b.x2) / 2, b.y1 - 0.05];
+}
 function scaleMark(m, k, cx, cy){
   k = Math.max(0.2, Math.min(6, k));
   if(m.t === "arrow" || m.t === "rect"){
@@ -1093,8 +1122,8 @@ function scaleMark(m, k, cx, cy){
     m.size = Math.max(0.012, Math.min(0.3, (m.size || 0.05) * k));
   } else if(m.t === "tag"){
     m.r = Math.max(0.012, Math.min(0.25, (m.r || 0.035) * k));
-  } else {
-    m.h = Math.max(0.05, Math.min(1.2, (m.h || 0.22) * k));
+  } else if(m.t === "icon"){
+    m.h = Math.max(0.05, Math.min(1.2, (m.h || 0.25) * k));
   }
 }
 function clamp01(v){ return Math.max(0, Math.min(1, v)); }
@@ -1203,6 +1232,12 @@ function ptToCanvas(x, y){
   const v = ed.view, img = ed.img;
   return {x:x * img.width * v.scale + v.dx, y:y * img.height * v.scale + v.dy};
 }
+function hitRotateHandle(e){
+  if(ed.sel < 0 || !ed.marks[ed.sel]) return false;
+  const p = canvasPt(e), rp = rotateHandlePoint(ed.marks[ed.sel]);
+  const c = ptToCanvas(rp[0], rp[1]);
+  return Math.hypot(c.x - p.x, c.y - p.y) < 30;
+}
 function hitSizeHandle(e){
   if(ed.sel < 0 || !ed.marks[ed.sel]) return false;
   const p = canvasPt(e), sh = sizeHandlePoint(ed.marks[ed.sel]);
@@ -1227,9 +1262,10 @@ function hitMark(e){
       if(distToSeg(p, pts[0], pts[1]) < 22) return i;
     } else if(m.t === "rect" && pts.length === 4){
       for(let k = 0; k < 4; k++) if(distToSeg(p, pts[k], pts[(k + 1) % 4]) < 22) return i;
-    } else if(m.t === "ladder"){
-      const a = ptToCanvas(m.x - 0.05, m.y), b = ptToCanvas(m.x + 0.05, m.y + (m.h || 0.22));
-      if(p.x > a.x - 18 && p.x < b.x + 18 && p.y > a.y - 12 && p.y < b.y + 12) return i;
+    } else if(m.t === "icon"){
+      const bb = bboxOf(m, imgAspect());
+      const a = ptToCanvas(bb.x1, bb.y1), b2 = ptToCanvas(bb.x2, bb.y2);
+      if(p.x > a.x - 14 && p.x < b2.x + 14 && p.y > a.y - 14 && p.y < b2.y + 14) return i;
     } else if(pts.length && Math.hypot(pts[0].x - p.x, pts[0].y - p.y) < 34){
       return i;
     }
@@ -1293,6 +1329,13 @@ function bindEditor(){
       }
       return;
     }
+    if(hitRotateHandle(e)){
+      const m = ed.marks[ed.sel], b = bboxOf(m, imgAspect());
+      const cc = ptToCanvas((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2), cp = canvasPt(e);
+      ed.drag = {mode:"rotate", id:e.pointerId, mark:m, cx:(b.x1 + b.x2) / 2, cy:(b.y1 + b.y2) / 2,
+                 a0:Math.atan2(cp.y - cc.y, cp.x - cc.x), ma0:m.a || 0};
+      edDraw(); return;
+    }
     if(hitSizeHandle(e)){
       const m = ed.marks[ed.sel], b = bboxOf(m, imgAspect());
       const c = ptToCanvas((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2), p0 = canvasPt(e);
@@ -1307,21 +1350,6 @@ function bindEditor(){
       edDraw(); return;
     }
     if(ed.tool === "text"){ askText(evtToNorm(e)); return; }
-    if(ed.tool === "ladder"){
-      const p = evtToNorm(e);
-      ed.marks.push({t:"ladder", x:p.x, y:p.y - 0.11, h:0.22});
-      ed.sel = ed.marks.length - 1; ed.dirty = true; edDraw(); return;
-    }
-    if(ed.tool === "tag"){
-      const p = evtToNorm(e);
-      ed.marks.push({t:"tag", c:ed.color, x:p.x, y:p.y, r:0.035});
-      ed.sel = ed.marks.length - 1; ed.dirty = true; edDraw(); return;
-    }
-    if(ed.tool === "pole"){
-      const p = evtToNorm(e);
-      ed.marks.push({t:"pole", x:p.x, y:p.y - 0.15, h:0.3});
-      ed.sel = ed.marks.length - 1; ed.dirty = true; edDraw(); return;
-    }
     const hit = hitMark(e);
     if(hit >= 0){
       ed.sel = hit;
@@ -1357,6 +1385,11 @@ function bindEditor(){
     if(!d || d.id !== e.pointerId) return;
     e.preventDefault();
     const p = evtToNorm(e);
+    if(d.mode === "rotate"){
+      const cp = canvasPt(e), cc = ptToCanvas(d.cx, d.cy);
+      d.mark.a = d.ma0 + (Math.atan2(cp.y - cc.y, cp.x - cc.x) - d.a0);
+      ed.dirty = true; edDraw(); return;
+    }
     if(d.mode === "scale"){
       const cp = canvasPt(e), cc = ptToCanvas(d.cx, d.cy);
       const k = Math.hypot(cp.x - cc.x, cp.y - cc.y) / d.d0;
@@ -1451,11 +1484,45 @@ function bindEditor(){
     if(!ed.marks.length){ toast("مفيش حاجة تتمسح"); return; }
     ed.marks = []; ed.sel = -1; ed.dirty = true; edDraw(); toast("تم مسح كل الرسم");
   });
+  $("edIconsBtn").addEventListener("click", openIconSheet);
+  $("iconClose").addEventListener("click", () => $("iconSheet").classList.add("hidden"));
+  $("iconSheet").addEventListener("click", e => { if(e.target === $("iconSheet")) $("iconSheet").classList.add("hidden"); });
   $("edSave").addEventListener("click", saveEditor);
   $("edCancel").addEventListener("click", () => {
     if(ed.dirty && !confirm("تقفل من غير حفظ التعديل؟")) return;
     closeEditor();
   });
+}
+
+/* =====================  مكتبة الأيقونات  ===================== */
+const ICON_LIST = [
+  {k:"fence",   t:"سور معدني"},
+  {k:"pole",    t:"بولة"},
+  {k:"ladder",  t:"سلم بحاري"},
+  {k:"shelter", t:"شيلتر"}
+];
+function openIconSheet(){
+  const g = $("iconGrid");
+  g.innerHTML = "";
+  ICON_LIST.forEach(it => {
+    const card = document.createElement("button");
+    card.type = "button"; card.className = "ic-card";
+    const cv = document.createElement("canvas");
+    const S = 168; cv.width = S; cv.height = S;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#eef2f7"; ctx.fillRect(0, 0, S, S);
+    ctx.save(); ctx.translate(S / 2, S / 2); drawIcon(ctx, it.k, S * 0.8, 2); ctx.restore();
+    const lab = document.createElement("span"); lab.textContent = it.t;
+    card.appendChild(cv); card.appendChild(lab);
+    card.addEventListener("click", () => {
+      ed.marks.push({t:"icon", k:it.k, x:0.5, y:0.5, h:0.26, a:0});
+      ed.sel = ed.marks.length - 1; ed.dirty = true;
+      $("iconSheet").classList.add("hidden");
+      edDraw(); toast("اتحطت — اسحبها أو كبّرها أو لفّها");
+    });
+    g.appendChild(card);
+  });
+  $("iconSheet").classList.remove("hidden");
 }
 
 /* =====================  قفل PIN  ===================== */
@@ -1602,7 +1669,33 @@ function showForgot(){
     location.reload();
   });
 }
+const TECH_KEY = "servefy:tech";
+function getTech(){
+  try { return (localStorage.getItem(TECH_KEY) || "").trim(); } catch(e){ return ""; }
+}
+function setTech(v){
+  try { localStorage.setItem(TECH_KEY, v); return true; } catch(e){ return false; }
+}
+function showTechPanel(){
+  $("lock").classList.remove("hidden");
+  $("lockInner").classList.add("hidden");
+  const p = $("lockPanel");
+  p.classList.remove("hidden");
+  p.innerHTML = '<h4>اسم الفني</h4>'
+    + '<p>اكتب اسمك مرة واحدة — هيظهر في التقرير اللي بيتبعت للشركة.</p>'
+    + '<input id="techIn" maxlength="40" placeholder="مثال: محمد فرج">'
+    + '<div class="row"><button class="btn btn-primary" id="techOk">حفظ</button></div>';
+  setTimeout(() => { try { $("techIn").focus(); } catch(e){} }, 150);
+  $("techOk").addEventListener("click", () => {
+    const v = ($("techIn").value || "").trim();
+    if(v.length < 3){ $("techIn").style.borderColor = "#d33a3a"; return; }
+    setTech(v);
+    p.classList.add("hidden"); p.innerHTML = "";
+    unlockApp();
+  });
+}
 function unlockApp(){
+  if(!getTech()){ showTechPanel(); return; }
   $("lock").classList.add("hidden");
   $("lockPanel").classList.add("hidden");
   $("lockPanel").innerHTML = "";
@@ -1665,6 +1758,7 @@ function reportHTML(sv){
   +   '<div class="r-meta">'
   +     '<div><b>رقم الموقع:</b> ' + esc(f.site || "—") + '</div>'
   +     '<div><b>تاريخ السيرفي:</b> ' + esc(fmtDate(sv.date)) + '</div>'
+  +     '<div><b>الفني:</b> ' + esc(getTech() || MAKER) + '</div>'
   +     '<div><b>عدد الصور:</b> ' + toAr(nph) + '</div></div>'
   +   '<table>' + rows + '</table>'
   +   (function(){
