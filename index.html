@@ -1165,10 +1165,28 @@ async function saveSurvey(sv){
   return false;
 }
 async function allSurveys(){
+  let rows = null;
   try {
-    const rows = await dbTx("readonly", st => st.getAll());
-    if(Array.isArray(rows)) return rows.sort((a,b) => (b.updatedAt||0) - (a.updatedAt||0));
+    const r = await dbTx("readonly", st => st.getAll());
+    if(Array.isArray(r)) rows = r;
   } catch(e){ /* fallback */ }
+  if(rows){
+    /* ترحيل: أي سيرفي كان متخزن في localStorage (نسخ قديمة) ومش في IndexedDB بيتنقل هنا */
+    try {
+      const ls = lsRead();
+      const have = {};
+      rows.forEach(x => { if(x && x.id) have[x.id] = 1; });
+      const missing = ls.filter(x => x && x.id && !have[x.id]);
+      if(missing.length){
+        for(let i = 0; i < missing.length; i++){
+          const sv = clone(missing[i]);
+          try { await dbTx("readwrite", st => st.put(sv)); } catch(e2){}
+        }
+        rows = rows.concat(missing);
+      }
+    } catch(e3){}
+    return rows.sort((a,b) => (b.updatedAt||0) - (a.updatedAt||0));
+  }
   return lsRead().sort((a,b) => (b.updatedAt||0) - (a.updatedAt||0));
 }
 async function delSurvey(id){
@@ -2667,7 +2685,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "3.9.1";
+const APP_VERSION = "3.9.2";
 const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false, updNoNew = false;
 
@@ -3036,7 +3054,7 @@ function tsRenderMonths(){
   box.innerHTML = "";
   if(!months.length){ box.classList.add("hidden"); return; }
   box.classList.remove("hidden");
-  if(!tsMonthCur || months.indexOf(tsMonthCur) < 0) tsMonthCur = months[0];
+  if(!tsMonthCur || months.indexOf(tsMonthCur) < 0) tsMonthCur = months[months.length - 1];
   months.forEach(m => {
     const card = document.createElement("div");
     card.className = "ts-month-card" + (m === tsMonthCur ? " on" : "");
