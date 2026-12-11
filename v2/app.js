@@ -261,7 +261,7 @@
     $('#hmName').textContent = state.user.name || state.user.username;
     $('#hmRole').textContent = ROLE_LABEL[state.user.role] || '';
     if (!state.mode) state.mode = 'hub';
-    setRoute(state.mode === 'list' ? 'list/' + state.kind : 'home');
+    setRoute(state.mode === 'month' ? 'month/' + (state.tsMonthView || '') : (state.mode === 'list' ? 'list/' + state.kind : 'home'));
     show('scr-home');
     renderHome();
     if (state.mode === 'list') await loadRecords();
@@ -275,6 +275,7 @@
   function renderHome() {
     const body = $('#hmBody');
     if (state.mode === 'hub') return renderHub(body);
+    if (state.mode === 'month') return renderMonthView();
     return renderList(body);
   }
 
@@ -337,9 +338,10 @@
       '</div>' +
       '<div class="alert-card hidden" id="tsListCard"><b id="tsListHint"></b></div>' +
       (state.kind === 'timesheet'
-        ? '<div class="row" style="gap:8px;margin-bottom:10px;align-items:center">' +
-            '<input id="tsMonth" type="month" value="' + esc(state.tsExportMonth || todayISO().slice(0, 7)) + '" style="flex:1;' + inpStyle + '">' +
-            '<button class="btn btn-primary btn-sm" id="tsMonthBtn" style="flex:none">تصدير الشهر</button>' +
+        ? '<div style="margin-bottom:10px">' +
+            '<div class="field" style="margin:0 0 8px"><label>تصدير شهر معيّن</label>' +
+            '<input id="tsMonth" type="month" value="' + esc(state.tsExportMonth || todayISO().slice(0, 7)) + '" style="width:100%;' + inpStyle + '"></div>' +
+            '<button class="btn btn-soft btn-wide" id="tsMonthBtn">تصدير الشهر كصورة</button>' +
           '</div>'
         : '') +
       '<div class="list" id="hmList"></div>';
@@ -422,35 +424,73 @@
         list.innerHTML = '<div class="empty">مفيش سجلات هنا لسه.<br>' + hint + '</div>';
         return;
       }
-      list.innerHTML = state.records.map((r) => {
-        const mine = !!r.can_edit;
-        return '<div class="rec-card">' +
-          '<button class="item" data-open="' + esc(r.id) + '">' +
-            '<span class="ico">' + esc(KIND_ICON[r.kind] || '•') + '</span>' +
-            '<span class="txt"><b>' + esc(r.title || r.id) + '</b>' +
-            '<span>' + esc(fmtDate(r.date)) + (r.ref ? ' · ' + esc(r.ref) : '') + '</span></span>' +
-            '<span class="go">‹</span></button>' +
-          '<div class="ops-acts">' +
-            (mine ? '<button class="ops-btn" data-act="edit" data-id="' + esc(r.id) + '"><span class="ic">✎</span>تعديل</button>' : '') +
-            (mine ? '<button class="ops-btn del" data-act="del" data-id="' + esc(r.id) + '"><span class="ic">🗑</span>مسح</button>' : '') +
-            '<button class="ops-btn wa" data-act="share" data-id="' + esc(r.id) + '"><span class="ic">↗</span>شير</button>' +
-          '</div></div>';
-      }).join('');
-      $$('#hmList [data-open]').forEach((b) => b.addEventListener('click', () => openRecord(b.getAttribute('data-open'))));
-      $$('#hmList .ops-btn').forEach((b) => {
-        b.addEventListener('click', (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          const act = b.getAttribute('data-act');
-          const id = b.getAttribute('data-id');
-          if (act === 'edit') editRecord(id);
-          else if (act === 'del') deleteRecordUI(id);
-          else if (act === 'share') shareRecord(id);
-        });
-      });
+      if (state.kind === 'timesheet') {
+        list.innerHTML = monthCardsHTML(state.records);
+        bindMonthCards();
+      } else {
+        list.innerHTML = state.records.map(recordCardHTML).join('');
+        bindRecordActions();
+      }
     } catch (e) {
       list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
     }
+  }
+
+  function recordCardHTML(r) {
+    const mine = !!r.can_edit;
+    return '<div class="rec-card">' +
+      '<button class="item" data-open="' + esc(r.id) + '">' +
+        '<span class="ico">' + esc(KIND_ICON[r.kind] || '•') + '</span>' +
+        '<span class="txt"><b>' + esc(r.title || r.id) + '</b>' +
+        '<span>' + esc(fmtDate(r.date)) + (r.ref ? ' · ' + esc(r.ref) : '') + '</span></span>' +
+        '<span class="go">‹</span></button>' +
+      '<div class="ops-acts">' +
+        (mine ? '<button class="ops-btn" data-act="edit" data-id="' + esc(r.id) + '"><span class="ic">✎</span>تعديل</button>' : '') +
+        (mine ? '<button class="ops-btn del" data-act="del" data-id="' + esc(r.id) + '"><span class="ic">🗑</span>مسح</button>' : '') +
+        '<button class="ops-btn wa" data-act="share" data-id="' + esc(r.id) + '"><span class="ic">↗</span>شير</button>' +
+      '</div></div>';
+  }
+  function bindRecordActions(root) {
+    const box = root || document;
+    $$('#hmList [data-open], #moDays [data-open]').forEach((b) => b.addEventListener('click', () => openRecord(b.getAttribute('data-open'))));
+    $$('#hmList .ops-btn, #moDays .ops-btn').forEach((b) => {
+      b.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const act = b.getAttribute('data-act');
+        const id = b.getAttribute('data-id');
+        if (act === 'edit') editRecord(id);
+        else if (act === 'del') deleteRecordUI(id);
+        else if (act === 'share') shareRecord(id);
+      });
+    });
+  }
+  function monthGroups(records) {
+    const map = {};
+    (records || []).forEach((r) => {
+      const m = String(r.date || '').slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(m)) return;
+      map[m] = map[m] || [];
+      map[m].push(r);
+    });
+    return Object.keys(map).sort().reverse().map((m) => ({ month: m, records: map[m] }));
+  }
+  function monthCardsHTML(records) {
+    const groups = monthGroups(records);
+    if (!groups.length) return '<div class="empty">مفيش شهور مسجلة لسه.<br>سجّل يوم من «سجل جديد» وهتلاقي الشهر هنا.</div>';
+    return groups.map((g) => {
+      const days = g.records.length;
+      const workDays = g.records.filter((r) => ((payloadOf(r).kind) || 'work') === 'work').length;
+      return '<div class="rec-card">' +
+        '<button class="item" data-month="' + esc(g.month) + '">' +
+          '<span class="ico">ت</span>' +
+          '<span class="txt"><b>تايم شيت ' + esc(tsMonthName(g.month)) + '</b>' +
+          '<span>' + toAr(days) + ' يوم مسجل · ' + toAr(workDays) + ' يوم عمل</span></span>' +
+          '<span class="go">‹</span></button></div>';
+    }).join('');
+  }
+  function bindMonthCards() {
+    $$('#hmList [data-month]').forEach((b) => b.addEventListener('click', () => openMonthView(b.getAttribute('data-month'))));
   }
 
   /* ---------- تعديل / مسح / مشاركة ---------- */
@@ -481,6 +521,635 @@
       await loadRecords();
     } catch (e) { toast(e.message || 'مش قادر أمسح السجل'); }
   }
+
+
+  /* ---------- فورمات الشركة الرسمية (منقولة حرفيًا من النسخة القديمة) ---------- */
+  const RootExport = (() => {
+    let RECORDS = [];
+    function setRecords(list) { RECORDS = list || []; }
+    const PROFILE = { get: () => ({ name: (state.user && state.user.name) || '', empno: (state.user && state.user.empno) || '' }) };
+    function tsAll() {
+      const out = {};
+      (RECORDS || []).forEach((r) => {
+        if (!r || r.kind !== 'timesheet') return;
+        const m = String(r.date || '').slice(0, 7);
+        if (!/^\d{4}-\d{2}$/.test(m)) return;
+        const d = parseInt(String(r.date).slice(8, 10), 10);
+        if (!d) return;
+        out[m] = out[m] || {};
+        out[m][String(d)] = payloadOf(r);
+      });
+      return out;
+    }
+function tsArNum(v){ return String(v).replace(/[0-9]/g, d => "٠١٢٣٤٥٦٧٨٩"[+d]); }
+
+function tsPad(n){ return String(n).padStart(2, "0"); }
+
+function tsLastDay(m){
+  const p = String(m).split("-");
+  return new Date(parseInt(p[0], 10), parseInt(p[1], 10), 0).getDate();
+}
+
+function tsWeekday(iso){
+  const p = String(iso).split("-");
+  const d = new Date(parseInt(p[0],10), parseInt(p[1],10)-1, parseInt(p[2],10));
+  return TS_DAYS_AR[d.getDay()] || "";
+}
+
+function tsMoney(n){
+  const v = Math.round(Number(n) * 100) / 100;
+  const s = (Math.abs(v - Math.round(v)) < 0.005) ? String(Math.round(v)) : String(v).replace(/0+$/, "").replace(/\.$/, "");
+  return tsArNum(s);
+}
+
+function tsCountLabel(v){
+  const k = String(Math.round(Number(v) * 100) / 100);
+  return TS_BONUS[k] || tsArNum(k);
+}
+
+function tsKindOf(d){ return (d && TS_KINDS[d.kind]) ? d.kind : "work"; }
+
+function tsKindLabel(d){ return TS_KINDS[tsKindOf(d)]; }
+
+function tsSiteSplit(v){
+  const s = String(v || "").trim();
+  if(!s) return { code: "", name: "" };
+  const isCode = t => /^[A-Za-z]{1,4}[- ]?\d{2,6}$/.test(t) || /^\d{3,6}$/.test(t);
+  const isSep = t => /^[\/\-,\u060C]+$/.test(t);
+  if(isCode(s)) return { code: s, name: "" };
+  const tokens = s.split(/\s+/).filter(Boolean);
+  const codes = tokens.filter(isCode);
+  const rest = tokens.filter(t => !isCode(t) && !isSep(t));
+  if(codes.length && !rest.length) return { code: tokens.filter(t => isCode(t) || isSep(t)).join(" "), name: "" };
+  if(codes.length && rest.length) return { code: codes.join(" / "), name: rest.join(" ") };
+  return { code: "", name: s };
+}
+
+function tsBonusAmount(r){
+  if(!r) return 0;
+  if(r.bonusAmt) return Number(r.bonusAmt) || 0;
+  return tsBonusCount(r) * tsRates().bonus;
+}
+
+function tsTravelAmount(r){
+  if(!r) return 0;
+  if(r.travelAmt) return Number(r.travelAmt) || 0;
+  return tsTravelCount(r) * tsRates().travel;
+}
+
+function tsBonusCount(r){
+  if(!r) return 0;
+  if(r.bonus === "yes") return Number(r.bonusNum || 0) || 0;
+  const v = Number(r.bonus || 0);
+  return isFinite(v) ? v : 0;
+}
+
+function tsTravelCount(r){
+  if(!r) return 0;
+  return r.travel === "yes" ? (Number(r.travelNum || 0) || 0) : 0;
+}
+
+function tsExtraCount(r){
+  if(!r) return 0;
+  if(r.extraNum !== undefined && r.extraNum !== null && r.extraNum !== "") return Number(r.extraNum) || 0;
+  if(typeof r.extra === "number") return r.extra;
+  const t = String(r.extra === undefined || r.extra === null ? "" : r.extra);
+  if(/^[0-9]+([.][0-9]+)?$/.test(t)) return Number(t) || 0;
+  if(t === "yes" || t === "true") return 1;
+  return 0;
+}
+
+function tsExtraWhyOf(r){ return (r && r.extraWhy) ? String(r.extraWhy) : ""; }
+
+function tsExtraCell(r){
+  const n = tsExtraCount(r);
+  if(!n) return (r && r.extraText) ? String(r.extraText) : "";
+  const w = tsExtraWhyOf(r);
+  return tsCountLabel(n) + (w ? " · " + w : "");
+}
+
+function tsExtraNumValue(r){
+  const n = tsExtraCount(r);
+  if(!n) return "1";
+  const k = String(n);
+  return TS_BONUS[k] ? k : "1";
+}
+
+function tsFormCanvas(month, opt){
+  const empty = !!(opt && opt.empty);
+  const S = 5, W = Math.round(210*S), H = Math.round(297*S);
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const g = cv.getContext("2d");
+  const PT = 1.333 * (S/3.7795);
+  const FONT = "'Noto Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif";
+  const x = v => v*S;
+  const INK = "#000", BRD = "#666", HEADBG = "#e6e6e6";
+  g.fillStyle = "#fff"; g.fillRect(0,0,W,H);
+  g.textBaseline = "middle"; g.direction = "rtl";
+  const ln = (x1,y1,x2,y2,w) => { g.strokeStyle=BRD; g.lineWidth=(w||0.2)*PT; g.beginPath(); g.moveTo(x(x1),x(y1)); g.lineTo(x(x2),x(y2)); g.stroke(); };
+  const box = (lx,ty,w,h) => { g.strokeStyle=BRD; g.lineWidth=0.2*PT; g.strokeRect(x(lx),x(ty),x(w),x(h)); };
+  const setF = (pt,bold) => { g.font = (bold?"700 ":"") + (pt*PT) + "px " + FONT; };
+  const txt = (t,lx,cy,pt,align,maxW,bold) => {
+    if(t===undefined||t===null||t==="") return;
+    setF(pt,bold); g.fillStyle=INK; g.textAlign=align||"center";
+    g.fillText(String(t), x(lx), x(cy), maxW?x(maxW):undefined);
+  };
+  const fit = (t,targetW,bold) => {
+    let lo = 4, hi = 40;
+    for(let i=0;i<26;i++){ const mid=(lo+hi)/2; setF(mid,bold); if(g.measureText(t).width/S > targetW) hi=mid; else lo=mid; }
+    return lo;
+  };
+  const p = PROFILE.get();
+  const yy = String(month).split("-")[0], mmn = String(month).split("-")[1];
+  const monAr = TS_MONTHS_AR[parseInt(mmn,10)-1] || mmn;
+  const body = () => {
+
+  /* ---- الهيدر ---- */
+  const RX = 192;
+  if(!empty){
+    txt("الاسم : " + (p.name || ""), RX, 23.9, 8.9, "right", 62);
+    txt("الرقم الوظيفي : " + (p.empno || ""), RX, 30.3, 8.9, "right", 62);
+  }
+  txt("الإدارة : إدارة المشروعات", RX, 36.6, 8.9, "right", 62);
+  const mTxt = monAr + " " + tsArNum(yy);
+  txt(mTxt, 100.9, 27.9, fit(mTxt, 27.6, true), "center", 90, true);
+  const sTxt = "تيم شيت الموظفين لعام " + tsArNum(yy);
+  txt(sTxt, 100.9, 35.5, fit(sTxt, 30.5, false), "center", 90);
+
+  /* ---- الجدول ---- */
+  const cols = [["اليوم",17.53],["التاريخ",22.48],["الحضور",14.48],["الانصراف",17.02],["الإضافي",20.83],["حافز",14.61],["البدل",22.73],["رقم الموقع",22.48],["المدينة",21.72]];
+  const R = 191.83, top = 44.02, headH = 6.86, rowH = 6.696, totH = 6.51;
+  const edges = [R];
+  cols.forEach(c => edges.push(edges[edges.length-1] - c[1]));
+  const L = edges[edges.length-1];
+  const lastDay = tsLastDay(month);
+  const a = tsAll()[month] || {};
+  const tableBottom = top + headH + lastDay*rowH + totH;
+
+  g.fillStyle = HEADBG; g.fillRect(x(L), x(top), x(R-L), x(headH));
+  box(L, top, R-L, headH);
+  cols.forEach((c,i) => {
+    if(i>0) ln(edges[i], top, edges[i], top+headH);
+    txt(c[0], (edges[i]+edges[i+1])/2, top+headH/2, 8.0, "center", c[1]-1.4);
+  });
+
+  let bonusSum = 0, travelSum = 0, nExtra = 0;
+  for(let d=1; d<=lastDay; d++){
+    const y0 = top + headH + (d-1)*rowH;
+    const r = a[String(d)] || null;
+    const iso = month + "-" + tsPad(d);
+    const kind = r ? tsKindOf(r) : "";
+    const work = kind === "work";
+    const course = kind === "course";
+    const sp = (r && work) ? tsSiteSplit(r.site) : { code:"", name:"" };
+    const siteTxt = sp.code || sp.name || "";
+    const cityTxt = (r && r.gov) ? String(r.gov) : (sp.code ? sp.name : "");
+    box(L, y0, R-L, rowH);
+    ln(edges[1], y0, edges[1], y0+rowH);
+    if(empty || !r || work){
+      for(let i=2;i<9;i++) ln(edges[i], y0, edges[i], y0+rowH);
+    } else if(course){
+      ln(edges[2], y0, edges[2], y0+rowH);
+      ln(edges[3], y0, edges[3], y0+rowH);
+      ln(edges[4], y0, edges[4], y0+rowH);
+    } else {
+      ln(edges[2], y0, edges[2], y0+rowH);
+      ln(edges[5], y0, edges[5], y0+rowH);
+      for(let i=6;i<9;i++) ln(edges[i], y0, edges[i], y0+rowH);
+    }
+    txt(tsWeekday(iso), (edges[0]+edges[1])/2, y0+rowH/2, 8.5, "center", cols[0][1]-1.4);
+    txt(tsArNum(parseInt(mmn,10)) + "/" + tsArNum(d), (edges[1]+edges[2])/2, y0+rowH/2, 8.5, "center", cols[1][1]-1.4);
+    if(empty) continue;
+    if(course){
+      const hh2 = v => { const t = String(v||"").split(":"); if(!t[0]) return ""; const h = parseInt(t[0],10); return tsArNum(String(((h+11)%12)+1)); };
+      txt(hh2(r.from) || "-", (edges[2]+edges[3])/2, y0+rowH/2, 8.5, "center", cols[2][1]-2.2);
+      txt(hh2(r.to) || "-", (edges[3]+edges[4])/2, y0+rowH/2, 8.5, "center", cols[3][1]-2.2);
+      const lbl = "حضور كورس" + (r.course ? (" " + r.course) : "");
+      txt(lbl, (L+edges[4])/2, y0+rowH/2, 8.5, "center", (edges[4]-L)-3);
+      continue;
+    }
+    if(!work){
+      if(r) txt(tsKindLabel(r), (edges[3]+edges[5])/2, y0+rowH/2, 8.5, "center", (edges[3]-edges[5])-3);
+      continue;
+    }
+    const hh = v => { const t = String(v||"").split(":"); if(!t[0]) return ""; const h = parseInt(t[0],10); return tsArNum(String(((h+11)%12)+1)); };
+    const bAmt = tsBonusAmount(r), tAmt = tsTravelAmount(r);
+    const bonus = bAmt ? tsMoney(bAmt) : "";
+    const travel = tAmt ? tsMoney(tAmt) : "";
+    const exN = tsExtraCount(r);
+    const extra = exN ? tsCountLabel(exN) : (r.extraText ? String(r.extraText) : "");
+    bonusSum += tsBonusCount(r); travelSum += tsTravelCount(r);
+    if(exN) nExtra++;
+    const vals = [hh(r.from) || "-", hh(r.to) || "-", extra || "-", bonus || "-", travel || "-", siteTxt || "-", cityTxt || "-"];
+    vals.forEach((v,i) => {
+      const ci = i + 2;
+      const sTxt = String(v === undefined || v === null ? "" : v);
+      const ltr = (ci === 7) && !/[\u0600-\u06FF]/.test(sTxt);
+      const fs = (ci === 7) ? Math.max(5.2, Math.min(8.5, fit(sTxt, cols[ci][1]-2.4, false))) : 8.5;
+      if(ltr) g.direction = "ltr";
+      txt(sTxt, (edges[ci]+edges[ci+1])/2, y0+rowH/2, fs, "center", cols[ci][1]-2.2);
+      if(ltr) g.direction = "rtl";
+    });
+  }
+
+  /* ---- صف الإجمالي ---- */
+  box(L, tableBottom-totH, R-L, totH);
+  const totLabel = "إجمالي ساعات العمل";
+  txt(totLabel, R-1.6, tableBottom-totH/2, 9.8, "right", 40);
+  if(!empty){
+    const totRaw = tsTotalHours(month);
+    const parts = String(totRaw).split(":");
+    const th = parseInt(parts[0],10) || 0, tm = parseInt(parts[1],10) || 0;
+    if(th > 0 || tm > 0){
+      setF(9.8, false);
+      const lw = g.measureText(totLabel).width / S;
+      txt(tsArNum(tsTotalText(month)), R-1.6-lw-6, tableBottom-totH/2, 9.8, "right", 42);
+    }
+  }
+
+  /* ---- مستطيلات الهيدر: حافز انتاج / بدل سفر / أيام إضافي ---- */
+  const HBW = 27.94, HBH = 9.4, HBY = 4.4;
+  box(R-3*HBW, HBY, 3*HBW, HBH);
+  ln(R-HBW, HBY, R-HBW, HBY+HBH);
+  ln(R-2*HBW, HBY, R-2*HBW, HBY+HBH);
+  const cnts = [["حافز انتاج", bonusSum], ["بدل سفر", travelSum], ["أيام إضافي", nExtra]];
+  cnts.forEach((c,i) => {
+    const xr = R - i*HBW;
+    txt(c[0], xr-HBW/2, HBY+2.7, 6.8, "center", HBW-2);
+    if(!empty) txt(tsCountLabel(c[1]), xr-HBW/2, HBY+6.7, 9.8, "center", HBW-3, true);
+  });
+
+  /* ---- التوقيعات ---- */
+  const SY = tableBottom + 2.5;
+  txt("توقيع الموظف", 185, SY, 8.8, "right", 30);
+  box(150.24, SY+2.6, 41.66, 6.35);
+  if(!empty && (p.name || p.empno)) txt((p.name || "") + (p.empno ? (" — " + p.empno) : ""), 189.5, SY+5.8, 7.4, "right", 37);
+  box(59.69, SY+2.3, 48.64, 6.35);
+  txt("المهندس منسق المشروع", 58.26, SY+5.5, 8.8, "right", 34);
+  box(59.69, SY+13.2, 48.64, 6.3);
+  txt("مدير المشروع", 58.26, SY+16.2, 8.8, "right", 34);
+  };
+  return Promise.resolve(typeof opsLogo === "function" ? opsLogo() : null).then(logo => {
+    if(logo){
+      const LW = 34.7, LX = 20.9, LY = 10.1;
+      g.drawImage(logo, x(LX), x(LY), x(LW), x(LW));
+    }
+    body();
+    return cv;
+  });
+}
+
+function cuFormCanvas(rec){
+  const S = 5;                       /* بكسل لكل ملليمتر */
+  const W = Math.round(210 * S), H = Math.round(297 * S);
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const g = cv.getContext("2d");
+  const PT = 1.333 * (S / 3.7795);   /* نقطة → بكسل */
+  const FONT = "'Noto Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif";
+  const x = v => v * S;
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.direction = "ltr"; g.textBaseline = "middle";
+
+  const line = (x1, y1, x2, y2, w) => {
+    g.strokeStyle = "#777"; g.lineWidth = (w || 0.25) * PT;
+    g.beginPath(); g.moveTo(x(x1), x(y1)); g.lineTo(x(x2), x(y2)); g.stroke();
+  };
+  const rect = (lx, ty, w, h) => {
+    g.strokeStyle = "#666"; g.lineWidth = 0.25 * PT;
+    g.strokeRect(x(lx), x(ty), x(w), x(h));
+  };
+  const txt = (t, lx, cy, pt, align, maxW) => {
+    if(t === undefined || t === null || t === "") return;
+    g.fillStyle = "#111"; g.font = (pt * PT) + "px " + FONT;
+    g.textAlign = align || "center";
+    const px = align === "left" ? x(lx) : (align === "right" ? x(lx) : x(lx));
+    g.fillText(String(t), px, x(cy), maxW ? x(maxW) : undefined);
+  };
+  const field = (lx, ty, w, h, val, underline) => {
+    if(underline) line(lx, ty + h, lx + w, ty + h, 0.25);
+    else rect(lx, ty, w, h);
+    txt(val, lx + w / 2, ty + h / 2 + 0.2, 9, "center", w - 1.5);
+  };
+
+  /* اللوجو */
+  const p = PROFILE.get();
+  return opsLogo().then(logo => {
+    if(logo){
+      const lh = x(14), lw = lh * (logo.width / logo.height);
+      g.drawImage(logo, x(20), x(8), lw, lh);
+    }
+    /* سطر الكوردينيتور فوق الورقة */
+    const co = coordinatorById(rec.coord);
+    if(co){
+      g.save();
+      g.direction = "ltr"; g.textAlign = "center";
+      g.fillStyle = "#111"; g.font = "800 " + (9 * PT) + "px " + FONT;
+      g.fillText(co.en, x(105), x(5.4), x(150));
+      g.restore();
+    }
+
+    line(20, 23, 56, 23);
+    line(42, 27, 190, 27);
+    txt("Custody Clearance Form", 116, 30.6, 7.5, "center", 148);
+    line(42, 33.5, 190, 33.5);
+
+    txt("Date", 20, 38, 7.5, "left");
+    field(20, 41, 34, 6, dmy(rec.date) || "", true);
+    txt("IBT-Code", 62, 38, 7.5, "left");
+    field(62, 41, 34, 6, rec.ibt || "", false);
+    txt("Site ID", 104, 38, 7.5, "left");
+    field(104, 41, 36, 6, rec.site || "", false);
+    txt("Name", 146, 38.5, 7.5, "left");
+    field(158, 36, 32, 6, p.name || "", true);
+    txt("ID .", 146, 45.5, 7.5, "left");
+    field(158, 43, 32, 6, p.empno || "", true);
+
+    /* جدول البنود */
+    const tL = 20, tT = 55, tW = 170, rowH = 6.1;
+    const cw = [0.09, 0.12, 0.15, 0.64].map(r => r * tW);
+    const cx = [tL, tL + cw[0], tL + cw[0] + cw[1], tL + cw[0] + cw[1] + cw[2]];
+    let y = tT;
+    g.fillStyle = "#111"; g.font = (7.5 * PT) + "px " + FONT;
+    ["مسلسل", "المصــــروف", "المبلغ", "ملاحظات"].forEach((h, i) => {
+      txt(h, cx[i] + cw[i] / 2, y + rowH / 2, 7.5, "center", cw[i] - 2);
+    });
+    line(tL, y + rowH, tL + tW, y + rowH);
+    y += rowH;
+
+    const items = Array.isArray(rec.items) ? rec.items : [];
+    CU_FORM_ITEMS.forEach((it, idx) => {
+      const src = items[idx] || {};
+      const amt = (Number(src.amount) > 0) ? String(src.amount) : "";
+      txt(String(it[0]), cx[0] + cw[0] / 2, y + rowH / 2, 7.5, "center", cw[0] - 2);
+      txt(it[1], cx[1] + cw[1] / 2, y + rowH / 2, 7.5, "center", cw[1] - 2);
+      txt(amt, cx[2] + cw[2] / 2, y + rowH / 2, 9, "center", cw[2] - 2);
+      txt(src.note || "", cx[3] + 1, y + rowH / 2, 8, "left", cw[3] - 3);
+      line(tL, y + rowH, tL + tW, y + rowH);
+      y += rowH;
+    });
+    /* عمودي المبلغ */
+    line(cx[2], tT, cx[2], y);
+    line(cx[3], tT, cx[3], y);
+    /* الإجمالي */
+    txt("الإجمالي المبلغ", cx[1] + cw[1] / 2, y + rowH / 2, 7.5, "center", cw[1] - 2);
+    txt(cuRecTotal(rec).toFixed(2), cx[2] + cw[2] / 2, y + rowH / 2, 9, "center", cw[2] - 2);
+    line(tL, y + rowH, tL + tW, y + rowH);
+
+    /* صناديق الأقسام */
+    const bx = 211, bh = 6;
+    const grp = (lx, w, labels) => {
+      rect(lx, bx, w, bh);
+      const each = w / labels.length;
+      labels.forEach((lb, i) => {
+        if(i > 0) line(lx + each * i, bx, lx + each * i, bx + bh);
+        txt(lb, lx + each * (i + 0.5), bx + bh / 2, 7.5, "center", each - 1);
+      });
+      rect(lx, bx + bh, w, bh);
+      labels.forEach((lb, i) => { if(i > 0) line(lx + each * i, bx + bh, lx + each * i, bx + bh * 2); });
+    };
+    grp(20, 78, ["Company", "Civil", "Telecom", "Supply"]);
+    grp(116, 20, ["EHS"]);
+    grp(144, 46, ["Fleet", "Administration"]);
+
+    /* قائد السيارة / رقم السيارة */
+    txt("قائد السيارة", 20, 236, 7.5, "left");
+    rect(38, 233, 72, 6);
+    txt("رقم السيارة", 148, 236, 7.5, "left");
+
+    /* جدول المشاوير */
+    const cL = 20, cT = 244, cW = 170;
+    const cc = [0.09, 0.14, 0.14, 0.10, 0.10, 0.10, 0.33].map(r => r * cW);
+    const cxs = [cL];
+    cc.forEach((w2, i) => cxs.push(cxs[i] + w2));
+    rect(cL, cT, cW, bh);
+    ["مسلسل", "التاريخ", "بداية", "نهايه", "كيلو ميتر", "عدد الليترات", "المسئول"].forEach((h, i) => {
+      if(i > 0) line(cxs[i], cT, cxs[i], cT + bh);
+      txt(h, cxs[i] + cc[i] / 2, cT + bh / 2, 6.4, "center", cc[i] - 1);
+    });
+    [257, 263, 269].forEach((ly, i) => {
+      line(cL, ly, cL + cW, ly);
+      txt(String(i + 1), cL + 1, ly + 2.6, 7.5, "left");
+    });
+
+    /* التوقيعات */
+    const sT = 274, sw = [0.36, 0.26, 0.38].map(r => r * cW);
+    const sxs = [cL, cL + sw[0], cL + sw[0] + sw[1]];
+    rect(cL, sT, cW, bh);
+    ["Operation Manager", "Department Manager", "Employee"].forEach((h, i) => {
+      if(i > 0) line(sxs[i], sT, sxs[i], sT + bh);
+      txt(h, sxs[i] + 1, sT + bh / 2, 7.5, "left", sw[i] - 2);
+    });
+    rect(cL, sT + bh, cW, 14);
+    [1, 2].forEach(i => line(sxs[i], sT + bh, sxs[i], sT + bh + 14));
+    const sigRows = [
+      ["Name :", "Position :", "Signature :"],
+      ["Name :", "Position :", "Signature :"],
+      ["Name : " + (p.name || ""), "ID : " + (p.empno || ""), "Signature :"]
+    ];
+    sigRows.forEach((rows, i) => {
+      rows.forEach((r2, j) => {
+        txt(r2, sxs[i] + 1, sT + bh + 3 + j * 3.6, 7.5, "left", sw[i] - 2);
+      });
+    });
+    return cv;
+  });
+}
+
+function opsLogo(){
+  return new Promise(res => {
+    try {
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = () => res(null);
+      im.src = LOGO;
+    } catch(e){ res(null); }
+  });
+}
+
+function opsWrap(g, text, x, y, maxW, lh){
+  const words = String(text || "").split(/\s+/);
+  let line = "", yy = y;
+  for(let i = 0; i < words.length; i++){
+    const test = line ? (line + " " + words[i]) : words[i];
+    if(g.measureText(test).width > maxW && line){
+      g.fillText(line, x, yy); yy += lh; line = words[i];
+    } else line = test;
+  }
+  if(line) { g.fillText(line, x, yy); yy += lh; }
+  return yy;
+}
+
+function opsDownloadFile(file, name){
+  try {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+    toast("الصورة اتحملت");
+  } catch(e){ toast("مش قادر يحفظ الصورة"); }
+}
+
+function dmy(iso){
+  const p = String(iso || "").split("-");
+  if(p.length !== 3) return "";
+  return p[2] + "/" + p[1] + "/" + p[0];
+}
+
+function coordinatorById(id){
+  const s = String(id || '').trim();
+  if(!s) return null;
+  return { id: s, en: s, ar: s };
+}
+
+function tsMonthName(m){
+  const p = String(m).split("-");
+  const i = parseInt(p[1], 10) - 1;
+  return (TS_MONTHS_AR[i] || p[1]) + " " + p[0];
+}
+
+function tsMonthOf(iso){ return String(iso || "").slice(0, 7); }
+
+function tsTotalHours(month){
+  const a = tsAll()[month] || {};
+  let mins = 0;
+  Object.keys(a).forEach(k => {
+    const r = a[k];
+    if(!r || tsKindOf(r) !== "work") return;
+    const f = String(r.from || "").split(":"), t = String(r.to || "").split(":");
+    if(f.length < 2 || t.length < 2) return;
+    const m1 = parseInt(f[0],10)*60 + parseInt(f[1],10);
+    const m2 = parseInt(t[0],10)*60 + parseInt(t[1],10);
+    if(m2 > m1) mins += (m2 - m1);
+  });
+  const h = Math.floor(mins/60), m = mins % 60;
+  return h + ":" + String(m).padStart(2,"0");
+}
+
+function tsToday(){
+  const d = new Date();
+  return d.getFullYear() + "-" + tsPad(d.getMonth() + 1) + "-" + tsPad(d.getDate());
+}
+
+function tsNum(v){ return tsArNum(String(v)); }
+
+const TS_BONUS = { "0.5":"٠٫٥", "1":"١", "1.5":"١٫٥", "2":"٢", "2.5":"٢٫٥", "3":"٣", "3.5":"٣٫٥", "4":"٤", "4.5":"٤٫٥", "5":"٥" };
+
+const TS_MONTHS_AR = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
+
+const TS_RATES_DEF = { bonus: 70, travel: 150 };
+function cuRecTotal(rec){
+  const items = (rec && rec.items) || [];
+  let sum = 0, any = false;
+  items.forEach(it => {
+    if(!it) return;
+    const v = parseFloat(String(it.amount === undefined || it.amount === null ? "" : it.amount).replace(/[^0-9.\-]/g, ""));
+    if(isFinite(v)){ sum += v; any = true; }
+  });
+  if(any) return sum;
+  return Number(rec && rec.total) || 0;
+}
+
+function tsRates(){
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(TS_RATES_KEY) || "{}") || {}; } catch(e){ s = {}; }
+  const out = {};
+  Object.keys(TS_RATES_DEF).forEach(k => {
+    const v = Number(s[k]);
+    out[k] = (isFinite(v) && v >= 0) ? v : TS_RATES_DEF[k];
+  });
+  return out;
+}
+
+function tsTotalText(month){
+  const t = tsTotalHours(month);
+  const parts = t.split(":");
+  const h = parseInt(parts[0], 10) || 0, m = parseInt(parts[1], 10) || 0;
+  if(!h && !m) return "0";
+  if(!m) return h + " ساعة";
+  return h + " ساعة و" + m + " دقيقة";
+}
+
+function tsKindLabel(d){ return TS_KINDS[tsKindOf(d)]; }
+
+function tsBonusAmount(r){
+  if(!r) return 0;
+  if(r.bonusAmt) return Number(r.bonusAmt) || 0;
+  return tsBonusCount(r) * tsRates().bonus;
+}
+
+function tsTravelAmount(r){
+  if(!r) return 0;
+  if(r.travelAmt) return Number(r.travelAmt) || 0;
+  return tsTravelCount(r) * tsRates().travel;
+}
+
+function tsBonusCount(r){
+  if(!r) return 0;
+  if(r.bonus === "yes") return Number(r.bonusNum || 0) || 0;
+  const v = Number(r.bonus || 0);
+  return isFinite(v) ? v : 0;
+}
+
+function tsTravelCount(r){
+  if(!r) return 0;
+  return r.travel === "yes" ? (Number(r.travelNum || 0) || 0) : 0;
+}
+
+function tsSiteSplit(v){
+  const s = String(v || "").trim();
+  if(!s) return { code: "", name: "" };
+  const isCode = t => /^[A-Za-z]{1,4}[- ]?\d{2,6}$/.test(t) || /^\d{3,6}$/.test(t);
+  const isSep = t => /^[\/\-,\u060C]+$/.test(t);
+  if(isCode(s)) return { code: s, name: "" };
+  const tokens = s.split(/\s+/).filter(Boolean);
+  const codes = tokens.filter(isCode);
+  const rest = tokens.filter(t => !isCode(t) && !isSep(t));
+  if(codes.length && !rest.length) return { code: tokens.filter(t => isCode(t) || isSep(t)).join(" "), name: "" };
+  if(codes.length && rest.length) return { code: codes.join(" / "), name: rest.join(" ") };
+  return { code: "", name: s };
+}
+
+function tsKindOf(d){ return (d && TS_KINDS[d.kind]) ? d.kind : "work"; }
+
+function tsExtraCount(r){
+  if(!r) return 0;
+  if(r.extraNum !== undefined && r.extraNum !== null && r.extraNum !== "") return Number(r.extraNum) || 0;
+  if(typeof r.extra === "number") return r.extra;
+  const t = String(r.extra === undefined || r.extra === null ? "" : r.extra);
+  if(/^[0-9]+([.][0-9]+)?$/.test(t)) return Number(t) || 0;
+  if(t === "yes" || t === "true") return 1;
+  return 0;
+}
+
+function tsExtraWhyOf(r){ return (r && r.extraWhy) ? String(r.extraWhy) : ""; }
+
+function tsExtraCell(r){
+  const n = tsExtraCount(r);
+  if(!n) return (r && r.extraText) ? String(r.extraText) : "";
+  const w = tsExtraWhyOf(r);
+  return tsCountLabel(n) + (w ? " · " + w : "");
+}
+
+function tsExtraNumValue(r){
+  const n = tsExtraCount(r);
+  if(!n) return "1";
+  const k = String(n);
+  return TS_BONUS[k] ? k : "1";
+}
+
+const TS_DAYS_AR = ["الأحد","الاتنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+const CU_FORM_ITEMS = [
+  [1,"انتقالات"],[2,"سفر وإقامة"],[3,"بنزين وزيت"],[4,"رسوم حكومية"],[5,"كورسات"],[6,"تحليل وكشوفات"],
+  [7,"إكراميات"],[8,"مصاريف نثرية"],[9,"نت+موبايل"],[10,"نقل ونولون"],[11,"صيانة"],[12,"نظافة ومخلفات"],
+  [13,"بوفيه وضيافة"],[14,"غاز+كهرباء+مياه"],[15,"ض.ق.م"],[16,"ض.الجدول"],[17,"خامات"],[18,"عدد وأدوات"],
+  [19,"إيجارات"],[14,"مزايا عينية"],[15,"أدوات مكتبية"],[16,"تأمينات"],[17,"جراج"]
+];
+
+    return { tsFormCanvas, cuFormCanvas, setRecords };
+  })();
 
   /* ---------- صور المشاركة (كانفس) ---------- */
   const IMG_FONT = 'system-ui, "Segoe UI", Tahoma, sans-serif';
@@ -850,7 +1519,16 @@
       const r = d.record;
       let blob = null;
       try {
-        const cv = await recordCanvas(r);
+        let cv = null;
+        if (r.kind === 'timesheet' && r.date) {
+          const d2 = await api('/api/records?kind=timesheet');
+          RootExport.setRecords(d2.records || []);
+          cv = await RootExport.tsFormCanvas(String(r.date).slice(0, 7), {});
+        } else if (r.kind === 'custody') {
+          cv = await RootExport.cuFormCanvas(payloadOf(r));
+        } else {
+          cv = await recordCanvas(r);
+        }
         blob = await canvasToBlob(cv);
       } catch (e) { blob = null; }
       if (blob) {
@@ -868,11 +1546,68 @@
     } catch (e) { toast(e.message || 'مش قادر أشارك السجل'); }
   }
 
+  async function openMonthView(month) {
+    state.tsMonthView = month;
+    state.mode = 'month';
+    setRoute('month/' + month);
+    show('scr-home');
+    await renderMonthView();
+  }
+  async function renderMonthView() {
+    const month = state.tsMonthView || todayISO().slice(0, 7);
+    const body = $('#hmBody');
+    $('#hmName').textContent = state.user ? (state.user.name || state.user.username) : '';
+    $('#hmRole').textContent = state.user ? (ROLE_LABEL[state.user.role] || '') : '';
+    body.innerHTML =
+      '<div class="row" style="gap:8px;align-items:center;margin-bottom:10px">' +
+        '<button class="btn btn-sm btn-ghost" id="moBack">‹ الشهور</button>' +
+        '<b style="flex:1;text-align:center;font-size:16px;color:var(--blue-d)">تايم شيت ' + esc(tsMonthName(month)) + '</b>' +
+      '</div>' +
+      '<div class="sheet" style="padding:8px"><div id="moImg" class="hint" style="text-align:center;padding:20px">بيجهّز صورة الشيت…</div></div>' +
+      '<div class="row" style="gap:8px;margin:0 0 12px">' +
+        '<button class="btn btn-primary" id="moShare" style="flex:1">شير الشهر</button>' +
+        '<button class="btn btn-soft" id="moExport" style="flex:1">تصدير</button>' +
+      '</div>' +
+      '<div class="alert-card" style="text-align:right"><b>أيام الشهر (للتعديل)</b></div>' +
+      '<div class="list" id="moDays"><div class="empty">بيحمّل…</div></div>';
+    $('#moBack').onclick = () => { state.mode = 'list'; setRoute('list/timesheet'); renderHome(); loadRecords(); };
+    let blob = null;
+    const doShare = async () => {
+      if (!blob) { toast('الصورة لسه بتتجهز'); return; }
+      await shareImage(blob, 'تايم-شيت-' + month + '.png', 'تايم شيت ' + tsMonthName(month));
+    };
+    $('#moShare').onclick = doShare;
+    $('#moExport').onclick = () => {
+      if (!blob) { toast('الصورة لسه بتتججهز'); return; }
+      downloadBlob(blob, 'تايم-شيت-' + month + '.png');
+      toast('اتحمّلت صورة الشهر');
+    };
+    try {
+      const d = await api('/api/records?kind=timesheet');
+      const all = d.records || [];
+      const mine = all.filter((r) => String(r.date || '').slice(0, 7) === month);
+      RootExport.setRecords(all);
+      const cv = await RootExport.tsFormCanvas(month, {});
+      blob = await canvasToBlob(cv);
+      const img = $('#moImg');
+      if (img) img.outerHTML = '<img id="moImg" alt="تايم شيت" style="width:100%;height:auto;border-radius:10px" src="' + cv.toDataURL('image/png') + '">';
+      const box = $('#moDays');
+      if (box) {
+        box.innerHTML = mine.length ? mine.map(recordCardHTML).join('') : '<div class="empty">مفيش أيام مسجلة في الشهر ده.</div>';
+        bindRecordActions();
+      }
+    } catch (e) {
+      const box = $('#moDays');
+      if (box) box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+    }
+  }
+
   async function exportMonth() {
     const month = (state.tsExportMonth || todayISO().slice(0, 7));
     try {
       const d = await api('/api/records?kind=timesheet');
-      const cv = await monthCanvas(month, d.records || []);
+      RootExport.setRecords(d.records || []);
+      const cv = await RootExport.tsFormCanvas(month, {});
       const blob = await canvasToBlob(cv);
       if (!blob) { toast('مش قادر أعمل الصورة'); return; }
       await shareImage(blob, 'تايم-شيت-' + month + '.png', 'تايم شيت ' + tsMonthName(month));
@@ -1800,6 +2535,10 @@
       goHome();
       return;
     }
+    if (r.name === 'month' && /^\d{4}-\d{2}$/.test(r.arg)) {
+      openMonthView(r.arg);
+      return;
+    }
     if (r.name === 'list' && r.arg && KIND_LABEL[r.arg]) {
       state.mode = 'list';
       state.kind = r.arg;
@@ -1861,7 +2600,7 @@
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '19';
+  const APP_VERSION = '20';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
@@ -1912,7 +2651,13 @@
     };
     window.__makeMonthImage = async (month) => {
       const d = await api('/api/records?kind=timesheet');
-      const cv = await monthCanvas(month, d.records || []);
+      RootExport.setRecords(d.records || []);
+      const cv = await RootExport.tsFormCanvas(month, {});
+      return cv.toDataURL('image/png');
+    };
+    window.__makeCustodyImage = async (id) => {
+      const d = await api('/api/records/' + encodeURIComponent(id));
+      const cv = await RootExport.cuFormCanvas(payloadOf(d.record));
       return cv.toDataURL('image/png');
     };
   } catch (e) { /* تجاهل */ }
