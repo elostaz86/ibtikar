@@ -82,7 +82,7 @@
     return v.toLocaleString('ar-EG', { maximumFractionDigits: 2 });
   }
   function setRoute(hash) {
-    try { history.replaceState(null, '', '#' + hash); } catch (e) { /* تجاهل */ }
+    try { history.replaceState(null, '', '#/' + hash); } catch (e) { /* تجاهل */ }
   }
   function parseRoute() {
     const h = String(location.hash || '').replace(/^#\/?/, '');
@@ -346,6 +346,7 @@
   }
 
   async function loadRecords() {
+    if (state.mode === 'list') setRoute('list/' + state.kind);
     const list = $('#hmList');
     list.innerHTML = '<div class="empty">بيحمّل…</div>';
     try {
@@ -931,6 +932,7 @@
 
   async function restoreRoute() {
     const r = parseRoute();
+    if (!state.user) { setRoute('login'); show('scr-login'); return; }
     if (r.name === 'admin' && state.user && state.user.role === 'admin') { openAdmin(r.arg); return; }
     if (r.name === 'settings') { openSettings(); return; }
     if (r.name === 'new') { openNew(r.arg); return; }
@@ -947,6 +949,13 @@
     }
     goHome();
   }
+
+  let navLock = false;
+  window.addEventListener('hashchange', () => {
+    if (navLock || !state.user) return;
+    navLock = true;
+    restoreRoute().finally(() => { setTimeout(() => { navLock = false; }, 300); });
+  });
 
   async function boot() {
     bind();
