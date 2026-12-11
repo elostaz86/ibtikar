@@ -2515,7 +2515,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "3.0.0";
+const APP_VERSION = "3.1.0";
 let updReady = false;
 
 function updSetReady(on){
@@ -3356,29 +3356,50 @@ function opsText(kind, rec){
   if(rec.notes) lines.push("ملاحظات: " + rec.notes);
   return lines.join("\n");
 }
-async function opsShare(kind, id, mode){
-  const rec = opsFind(kind, id);
-  if(!rec){ toast("مش لاقي العنصر"); return; }
+async function opsBuildFile(kind, rec){
+  const cv = kind === "cu" ? await cuFormCanvas(rec) : await opsCanvas(kind, rec);
+  const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.92));
+  if(!blob) return null;
   const base = (kind === "cu" ? "تصفية عهدة" : "تسليم موقع") + " " + (dmy(rec.date) || "").replace(/\//g, "-");
-  if(mode === "wa"){ opsWhatsApp(opsText(kind, rec)); return; }
+  return { file: new File([blob], base + ".jpg", { type: "image/jpeg" }), base: base };
+}
+async function opsDownloadFile(file, name){
   try {
-    const cv = kind === "cu" ? await cuFormCanvas(rec) : await opsCanvas(kind, rec);
-    const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.92));
-    if(!blob){ toast("مش قادر أعمل الصورة"); return; }
-    const file = new File([blob], base + ".jpg", { type: "image/jpeg" });
-    if(navigator.canShare && navigator.canShare({ files: [file] })){
-      await navigator.share({ files: [file], title: base });
-      return;
-    }
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(file);
     const a = document.createElement("a");
-    a.href = url; a.download = base + ".jpg";
+    a.href = url; a.download = name;
     document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
     toast("الصورة اتحملت");
-  } catch(e){ toast("مش قادر يشارك الصورة"); }
+  } catch(e){ toast("مش قادر يحفظ الصورة"); }
 }
+async function opsShare(kind, id, mode){
+  const rec = opsFind(kind, id);
+  if(!rec){ toast("مش لاقي العنصر"); return; }
+  let pack = null;
+  try { pack = await opsBuildFile(kind, rec); }
+  catch(e){ pack = null; }
+  if(!pack){ toast("مش قادر أعمل الصورة"); return; }
+  const file = pack.file, base = pack.base;
+  const shortText = (kind === "cu" ? "تصفية عهدة" : "تسليم موقع")
+    + " — " + (dmy(rec.date) || "")
+    + (rec.site ? (" — Site ID: " + rec.site) : "");
 
+  const canFiles = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+  if(canFiles){
+    try {
+      const payload = mode === "wa"
+        ? { files: [file], title: base, text: shortText }
+        : { files: [file], title: base };
+      await navigator.share(payload);
+      return;
+    } catch(e){
+      if(e && e.name === "AbortError") return;
+    }
+  }
+  if(mode === "wa"){ opsWhatsApp(opsText(kind, rec)); return; }
+  await opsDownloadFile(file, base + ".jpg");
+}
 
 /* ---------- واتساب: يخلي أندرويد يسأل يفتح أنهي واتساب ---------- */
 function waIntent(text){
