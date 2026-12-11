@@ -50,6 +50,12 @@
     off_week: 'إجازة أسبوعية', off_official: 'إجازة رسمية', off_sick: 'إجازة مرضي',
     off_unpaid: 'إجازة من الراتب', course: 'حضور كورس',
   };
+  const CU_ITEMS = [
+    'انتقالات', 'سفر وإقامة', 'بنزين وزيت', 'رسوم حكومية', 'كورسات', 'تحليل وكشوفات',
+    'إكراميات', 'مصاريف نثرية', 'نت + موبايل', 'نقل واتوبيس', 'صيانة', 'نظافة ومحلفات',
+    'بوفيه وصباغة', 'غاز + كهرباء + مياه', 'ض.ق.م', 'ض.الجدول', 'حامات', 'عدد وأدوات',
+    'إيجارات', 'مزايا عينية', 'أدوات مكتبية', 'تأمينات', 'جراج'
+  ];
   const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
   /* ---------- أدوات ---------- */
@@ -160,7 +166,20 @@
     }
   }
 
-  function afterLogin() {
+  async function refreshMeta() {
+    try {
+      const d = await api('/api/me');
+      state.user = d.user;
+      state.grants = d.grants || [];
+      state.byKind = d.byKind || {};
+    } catch (e) { /* مش مشكلة */ }
+  }
+
+  async function afterLogin() {
+    state.mode = 'hub';
+    state.q = '';
+    state.kind = 'survey';
+    await refreshMeta();
     goHome();
   }
 
@@ -177,30 +196,116 @@
     api('/api/auth/logout', { method: 'POST', body: {} }).catch(() => {});
     setToken('');
     state.user = null;
+    state.mode = 'hub';
+    state.q = '';
+    state.kind = 'survey';
+    state.grants = [];
+    state.byKind = {};
     show('scr-login');
   }
 
   /* ---------- الرئيسية ---------- */
+  function visibleKinds() {
+    if (state.user && state.user.role === 'coordinator') {
+      const g = state.grants || [];
+      const own = state.byKind || {};
+      return Object.keys(KIND_LABEL).filter((k) => g.includes(k) || (own[k] || 0) > 0);
+    }
+    return Object.keys(KIND_LABEL);
+  }
+
   function paintTabs() {
-    $('#hmTabs').innerHTML = Object.keys(KIND_LABEL).map((k) => {
+    const tabs = $('#hmTabs');
+    if (!tabs) return;
+    const back = '<button class="tab" id="hmBackHub">‹ الأقسام</button>';
+    tabs.innerHTML = back + visibleKinds().map((k) => {
       const n = state.counts[k] || 0;
       return '<button class="tab' + (state.kind === k ? ' on' : '') + '" data-kind="' + k + '">' +
         esc(KIND_LABEL[k]) + (n ? ' <span style="opacity:.75">(' + n + ')</span>' : '') + '</button>';
     }).join('');
-    $$('#hmTabs .tab').forEach((b) => b.addEventListener('click', () => {
+    const bk = $('#hmBackHub');
+    if (bk) bk.onclick = () => { state.mode = 'hub'; state.q = ''; renderHome(); };
+    $$('#hmTabs .tab[data-kind]').forEach((b) => b.addEventListener('click', () => {
       state.kind = b.getAttribute('data-kind');
       loadRecords();
     }));
   }
+
+  function isTech() { return state.user && state.user.role === 'tech'; }
 
   async function goHome() {
     if (!state.user) return;
     $('#hmName').textContent = state.user.name || state.user.username;
     $('#hmRole').textContent = ROLE_LABEL[state.user.role] || '';
     $('#hmAdmin').classList.toggle('hidden', state.user.role !== 'admin');
-    $('#hmNew').classList.toggle('hidden', !(state.user.role === 'admin' || state.user.role === 'tech'));
+    $('#hmNew').classList.toggle('hidden', false);
+    if (!state.mode) state.mode = 'hub';
     show('scr-home');
-    await loadRecords();
+    renderHome();
+    if (state.mode === 'list') await loadRecords();
+  }
+
+  function brandBlock() {
+    return '<div class="home-brand"><img src="../icon-192.png" alt="ابتكار"><div><b>ابتكار</b><span>by Mohamed Farag</span></div></div>';
+  }
+
+  function renderHome() {
+    const body = $('#hmBody');
+    if (state.mode === 'hub') return renderHub(body);
+    return renderList(body);
+  }
+
+  function renderHub(body) {
+    const role = state.user.role;
+    let kinds = visibleKinds();
+    if (role === 'tech') kinds = ['survey', 'timesheet', 'custody', 'handover'];
+    body.innerHTML = brandBlock() +
+      '<div class="hub" style="padding:14px">' +
+        '<div class="home" style="text-align:center;max-width:420px;margin:0 auto">' +
+          '<div class="logo-card"><img src="../icon-192.png" alt="ابتكار"></div>' +
+          '<div class="brand-line">by Mohamed Farag</div>' +
+          '<div class="brand-sub">+20 102 775 4700</div>' +
+        '</div>' +
+        '<div class="home-actions">' +
+          '<button class="btn btn-primary btn-wide" id="hubNew">＋ سجل جديد</button>' +
+          kinds.map((k) => {
+            const soon = role !== 'admin' && k === 'handover';
+            return soon
+              ? '<button class="btn btn-disabled btn-wide" disabled>' + esc(KIND_LABEL[k]) + '<span class="soon">متاح قريبًا</span></button>'
+              : '<button class="btn btn-soft btn-wide" data-sec="' + k + '">' + esc(KIND_LABEL[k]) + '</button>';
+          }).join('') +
+          (role === 'admin' ? '<button class="btn btn-ghost btn-wide" id="hubAdmin">الإدارة</button>' : '') +
+        '</div>' +
+        (role === 'coordinator' && !kinds.length
+          ? '<p class="hint" style="text-align:center;margin-top:16px">مفيش أقسام مفتوحة لحسابك لسه — كلم مسؤول النظام.</p>'
+          : '') +
+        '<div class="home-foot">IBTIKAR for Telecommunication Services</div>' +
+      '</div>';
+    $('#hubNew').onclick = () => openNew(allowedKinds()[0]);
+    const adm = $('#hubAdmin');
+    if (adm) adm.onclick = openAdmin;
+    $$('#hmBody [data-sec]').forEach((b) => {
+      b.onclick = () => { state.kind = b.getAttribute('data-sec'); state.mode = 'list'; renderHome(); loadRecords(); };
+    });
+  }
+
+  function renderList(body) {
+    body.innerHTML = brandBlock() +
+      '<div class="tabs" id="hmTabs"><button class="tab" id="hmBackHub">‹ الأقسام</button></div>' +
+      '<div class="search" style="display:flex;gap:8px">' +
+        '<input id="hmSearch" placeholder="دوّر بالاسم أو رقم الموقع…" style="flex:1" value="' + esc(state.q) + '">' +
+        '<button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>' +
+      '</div>' +
+      '<div class="list" id="hmList"></div>';
+    $('#hmBackHub').onclick = () => { state.mode = 'hub'; state.q = ''; renderHome(); };
+    paintTabs();
+    $('#hmExport').addEventListener('click', exportCurrent);
+    let tt = null;
+    $('#hmSearch').addEventListener('input', (e) => {
+      clearTimeout(tt);
+      const v = e.target.value.trim();
+      tt = setTimeout(() => { state.q = v; loadRecords(); }, 300);
+    });
   }
 
   async function exportCurrent() {
@@ -226,7 +331,21 @@
     try {
       const q = state.q ? '&q=' + encodeURIComponent(state.q) : '';
       const d = await api('/api/records?kind=' + encodeURIComponent(state.kind) + q);
+      if (Array.isArray(d.grants)) state.grants = d.grants;
+      if (d.byKind) state.byKind = d.byKind;
       state.records = d.records || [];
+      const allowed = visibleKinds();
+      if (allowed.length && !allowed.includes(state.kind) && !state._retab) {
+        state._retab = true;
+        state.kind = allowed[0];
+        state._retab = false;
+        return loadRecords();
+      }
+      if (!allowed.length) {
+        list.innerHTML = '<div class="empty">مفيش أقسام مفتوحة لحسابك لسه.<br>كلم مسؤول النظام يحدد لك الأقسام اللي تشوفها.</div>';
+        paintTabs();
+        return;
+      }
       state.counts[state.kind] = state.records.length;
       paintTabs();
       if (!state.records.length) {
@@ -249,75 +368,131 @@
     }
   }
 
-  /* ---------- سجل جديد (فني/مسؤول) ---------- */
+  /* ---------- سجل جديد ---------- */
   function todayISO() {
     const d = new Date();
     const p = (n) => String(n).padStart(2, '0');
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
+  function thisMonth() { return todayISO().slice(0, 7); }
+
+  function allowedKinds() {
+    const r = state.user ? state.user.role : 'coordinator';
+    if (r === 'admin') return ['survey', 'timesheet', 'custody', 'handover'];
+    if (r === 'tech') return ['survey', 'timesheet', 'custody'];
+    return ['survey', 'custody'];
+  }
+  const SOON_KINDS = { handover: true };
 
   function openNew(kind) {
-    state.newKind = kind || 'survey';
+    const kinds = allowedKinds();
+    state.newKind = kinds.includes(kind) ? kind : kinds[0];
     show('scr-new');
     renderNew();
   }
 
-  function renderNew() {
-    const k = state.newKind;
-    $('#nwSub').textContent = k === 'survey' ? 'سيرفي' : 'تصفية عهدة';
-    let html = '<div class="sheet"><h3>النوع</h3><div class="row">' +
-      [['survey', 'سيرفي'], ['custody', 'تصفية عهدة']].map((x) =>
-        '<button class="btn ' + (k === x[0] ? 'btn-primary' : 'btn-ghost') + '" data-nk="' + x[0] + '">' + x[1] + '</button>').join('') +
-      '</div></div><div class="sheet"><h3>الأساسيات</h3>' +
-      '<div class="field"><label>التاريخ</label><input id="nwDate" type="date" value="' + todayISO() + '"></div>' +
-      '<div class="field"><label>رقم الموقع</label><input id="nwSite" inputmode="numeric" placeholder="مثال: 1240"></div>';
+  const inpStyle = 'min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;min-width:0';
 
+  function renderNew() {
+    const kinds = allowedKinds();
+    const k = state.newKind;
+    $('#nwSub').textContent = KIND_LABEL[k] || '';
+    let html = '';
+    const allTypes = ['survey', 'timesheet', 'custody', 'handover'];
+    html += '<div class="sheet"><h3>النوع</h3><div class="row" style="flex-wrap:wrap">' +
+      allTypes.map((x) => {
+        if (!kinds.includes(x)) {
+          return '<button class="btn btn-disabled" style="flex:1 1 40%" disabled>' + esc(KIND_LABEL[x]) + '<span class="soon">متاح قريبًا</span></button>';
+        }
+        return '<button class="btn ' + (k === x ? 'btn-primary' : 'btn-ghost') + '" style="flex:1 1 40%" data-nk="' + x + '">' + esc(KIND_LABEL[x]) + '</button>';
+      }).join('') +
+      '</div></div>';
+    html += '<div class="sheet"><h3>الأساسيات</h3>';
+    if (k === 'timesheet') {
+      html += '<div class="field"><label>الشهر</label><input id="nwMonth" type="month" value="' + thisMonth() + '"></div>' +
+        '<div class="grouphead">أيام الشهر</div><div id="nwDays"></div>' +
+        '<div style="height:8px"></div><button class="btn btn-soft" id="nwAddDay">+ أضف يوم</button>';
+    } else {
+      html += '<div class="field"><label>التاريخ</label><input id="nwDate" type="date" value="' + todayISO() + '"></div>' +
+        '<div class="field"><label>رقم الموقع</label><input id="nwSite" inputmode="numeric" placeholder="مثال: 1240"></div>';
+    }
     if (k === 'survey') {
       GROUPS.forEach((g) => {
         html += '<div class="grouphead">' + esc(g[0]) + '</div>';
         g[1].forEach((key) => {
-          if (key === 'site') return; /* رقم الموقع له خانه فوق */
+          if (key === 'site') return;
           const label = (FIELDS.find((x) => x[0] === key) || [key, key])[1];
           html += '<div class="field"><label>' + esc(label) + '</label><input data-f="' + key + '"></div>';
         });
       });
-    } else {
+    }
+    if (k === 'custody') {
       html += '<div class="field"><label>IBT-Code</label><input id="nwIbt" placeholder="اختياري"></div>' +
-        '<div class="grouphead">البنود</div><div id="nwItems"></div>' +
-        '<div style="height:8px"></div><button class="btn btn-soft" id="nwAddItem">+ أضف بند</button>' +
+        '<div class="grouphead">البنود</div><div class="cu-list" id="nwItems">' +
+        CU_ITEMS.map((name, i) => (
+          '<div class="cu-row" data-i="' + i + '">' +
+          '<div class="cu-nm"><b>' + (i + 1) + '</b>' + esc(name) + '</div>' +
+          '<input class="cu-amt" inputmode="decimal" placeholder="0" value="">' +
+          '<input class="cu-note" maxlength="80" placeholder="ملاحظات" value="">' +
+          '</div>'
+        )).join('') + '</div>' +
         '<div class="kv" style="margin-top:10px"><span class="k">الإجمالي</span><span class="v" id="nwTotal">0</span></div>';
     }
-    html += '<div class="field" style="margin-top:12px"><label>ملاحظات</label><textarea id="nwNotes" rows="3" style="width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px"></textarea></div></div>' +
+    if (k === 'handover') {
+      html += '<div class="field"><label>الكوردينيتور</label><input id="nwCoord" placeholder="اختياري"></div>';
+    }
+    html += '<div class="field" style="margin-top:12px"><label>ملاحظات</label><textarea id="nwNotes" rows="3" style="width:100%;' + inpStyle + 'height:auto;padding:10px"></textarea></div></div>' +
       '<div class="sec" style="padding:0 14px"><button class="btn btn-primary" id="nwSave">حفظ السجل</button><div class="msg" id="nwMsg"></div></div>';
     $('#nwBody').innerHTML = html;
 
     $$('#nwBody [data-nk]').forEach((b) => { b.onclick = () => { state.newKind = b.getAttribute('data-nk'); renderNew(); }; });
+
     if (k === 'custody') {
-      const box = $('#nwItems');
-      const recalcTotal = () => {
+      const recalc = () => {
         let sum = 0;
-        $$('#nwItems .row').forEach((r) => {
-          const v = parseFloat((r.querySelectorAll('input')[1].value || '').replace(/[^0-9.\-]/g, ''));
+        $$('#nwItems .cu-amt').forEach((inp) => {
+          const v = parseFloat((inp.value || '').replace(/[^0-9.\-]/g, ''));
           if (isFinite(v)) sum += v;
         });
         const el = $('#nwTotal');
         if (el) el.textContent = money(sum);
         return sum;
       };
-      const addRow = (name, amount, note) => {
-        const row = document.createElement('div');
-        row.className = 'row';
-        row.style.marginBottom = '8px';
-        row.innerHTML = '<input placeholder="اسم البند" style="flex:2;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px" value="' + esc(name || '') + '">' +
-          '<input placeholder="المبلغ" inputmode="decimal" style="flex:1;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px" value="' + (amount || '') + '">' +
-          '<input placeholder="ملاحظة" style="flex:1.5;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px" value="' + esc(note || '') + '">';
-        row.querySelectorAll('input')[1].addEventListener('input', recalcTotal);
-        box.appendChild(row);
-        recalcTotal();
-      };
-      $('#nwAddItem').onclick = () => addRow();
-      addRow();
+      $$('#nwItems .cu-amt').forEach((inp) => {
+        inp.addEventListener('input', recalc);
+        inp.addEventListener('focus', () => { try { inp.select(); } catch (e) {} });
+      });
+      recalc();
     }
+
+    if (k === 'timesheet') {
+      const box = $('#nwDays');
+      const addDay = () => {
+        const row = document.createElement('div');
+        row.className = 'day-row';
+        row.style.cssText = 'border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px';
+        row.innerHTML =
+          '<div class="irow">' +
+            '<input class="day" placeholder="يوم" inputmode="numeric" data-day>' +
+            '<select data-kind>' +
+              Object.keys(TS_KINDS).map((kk) => '<option value="' + kk + '">' + esc(TS_KINDS[kk]) + '</option>').join('') +
+            '</select>' +
+          '</div>' +
+          '<div class="irow">' +
+            '<input placeholder="الموقع" data-site>' +
+            '<input class="hh" placeholder="من" data-from>' +
+            '<input class="hh" placeholder="إلى" data-to>' +
+          '</div>' +
+          '<div class="row">' +
+            '<label class="hint" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-bonus>حافز</label>' +
+            '<label class="hint" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-travel>بدل سفر</label>' +
+          '</div>';
+        box.appendChild(row);
+      };
+      $('#nwAddDay').onclick = addDay;
+      addDay();
+    }
+
     $('#nwSave').onclick = saveNew;
   }
 
@@ -326,11 +501,12 @@
     const msg = $('#nwMsg');
     const btn = $('#nwSave');
     msg.textContent = '';
-    const date = $('#nwDate').value || todayISO();
-    const site = ($('#nwSite').value || '').trim();
-    const notes = ($('#nwNotes').value || '').trim();
     const now = Date.now();
-    let payload, title, ref;
+    const notes = ($('#nwNotes') ? $('#nwNotes').value : '').trim();
+    const date = ($('#nwDate') ? $('#nwDate').value : '') || todayISO();
+    const site = ($('#nwSite') ? $('#nwSite').value.trim() : '');
+    let payload, title, ref, recDate;
+
     if (k === 'survey') {
       const f = {};
       $$('#nwBody [data-f]').forEach((inp) => {
@@ -341,27 +517,62 @@
       if (!Object.keys(f).length && !notes) { msg.textContent = 'اكتب بيانات السجل الأول'; return; }
       payload = { v: 1, id: 'srv-' + now.toString(36), date, f, notes, photos: [], createdAt: now, updatedAt: now };
       title = site ? 'موقع ' + site : 'سيرفي';
-      ref = site || (f.site || '');
-    } else {
+      ref = site || f.site || '';
+      recDate = date;
+    } else if (k === 'custody') {
       const items = [];
-      $$('#nwItems .row').forEach((r) => {
-        const ins = r.querySelectorAll('input');
-        const name = (ins[0].value || '').trim();
-        const amt = parseFloat((ins[1].value || '').replace(/[^0-9.\-]/g, ''));
-        const note = (ins[2].value || '').trim();
-        if (name || isFinite(amt) || note) items.push({ name: name || 'بند', amount: isFinite(amt) ? amt : 0, note });
+      $$('#nwItems .cu-row').forEach((r) => {
+        const i = parseInt(r.getAttribute('data-i'), 10);
+        const amt = parseFloat((r.querySelector('.cu-amt').value || '').replace(/[^0-9.\-]/g, ''));
+        const note = (r.querySelector('.cu-note').value || '').trim();
+        items.push({ name: CU_ITEMS[i], amount: isFinite(amt) ? amt : 0, note });
       });
+      const any = items.some((it) => it.amount || it.note);
+      if (!any && !notes && !site) { msg.textContent = 'اكتب مبلغ في بند أو ملاحظة'; return; }
       const total = items.reduce((a, b) => a + (Number(b.amount) || 0), 0);
-      if (!items.length && !notes) { msg.textContent = 'ضيف بند واحد على الأقل'; return; }
       payload = { id: 'cu-' + now.toString(36), date, ibt: ($('#nwIbt') ? $('#nwIbt').value : '') || '', site, coord: '', items, total, notes, ts: now };
       title = 'تصفية عهدة' + (site ? ' — موقع ' + site : '');
       ref = site;
+      recDate = date;
+    } else if (k === 'handover') {
+      if (!site && !notes) { msg.textContent = 'اكتب رقم الموقع أو ملاحظة'; return; }
+      payload = { id: 'ho-' + now.toString(36), date, site, coord: ($('#nwCoord') ? $('#nwCoord').value : '') || '', notes, ts: now };
+      title = 'تسليم موقع' + (site ? ' — موقع ' + site : '');
+      ref = site;
+      recDate = date;
+    } else {
+      const month = ($('#nwMonth') ? $('#nwMonth').value : '') || thisMonth();
+      const days = {};
+      $$('#nwDays .day-row').forEach((r) => {
+        const dnum = parseInt((r.querySelector('[data-day]').value || '').replace(/[^0-9]/g, ''), 10);
+        if (!dnum || dnum < 1 || dnum > 31) return;
+        const kind = r.querySelector('[data-kind]').value;
+        const row = { kind };
+        const s = (r.querySelector('[data-site]').value || '').trim();
+        const from = (r.querySelector('[data-from]').value || '').trim();
+        const to = (r.querySelector('[data-to]').value || '').trim();
+        if (s) row.site = s;
+        if (from) row.from = from;
+        if (to) row.to = to;
+        if (r.querySelector('[data-bonus]').checked) { row.bonus = 'yes'; row.bonusNum = '1'; }
+        if (r.querySelector('[data-travel]').checked) { row.travel = 'yes'; row.travelNum = '1'; }
+        days[dnum] = row;
+      });
+      const count = Object.keys(days).length;
+      if (!count) { msg.textContent = 'ضيف يوم واحد على الأقل'; return; }
+      payload = { month, days };
+      title = 'تايم شيت ' + month + ' (' + count + ' يوم)';
+      ref = month;
+      recDate = month + '-01';
     }
+
     btn.disabled = true;
     try {
-      const d = await api('/api/records', { method: 'POST', body: { kind: k, id: payload.id, date, ref, title, payload } });
+      const d = await api('/api/records', { method: 'POST', body: { kind: k, id: payload.id, date: recDate, ref, title, payload } });
       toast('اتحفظ السجل');
       state.kind = k;
+      state.mode = 'list';
+      await refreshMeta();
       await goHome();
       openRecord(d.id);
     } catch (e) {
@@ -605,21 +816,23 @@
       box.innerHTML = '<div class="empty">الصلاحيات بتتحدد للكوردينيتور بس.<br>اعمل حساب كوردينيتور الأول من تبويب المستخدمين.<br>(الفني بيشوف سجلاته هو بس، والمسؤول بيشوف الكل.)</div>';
       return;
     }
-    if (!state.permsUser) state.permsUser = users[0].id;
+    if (!state.permsUser || !users.some((u) => u.id === state.permsUser)) state.permsUser = users[0].id;
     box.innerHTML = '<div class="sec"><h2>صلاحيات مين؟</h2><div class="sheet">' +
       '<div class="field"><select id="pmUser">' + users.map((u) =>
         '<option value="' + esc(u.id) + '"' + (u.id === state.permsUser ? ' selected' : '') + '>' + esc(u.name + ' — ' + u.username) + '</option>').join('') +
-      '</select></div><p class="hint">علّم على اللي المفروض يشوفه. لو مفيش علامة، مش هيشوفه خالص — ولا حتى لو طلبه من الـ API.</p>' +
-      '</div></div><div id="pmList"><div class="empty">بيحمّل…</div></div>';
-
-    $('#pmUser').onchange = (e) => { state.permsUser = e.target.value; loadPermsList(); };
-    loadPermsList();
+      '</select></div>' +
+      '<p class="hint">علّم على الأقسام اللي يشوفها. لو القسم مش متعلّم، مش هيشوف منه أي حاجة خالص.<br>كل كوردينيتور بيقدر كمان يسجل لنفسه سيرفي أو تصفية عهدة، وبيشوف اللي سجله هو دايماً.</p>' +
+      '<div id="pmKinds" style="margin-top:10px">بيحمّل…</div>' +
+      '<div style="height:14px"></div><button class="btn btn-primary" id="pmSave">حفظ الصلاحيات</button><div class="msg" id="pmMsg"></div>' +
+      '</div></div>';
+    $('#pmUser').onchange = (e) => { state.permsUser = e.target.value; loadGrants(); };
+    loadGrants();
   }
 
-  async function loadPermsList() {
-    const holder = $('#pmList');
+  async function loadGrants() {
+    const holder = $('#pmKinds');
     if (!holder) return;
-    holder.innerHTML = '<div class="empty">بيحمّل…</div>';
+    holder.innerHTML = 'بيحمّل…';
     let d;
     try {
       d = await api('/api/permissions?user_id=' + encodeURIComponent(state.permsUser));
@@ -627,51 +840,23 @@
       holder.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
       return;
     }
-    const granted = {};
-    (d.granted || []).forEach((g) => { granted[g.record_id] = g; });
-    const byKind = {};
-    (d.records || []).forEach((r) => { (byKind[r.kind] = byKind[r.kind] || []).push(r); });
-    let html = '';
-    Object.keys(KIND_LABEL).forEach((k) => {
-      const rows = byKind[k] || [];
-      if (!rows.length) return;
-      html += '<div class="grouphead">' + esc(KIND_LABEL[k]) + ' (' + rows.length + ')</div><div class="sheet" style="padding:6px 12px">' +
-        rows.map((r) => (
-          '<div class="check"><input type="checkbox" data-view="' + esc(r.id) + '"' + (granted[r.id] ? ' checked' : '') + '>' +
-          '<div style="flex:1"><b style="font-size:14px">' + esc(r.title || r.id) + '</b>' +
-          '<div class="hint" style="font-size:12px">' + esc(fmtDate(r.date)) + (r.ref ? ' · ' + esc(r.ref) : '') + '</div></div>' +
-          '<label class="hint" style="font-size:12px;display:flex;gap:6px;align-items:center"><input type="checkbox" data-edit="' + esc(r.id) + '"' +
-          (granted[r.id] && granted[r.id].can_edit ? ' checked' : '') + '>يعدّل</label></div>'
-        )).join('') + '</div>';
-    });
-    html += '<div class="sec"><button class="btn btn-primary" id="pmSave">حفظ الصلاحيات</button></div>';
-    holder.innerHTML = html || '<div class="empty">مفيش سجلات لسه — استورد البيانات الأول.</div>';
-
-    $$('#pmList input[data-view]').forEach((cb) => {
-      cb.onchange = () => {
-        const ed = $('#pmList input[data-edit="' + cb.getAttribute('data-view') + '"]');
-        if (ed && !cb.checked) ed.checked = false;
-      };
-    });
-    $$('#pmList input[data-edit]').forEach((cb) => {
-      cb.onchange = () => {
-        const v = $('#pmList input[data-view="' + cb.getAttribute('data-edit') + '"]');
-        if (cb.checked && v) v.checked = true;
-      };
-    });
-    const save = $('#pmSave');
-    if (save) save.onclick = async () => {
-      const items = $$('#pmList input[data-view]').filter((c) => c.checked).map((c) => {
-        const id = c.getAttribute('data-view');
-        const ed = $('#pmList input[data-edit="' + id + '"]');
-        return { record_id: id, can_edit: !!(ed && ed.checked) };
-      });
-      save.disabled = true;
+    const on = {};
+    (d.grants || []).forEach((g) => { on[g.kind] = true; });
+    holder.innerHTML = Object.keys(KIND_LABEL).map((k) => (
+      '<label class="check" style="cursor:pointer">' +
+      '<input type="checkbox" data-kind="' + k + '"' + (on[k] ? ' checked' : '') + '>' +
+      '<div style="flex:1"><b style="font-size:14.5px">' + esc(KIND_LABEL[k]) + '</b>' +
+      '<div class="hint" style="font-size:12px">يشوف ' + esc(KIND_LABEL[k]) + ' عند كل الناس</div></div></label>'
+    )).join('');
+    $('#pmSave').onclick = async () => {
+      const kinds = $$('#pmKinds input[data-kind]').filter((c) => c.checked).map((c) => c.getAttribute('data-kind'));
+      const btn = $('#pmSave');
+      btn.disabled = true;
       try {
-        await api('/api/permissions/bulk', { method: 'POST', body: { user_id: state.permsUser, items } });
-        toast('اتحفظت الصلاحيات (' + items.length + ' سجل)');
+        await api('/api/permissions/bulk', { method: 'POST', body: { user_id: state.permsUser, kinds } });
+        toast('اتحفظت الصلاحيات (' + kinds.length + ' قسم)');
       } catch (e) { toast(e.message); }
-      save.disabled = false;
+      btn.disabled = false;
     };
   }
 
@@ -716,18 +901,11 @@
     $('#hmSettings').addEventListener('click', openSettings);
     $('#hmNew').addEventListener('click', () => openNew('survey'));
     $('#nwBack').addEventListener('click', goHome);
-    $('#hmExport').addEventListener('click', exportCurrent);
     $('#stBack').addEventListener('click', goHome);
     $('#stOut').addEventListener('click', logout);
     $('#hmAdmin').addEventListener('click', openAdmin);
     $('#rcBack').addEventListener('click', goHome);
     $('#adBack').addEventListener('click', goHome);
-    let t = null;
-    $('#hmSearch').addEventListener('input', (e) => {
-      clearTimeout(t);
-      const v = e.target.value.trim();
-      t = setTimeout(() => { state.q = v; loadRecords(); }, 300);
-    });
   }
 
   async function boot() {
@@ -736,7 +914,9 @@
       try {
         const d = await api('/api/me');
         state.user = d.user;
-        afterLogin();
+        state.grants = d.grants || [];
+        state.byKind = d.byKind || {};
+        goHome();
         return;
       } catch (e) {
         setToken('');

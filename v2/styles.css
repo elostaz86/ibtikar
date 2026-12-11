@@ -105,3 +105,47 @@ h1,h2,h3,h4,p{margin:0}
   animation:spin .7s linear infinite;display:inline-block}
 @keyframes spin{to{transform:rotate(360deg)}}
 .footnote{font-size:12px;color:var(--muted);text-align:center;padding:18px 20px 30px;line-height:1.8}
+
+/* ---------- هوية ابتكار (زي النسخة القديمة) ---------- */
+.logo-card{width:104px;height:104px;border-radius:26px;background:#fff;border:1px solid var(--line);
+  box-shadow:0 10px 26px rgba(16,26,43,.10);display:grid;place-items:center;margin:0 auto 4px;overflow:hidden}
+.logo-card img{width:100%;height:100%;object-fit:cover}
+.brand-line{font-weight:900;font-size:19px;color:var(--blue-d);margin-top:14px;letter-spacing:.2px;text-align:center}
+.brand-sub{font-size:13px;color:var(--muted);margin-top:4px;text-align:center}
+.home-brand{display:flex;align-items:center;gap:10px;padding:12px 14px 0}
+.home-brand img{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:#fff}
+.home-brand b{display:block;font-size:16px;font-weight:900;color:var(--blue-d);line-height:1.2}
+.home-brand span{font-size:12px;color:var(--muted)}
+.sheet{box-shadow:0 2px 6px rgba(16,26,43,.03)}
+.kv .k{color:#33415c}
+.grouphead{display:flex;align-items:center;gap:8px}
+.grouphead:before{content:"";width:4px;height:13px;border-radius:3px;background:var(--blue)}
+.topbar h1,.topbar .who b{letter-spacing:.1px}
+
+/* ---------- شاشة الفني (زي القديمة) ---------- */
+.home{width:100%;max-width:420px;margin:0 auto}
+.home-actions{width:100%;max-width:420px;margin:24px auto 0;display:flex;flex-direction:column;gap:10px}
+.home-foot{margin-top:26px;font-size:12px;color:var(--muted);letter-spacing:.3px;text-align:center}
+.soon{font-size:11px;font-weight:800;background:#fff4e0;color:var(--amber);border-radius:999px;padding:3px 8px;margin-inline-start:8px}
+.btn-disabled{background:#fff;border:1.5px solid #e3e9f2;color:#8c99ac;box-shadow:none;opacity:1}
+
+/* ---------- صفوف الإدخال داخل الكروت (متجاوبة مع الموبايل) ---------- */
+.irow{display:flex;gap:8px;margin-bottom:8px;align-items:center}
+.irow input{min-width:0;flex:1 1 0;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;font-size:14.5px}
+.irow input.nm{flex:1.6 1 0}
+.irow input.am{flex:0.9 1 0}
+.irow input.nt{flex:1.3 1 0}
+.irow select{min-width:0;flex:1 1 0;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 8px;font-size:14px}
+.irow input.day{flex:0 0 62px}
+.irow input.hh{flex:0 0 62px}
+
+/* ---------- تصفية العهدة: بنود ثابتة (زي النسخة القديمة) ---------- */
+.cu-list{margin-top:6px}
+.cu-row{display:grid;grid-template-columns:1fr 92px;gap:6px;padding:8px 0;border-bottom:1px solid #eef2f8}
+.cu-row:last-child{border-bottom:0}
+.cu-nm{font-size:13px;font-weight:700;color:#33415c;align-self:center;min-width:0}
+.cu-nm b{color:#8794a8;font-weight:800;margin-inline-end:5px}
+.cu-amt{height:40px;border:1.5px solid #dbe3ef;border-radius:10px;padding:0 6px;text-align:center;font-weight:800;font-size:14px;width:100%;background:#fff;min-width:0}
+.cu-amt:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 3px rgba(28,86,168,.10)}
+.cu-note{grid-column:1/-1;height:36px;border:1px solid #e6ecf5;border-radius:10px;padding:0 10px;font-size:12.5px;width:100%;background:#fff;min-width:0}
+.cu-note:focus{border-color:var(--blue);outline:none}

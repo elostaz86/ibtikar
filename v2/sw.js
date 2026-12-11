@@ -1,14 +1,15 @@
 /* سيرفي v2 — سيرفس وركر
    القاعدة: أي تحديث للواجهة لازم يغيّر SW_VERSION، وده بيغيّر اسم الكاش
    فالمتصفح مايستخدمش نسخة قديمة من الملفات. */
-const SW_VERSION = 'v2-3';
+const SW_VERSION = 'v2-6';
 const CACHE = 'servefy-' + SW_VERSION;
 const ASSETS = [
   './',
-  './index.html?v=3',
-  './app.js?v=3',
-  './styles.css?v=3',
-  './webauthn.js?v=3'
+  './index.html?v=6',
+  './app.js?v=6',
+  './styles.css?v=6',
+  './webauthn.js?v=6',
+  './manifest.json'
 ];
 
 self.addEventListener('install', (e) => {
@@ -40,7 +41,7 @@ self.addEventListener('fetch', (e) => {
           caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
           return res;
         })
-        .catch(() => caches.match(req).then((r) => r || caches.match('./index.html?v=3')))
+        .catch(() => caches.match(req).then((r) => r || caches.match('./index.html?v=6')))
     );
     return;
   }

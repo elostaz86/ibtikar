@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d2c56">
 <title>سيرفي — نسخة السيرفر</title>
+<link rel="manifest" href="manifest.json">
 <link rel="icon" href="../icon-192.png">
 <link rel="apple-touch-icon" href="../icon-192.png">
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 
@@ -15,9 +16,9 @@
 <section class="screen" id="scr-setup">
   <div class="auth">
     <div class="brand">
-      <div class="logo">س</div>
-      <h1>إعداد أول مرة</h1>
-      <p>اعمل حساب المسؤول بتاعك — ده هيبقى حسابك انت بصلاحيات كاملة</p>
+      <div class="logo-card"><img src="../icon-192.png" alt="ابتكار"></div>
+      <div class="brand-line">by Mohamed Farag</div>
+      <div class="brand-sub">إعداد أول مرة — اعمل حساب المسؤول بتاعك</div>
     </div>
     <div class="card">
       <form id="setupForm">
@@ -35,9 +36,10 @@
 <section class="screen" id="scr-login">
   <div class="auth">
     <div class="brand">
-      <div class="logo">س</div>
-      <h1>سيرفي</h1>
-      <p>نسخة السيرفر — الدخول للحسابات المصرح لها فقط</p>
+      <div class="logo-card"><img src="../icon-192.png" alt="ابتكار"></div>
+      <div class="brand-line">by Mohamed Farag</div>
+      <div class="brand-sub">+20 102 775 4700</div>
+      <p class="hint" style="text-align:center;margin-top:8px">نسخة السيرفر — الدخول للحسابات المصرح لها فقط</p>
     </div>
     <div class="card">
       <form id="loginForm" autocomplete="on">
@@ -61,17 +63,12 @@
 <section class="screen" id="scr-home">
   <div class="topbar">
     <div class="who"><b id="hmName">—</b><span id="hmRole"></span></div>
-    <button class="btn btn-sm btn-soft hidden" id="hmNew">＋ سجل جديد</button>
+    <button class="btn btn-sm btn-soft hidden" id="hmNew">＋ سجل</button>
     <button class="btn btn-sm btn-ghost" id="hmSettings">⚙</button>
     <button class="btn btn-sm btn-soft hidden" id="hmAdmin">إدارة</button>
     <button class="btn btn-sm btn-ghost" id="hmOut">خروج</button>
   </div>
-  <div class="tabs" id="hmTabs"></div>
-  <div class="search" style="display:flex;gap:8px">
-    <input id="hmSearch" placeholder="دوّر برقم الموقع أو التاريخ…" style="flex:1">
-    <button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>
-  </div>
-  <div class="list" id="hmList"></div>
+  <div id="hmBody"></div>
 </section>
 
 <!-- ===== سجل ===== -->
@@ -128,7 +125,7 @@
 </section>
 
 <div class="toast" id="toast"></div>
-<script src="webauthn.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="webauthn.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
