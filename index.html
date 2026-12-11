@@ -141,9 +141,12 @@ h1,h2,h3,p{margin:0}
 .tool.on{border-color:#fff;background:rgba(255,255,255,.18)}
 .sw.g{background:#0f9d4f}.sw.b{background:#1a6ff2}
 .tool-mini{font-size:11.5px}
-.ed-colors{display:flex;gap:12px;justify-content:center;align-items:center;padding:2px 12px calc(10px + env(safe-area-inset-bottom));background:#0e182a}
+.ed-colors{display:flex;gap:6px;justify-content:center;align-items:center;padding:2px 10px calc(10px + env(safe-area-inset-bottom));background:#0e182a;overflow-x:auto}
 .ed-colors .chip{width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.35)}
 .ed-colors .chip.on{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
+.ed-colors .wlbl{color:#cfe0f8;font-size:11px;font-weight:700;flex:0 0 auto}
+.chip-w{min-width:40px;flex:0 0 auto;height:34px;border-radius:10px;background:rgba(255,255,255,.1);color:#fff;font-size:12px;font-weight:800;border:2px solid transparent;padding:0 4px}
+.chip-w.on{border-color:#fff;background:rgba(255,255,255,.2)}
 
 /* ---------- export sheet ---------- */
 .sheet-wrap{position:fixed;inset:0;background:rgba(10,18,32,.45);z-index:80;display:flex;align-items:flex-end}
@@ -346,6 +349,16 @@ h1,h2,h3,p{margin:0}
     <button class="tool" id="edIconsBtn"><span class="ic" data-i="image"></span>أيقونات</button>
     <button class="tool tool-mini" id="edUndo"><span class="ic" data-i="undo"></span>تراجع</button>
     <button class="tool tool-mini" id="edClear"><span class="ic" data-i="trash"></span>مسح</button>
+    <button class="tool tool-mini" id="edClearAll"><span class="ic" data-i="x"></span>مسح الكل</button>
+  </div>
+  <div class="ed-colors" id="edWidth">
+    <span class="wlbl">مقاس</span>
+    <button class="chip-w" data-s="0.5">½″</button>
+    <button class="chip-w" data-s="0.75">¾″</button>
+    <button class="chip-w" data-s="1">١″</button>
+    <button class="chip-w" data-s="1.25">١¼″</button>
+    <button class="chip-w on" data-s="1.5">١½″</button>
+    <button class="chip-w" data-s="2">٢″</button>
   </div>
   <div class="ed-colors hidden" id="edColors">
     <button class="chip on" data-c="#e0342b" style="background:#e0342b"></button>
@@ -584,6 +597,12 @@ function normalize(sv){
         marks = p.arrows.filter(a => a && typeof a.x1 === "number")
           .map(a => ({t:"arrow", c:a.c, x1:a.x1, y1:a.y1, x2:a.x2, y2:a.y2}));
       }
+      marks = marks.map(m => {
+        if(m && m.t === "arrow" && !m.pts && typeof m.x1 === "number"){
+          return {t:"arrow", c:m.c, "in":m["in"] || 1.5, pts:[[m.x1, m.y1], [m.x2, m.y2]]};
+        }
+        return m;
+      });
       marks = marks.map(m => (m && (m.t === "ladder" || m.t === "pole"))
         ? {t:"icon", k:m.t, x:m.x, y:(m.y || 0) + (m.h || 0.25) / 2, h:m.h || 0.25, a:m.a || 0}
         : m);
@@ -870,36 +889,85 @@ const PATH_GREEN = "#0f9d4f", PATH_BLUE = "#1a6ff2";
 const DRAW_COLORS = ["#e0342b", "#f5c518", "#ffffff", "#111827"];
 function colorOf(c){ return c === "green" ? PATH_GREEN : c === "blue" ? PATH_BLUE : (c || PATH_GREEN); }
 
-function drawArrow(ctx, x1, y1, x2, y2, col, lw){
-  const dx = x2 - x1, dy = y2 - y1;
-  const len = Math.hypot(dx, dy);
-  if(len < 2) return;
-  const ang = Math.atan2(dy, dx);
-  const head = Math.max(lw * 3.4, Math.min(len * 0.34, lw * 6.5));
-  const sx = x2 - Math.cos(ang) * head * 0.86, sy = y2 - Math.sin(ang) * head * 0.86;
-  ctx.save();
-  ctx.lineCap = "round"; ctx.lineJoin = "round";
-  ctx.shadowColor = "rgba(255,255,255,0.95)"; ctx.shadowBlur = Math.max(2, lw * 1.7);
-  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw;
-  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(sx, sy); ctx.stroke();
+function hexA(hex, a){
+  const h = String(hex).replace("#", "");
+  const r = parseInt(h.substr(0, 2), 16), g = parseInt(h.substr(2, 2), 16), b = parseInt(h.substr(4, 2), 16);
+  return "rgba(" + r + "," + g + "," + b + "," + a + ")";
+}
+function hexA(hex, a){
+  const h = String(hex).replace("#", "");
+  const r = parseInt(h.substr(0, 2), 16), g = parseInt(h.substr(2, 2), 16), bl = parseInt(h.substr(4, 2), 16);
+  return "rgba(" + r + "," + g + "," + bl + "," + a + ")";
+}
+function roundPath(ctx, pts, r){
   ctx.beginPath();
-  ctx.moveTo(x2, y2);
-  ctx.lineTo(x2 - Math.cos(ang - 0.42) * head, y2 - Math.sin(ang - 0.42) * head);
-  ctx.lineTo(x2 - Math.cos(ang + 0.42) * head, y2 - Math.sin(ang + 0.42) * head);
-  ctx.closePath(); ctx.fill();
+  if(!pts || pts.length < 2) return;
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for(let i = 1; i < pts.length - 1; i++){
+    const p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1];
+    const d1 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+    const d2 = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) || 1;
+    const rr = Math.min(r, d1 * 0.45, d2 * 0.45);
+    if(rr < 1.5){ ctx.lineTo(p1[0], p1[1]); continue; }
+    const a = [p1[0] + (p0[0] - p1[0]) / d1 * rr, p1[1] + (p0[1] - p1[1]) / d1 * rr];
+    const b = [p1[0] + (p2[0] - p1[0]) / d2 * rr, p1[1] + (p2[1] - p1[1]) / d2 * rr];
+    ctx.lineTo(a[0], a[1]);
+    ctx.quadraticCurveTo(p1[0], p1[1], b[0], b[1]);
+  }
+  const lp = pts[pts.length - 1];
+  ctx.lineTo(lp[0], lp[1]);
+}
+function drawPath(ctx, pts, col, baseW){
+  if(!pts || pts.length < 2) return;
+  const n = pts.length;
+  const last = pts[n - 1], prev = pts[n - 2];
+  const dx = last[0] - prev[0], dy = last[1] - prev[1], len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  const head = Math.max(baseW * 1.5, Math.min(baseW * 2.4, len * 0.35));
+  const body = pts.slice(0, n - 1).concat([[last[0] - ux * head * 0.72, last[1] - uy * head * 0.72]]);
+  const nx = -uy, ny = ux;
+  const inner = baseW - Math.max(2.5, baseW * 0.26);
+  const trace = () => roundPath(ctx, body, baseW * 1.25);
+  ctx.save();
+  ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.miterLimit = 2;
+  ctx.shadowColor = "rgba(255,255,255,0.85)"; ctx.shadowBlur = Math.max(3, baseW * 0.45);
+  ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = baseW + Math.max(3, baseW * 0.24);
+  trace(); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = col; ctx.lineWidth = baseW; trace(); ctx.stroke();
+  ctx.strokeStyle = hexA(col, 0.32); ctx.lineWidth = inner; trace(); ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = Math.max(1.4, baseW * 0.16);
+  ctx.beginPath();
+  for(let i = 0; i < body.length; i++){
+    const x = body[i][0] + nx * baseW * 0.2, y = body[i][1] + ny * baseW * 0.2;
+    if(i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.arc(pts[0][0], pts[0][1], baseW / 2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = hexA(col, 0.32);
+  ctx.beginPath(); ctx.arc(pts[0][0], pts[0][1], Math.max(1, inner / 2), 0, Math.PI * 2); ctx.fill();
+  const bx = last[0] - ux * head, by = last[1] - uy * head, hw = baseW * 1.02;
+  ctx.beginPath();
+  ctx.moveTo(last[0], last[1]);
+  ctx.lineTo(bx + nx * hw, by + ny * hw);
+  ctx.lineTo(bx - nx * hw, by - ny * hw);
+  ctx.closePath();
+  ctx.fillStyle = col; ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = Math.max(1, baseW * 0.09); ctx.stroke();
   ctx.restore();
 }
 function silverGrad(ctx, x0, w){
   const g = ctx.createLinearGradient(x0, 0, x0 + w, 0);
-  g.addColorStop(0, "#f4f6f8"); g.addColorStop(0.28, "#cfd5dc");
-  g.addColorStop(0.55, "#a7b0bb"); g.addColorStop(0.78, "#d9dee4"); g.addColorStop(1, "#eef1f4");
+  g.addColorStop(0, "#eef1f4"); g.addColorStop(0.26, "#b7c0ca");
+  g.addColorStop(0.55, "#8d97a3"); g.addColorStop(0.8, "#c9d0d8"); g.addColorStop(1, "#e6eaef");
   return g;
 }
 function strokeSilver(ctx, draw, w, lw){
   ctx.save();
   ctx.lineJoin = "round"; ctx.lineCap = "round";
   ctx.shadowColor = "rgba(0,0,0,0.38)"; ctx.shadowBlur = Math.max(2, lw * 1.2);
-  ctx.strokeStyle = "rgba(45,53,64,0.62)"; ctx.lineWidth = w + Math.max(1.4, lw * 0.3);
+  ctx.strokeStyle = "rgba(30,37,47,0.78)"; ctx.lineWidth = w + Math.max(1.8, lw * 0.34);
   draw(); ctx.stroke();
   ctx.strokeStyle = silverGrad(ctx, -60, 120); ctx.lineWidth = w;
   draw(); ctx.stroke();
@@ -907,14 +975,19 @@ function strokeSilver(ctx, draw, w, lw){
 }
 function drawIcon(ctx, k, h, lw){
   if(k === "ladder"){
-    const rail = Math.max(2, h * 0.035), x = h * 0.13;
+    const rail = Math.max(2, h * 0.032), x = h * 0.1, rungs = 13;
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.45)"; ctx.shadowBlur = h * 0.05;
+    ctx.shadowOffsetX = h * 0.028; ctx.shadowOffsetY = h * 0.028;
     strokeSilver(ctx, () => { ctx.beginPath();
       ctx.moveTo(-x, -h / 2); ctx.lineTo(-x, h / 2);
       ctx.moveTo(x, -h / 2); ctx.lineTo(x, h / 2); }, rail, lw);
-    for(let i = 1; i <= 7; i++){
-      const y = -h / 2 + (h / 8) * i;
-      strokeSilver(ctx, () => { ctx.beginPath(); ctx.moveTo(-x, y); ctx.lineTo(x, y); }, Math.max(2, h * 0.028), lw);
+    ctx.restore();
+    for(let i = 1; i <= rungs; i++){
+      const y = -h / 2 + (h / (rungs + 1)) * i;
+      strokeSilver(ctx, () => { ctx.beginPath(); ctx.moveTo(-x, y); ctx.lineTo(x, y); }, Math.max(1.8, h * 0.017), lw);
     }
+    strokeSilver(ctx, () => { ctx.beginPath(); ctx.moveTo(-x * 1.6, -h / 2); ctx.lineTo(x * 1.6, -h / 2); }, Math.max(2, h * 0.022), lw);
   } else if(k === "pole"){
     strokeSilver(ctx, () => { ctx.beginPath(); ctx.moveTo(0, -h * 0.44); ctx.lineTo(0, h * 0.46); }, Math.max(2.5, h * 0.055), lw);
     strokeSilver(ctx, () => { ctx.beginPath(); ctx.moveTo(-h * 0.1, -h * 0.36); ctx.lineTo(h * 0.1, -h * 0.36); }, Math.max(2, h * 0.03), lw);
@@ -939,47 +1012,6 @@ function drawIcon(ctx, k, h, lw){
     strokeSilver(ctx, () => { ctx.beginPath(); ctx.arc(w * 0.26, h * 0.12, h * 0.1, 0, Math.PI * 2); }, Math.max(1.5, h * 0.018), lw);
   }
 }
-function legendItems(marks){
-  let g = false, b = false;
-  (marks || []).forEach(m => { if(m.c === "green") g = true; else if(m.c === "blue") b = true; });
-  const out = [];
-  if(g) out.push({c:PATH_GREEN, t:"إيرث"});
-  if(b) out.push({c:PATH_BLUE, t:"داتا"});
-  return out;
-}
-function drawLegend(ctx, marks, imgW, imgH, scale, dx, dy){
-  const items = legendItems(marks);
-  if(!items.length) return;
-  const fs = Math.max(10, imgH * scale * 0.026);
-  const pad = fs * 0.6, sw = fs * 0.85, gap = fs * 0.5, rowH = fs * 1.6;
-  ctx.save();
-  ctx.font = "800 " + fs + "px Cairo, Tajawal, 'Noto Naskh Arabic', system-ui, sans-serif";
-  let wMax = 0;
-  items.forEach(it => { wMax = Math.max(wMax, ctx.measureText(it.t).width); });
-  const boxW = pad * 2 + sw + gap + wMax;
-  const boxH = pad * 2 + rowH * items.length - (rowH - fs * 1.2);
-  const x0 = dx + imgW * scale * 0.025, y0 = dy + imgH * scale * 0.025, r = fs * 0.55;
-  ctx.beginPath();
-  ctx.moveTo(x0 + r, y0); ctx.lineTo(x0 + boxW - r, y0);
-  ctx.quadraticCurveTo(x0 + boxW, y0, x0 + boxW, y0 + r);
-  ctx.lineTo(x0 + boxW, y0 + boxH - r);
-  ctx.quadraticCurveTo(x0 + boxW, y0 + boxH, x0 + boxW - r, y0 + boxH);
-  ctx.lineTo(x0 + r, y0 + boxH);
-  ctx.quadraticCurveTo(x0, y0 + boxH, x0, y0 + boxH - r);
-  ctx.lineTo(x0, y0 + r);
-  ctx.quadraticCurveTo(x0, y0, x0 + r, y0);
-  ctx.closePath();
-  ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.fill();
-  ctx.strokeStyle = "rgba(16,26,43,0.18)"; ctx.lineWidth = Math.max(1, fs * 0.08); ctx.stroke();
-  items.forEach((it, i) => {
-    const cy = y0 + pad + fs * 0.78 + i * rowH;
-    ctx.beginPath(); ctx.arc(x0 + pad + sw / 2, cy, sw / 2, 0, Math.PI * 2);
-    ctx.fillStyle = it.c; ctx.fill();
-    ctx.fillStyle = "#101a2b"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-    ctx.fillText(it.t, x0 + pad + sw + gap, cy);
-  });
-  ctx.restore();
-}
 function drawMarks(ctx, marks, imgW, imgH, scale, dx, dy, opt){
   if(!marks || !marks.length) return;
   const lw = Math.max(2.6, Math.max(imgW, imgH) * scale * 0.0068);
@@ -987,7 +1019,8 @@ function drawMarks(ctx, marks, imgW, imgH, scale, dx, dy, opt){
   marks.forEach(m => {
     const col = colorOf(m.c);
     if(m.t === "arrow"){
-      drawArrow(ctx, X(m.x1), Y(m.y1), X(m.x2), Y(m.y2), col, lw);
+      const bw = Math.max(5, Math.max(imgW, imgH) * scale * 0.0085) * (m["in"] || 1.5);
+      drawPath(ctx, (m.pts || []).map(q => [X(q[0]), Y(q[1])]), col, bw);
     } else if(m.t === "line"){
       if(!m.pts || m.pts.length < 2) return;
       ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
@@ -1069,7 +1102,7 @@ function drawMarks(ctx, marks, imgW, imgH, scale, dx, dy, opt){
   }
 }
 function handlePoints(m){
-  if(m.t === "arrow") return [[m.x1, m.y1], [m.x2, m.y2]];
+  if(m.t === "arrow") return (m.pts || []).slice();
   if(m.t === "rect") return [[m.x1, m.y1], [m.x2, m.y1], [m.x2, m.y2], [m.x1, m.y2]];
   if(m.t === "line") return m.pts && m.pts.length ? [m.pts[0], m.pts[m.pts.length - 1]] : [];
   if(m.t === "icon") return [[m.x, m.y]];
@@ -1080,7 +1113,11 @@ function handlePoints(m){
 
 function bboxOf(m, imgAspect){
   const ar = imgAspect || 1;
-  if(m.t === "arrow" || m.t === "rect"){
+  if(m.t === "arrow"){
+    const xs = m.pts.map(q => q[0]), ys = m.pts.map(q => q[1]);
+    return {x1:Math.min.apply(null, xs), y1:Math.min.apply(null, ys), x2:Math.max.apply(null, xs), y2:Math.max.apply(null, ys)};
+  }
+  if(m.t === "rect"){
     return {x1:Math.min(m.x1, m.x2), y1:Math.min(m.y1, m.y2), x2:Math.max(m.x1, m.x2), y2:Math.max(m.y1, m.y2)};
   }
   if(m.t === "line"){
@@ -1113,7 +1150,9 @@ function rotateHandlePoint(m){
 }
 function scaleMark(m, k, cx, cy){
   k = Math.max(0.2, Math.min(6, k));
-  if(m.t === "arrow" || m.t === "rect"){
+  if(m.t === "arrow"){
+    m.pts = m.pts.map(q => [cx + (q[0] - cx) * k, cy + (q[1] - cy) * k]);
+  } else if(m.t === "rect"){
     m.x1 = cx + (m.x1 - cx) * k; m.y1 = cy + (m.y1 - cy) * k;
     m.x2 = cx + (m.x2 - cx) * k; m.y2 = cy + (m.y2 - cy) * k;
   } else if(m.t === "line"){
@@ -1128,7 +1167,9 @@ function scaleMark(m, k, cx, cy){
 }
 function clamp01(v){ return Math.max(0, Math.min(1, v)); }
 function clampMark(m){
-  if(m.t === "arrow" || m.t === "rect"){
+  if(m.t === "arrow"){
+    m.pts = m.pts.map(q => [clamp01(q[0]), clamp01(q[1])]);
+  } else if(m.t === "rect"){
     m.x1 = clamp01(m.x1); m.y1 = clamp01(m.y1); m.x2 = clamp01(m.x2); m.y2 = clamp01(m.y2);
   } else if(m.t === "line"){
     m.pts = m.pts.map(p => [clamp01(p[0]), clamp01(p[1])]);
@@ -1141,7 +1182,8 @@ function clampMark(m){
 }
 
 function moveMark(m, dxn, dyn){
-  if(m.t === "arrow" || m.t === "rect"){ m.x1 += dxn; m.y1 += dyn; m.x2 += dxn; m.y2 += dyn; }
+  if(m.t === "arrow"){ m.pts = m.pts.map(q => [q[0] + dxn, q[1] + dyn]); }
+  else if(m.t === "rect"){ m.x1 += dxn; m.y1 += dyn; m.x2 += dxn; m.y2 += dyn; }
   else if(m.t === "line"){ m.pts = m.pts.map(p => [p[0] + dxn, p[1] + dyn]); }
   else { m.x += dxn; m.y += dyn; }
 }
@@ -1166,14 +1208,13 @@ async function makeThumb(p){
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
     ctx.drawImage(img, 0, 0, c.width, c.height);
     drawMarks(ctx, p.marks || [], w, h, sc, 0, 0);
-    drawLegend(ctx, p.marks || [], w, h, sc, 0, 0);
     return c.toDataURL("image/jpeg", 0.62);
   } catch(e){ return p.src; }
 }
 
 /* =====================  المحرر  ===================== */
 const ptrs = new Map();
-const ed = {idx:-1, img:null, marks:[], tool:"arrow", color:"green", drawColor:"#e0342b", pinch:null,
+const ed = {idx:-1, img:null, marks:[], tool:"arrow", color:"green", drawColor:"#e0342b", pipeSize:1.5, pinch:null,
             view:{scale:1,dx:0,dy:0,w:1,h:1,dpr:1}, drag:null, sel:-1, dirty:false, textAt:null};
 
 async function openEditor(i){
@@ -1216,7 +1257,6 @@ function edDraw(){
   ctx.drawImage(img, v.dx, v.dy, img.width * v.scale, img.height * v.scale);
   const live = ed.marks.concat(ed.drag && ed.drag.preview ? [ed.drag.preview] : []);
   drawMarks(ctx, live, img.width, img.height, v.scale, v.dx, v.dy, {handles:true, sel:ed.sel});
-  drawLegend(ctx, live, img.width, img.height, v.scale, v.dx, v.dy);
 }
 function evtToNorm(e){
   const cv = $("edCanvas"), r = cv.getBoundingClientRect(), v = ed.view, img = ed.img;
@@ -1258,8 +1298,8 @@ function hitMark(e){
   for(let i = ed.marks.length - 1; i >= 0; i--){
     const m = ed.marks[i];
     const pts = handlePoints(m).map(q => ptToCanvas(q[0], q[1]));
-    if(m.t === "arrow" && pts.length === 2){
-      if(distToSeg(p, pts[0], pts[1]) < 22) return i;
+    if(m.t === "arrow" && pts.length >= 2){
+      for(let k2 = 1; k2 < pts.length; k2++) if(distToSeg(p, pts[k2 - 1], pts[k2]) < 22) return i;
     } else if(m.t === "rect" && pts.length === 4){
       for(let k = 0; k < 4; k++) if(distToSeg(p, pts[k], pts[(k + 1) % 4]) < 22) return i;
     } else if(m.t === "icon"){
@@ -1288,6 +1328,13 @@ function setToolUI(){
   });
   const showColors = (ed.tool === "line" || ed.tool === "rect" || ed.tool === "text");
   $("edColors").classList.toggle("hidden", !showColors);
+  const selMark = ed.sel >= 0 ? ed.marks[ed.sel] : null;
+  const showWidth = (ed.tool === "arrow") || !!(selMark && selMark.t === "arrow");
+  $("edWidth").classList.toggle("hidden", !showWidth);
+  const curS = (selMark && selMark.t === "arrow" && selMark["in"]) ? selMark["in"] : ed.pipeSize;
+  document.querySelectorAll("#edWidth .chip-w").forEach(ch => {
+    ch.classList.toggle("on", Math.abs(parseFloat(ch.getAttribute("data-s")) - curS) < 0.01);
+  });
   document.querySelectorAll("#edColors .chip").forEach(ch => {
     ch.classList.toggle("on", ch.getAttribute("data-c") === ed.drawColor);
   });
@@ -1329,6 +1376,19 @@ function bindEditor(){
       }
       return;
     }
+    if(ed.tool === "arrow"){
+      const pp = evtToNorm(e);
+      for(let i = ed.marks.length - 1; i >= 0; i--){
+        const mm = ed.marks[i];
+        if(mm.t !== "arrow" || mm.c !== ed.color || (mm["in"] || 1.5) !== ed.pipeSize) continue;
+        const lp = mm.pts[mm.pts.length - 1];
+        if(Math.abs(pp.x - lp[0]) < 0.05 && Math.abs(pp.y - lp[1]) < 0.05){
+          ed.sel = i;
+          ed.drag = {mode:"extend", id:e.pointerId, mark:mm, x1:lp[0], y1:lp[1], x2:lp[0], y2:lp[1], preview:null};
+          edDraw(); return;
+        }
+      }
+    }
     if(hitRotateHandle(e)){
       const m = ed.marks[ed.sel], b = bboxOf(m, imgAspect());
       const cc = ptToCanvas((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2), cp = canvasPt(e);
@@ -1359,6 +1419,20 @@ function bindEditor(){
     ed.sel = -1;
     const p = evtToNorm(e);
     if(ed.tool === "arrow"){
+      let cont = -1;
+      for(let i = ed.marks.length - 1; i >= 0; i--){
+        const mm = ed.marks[i];
+        if(mm.t !== "arrow" || mm.c !== ed.color || (mm["in"] || 1.5) !== ed.pipeSize) continue;
+        const lp = mm.pts[mm.pts.length - 1];
+        if(Math.abs(p.x - lp[0]) < 0.045 && Math.abs(p.y - lp[1]) < 0.045){ cont = i; break; }
+      }
+      if(cont >= 0){
+        const mm = ed.marks[cont];
+        const lp = mm.pts[mm.pts.length - 1];
+        ed.sel = cont;
+        ed.drag = {mode:"extend", id:e.pointerId, mark:mm, x1:lp[0], y1:lp[1], x2:lp[0], y2:lp[1], preview:null};
+        edDraw(); return;
+      }
       ed.drag = {mode:"arrow", id:e.pointerId, x1:p.x, y1:p.y, x2:p.x, y2:p.y, preview:null};
     } else if(ed.tool === "rect"){
       ed.drag = {mode:"rect", id:e.pointerId, x1:p.x, y1:p.y, x2:p.x, y2:p.y, preview:null};
@@ -1401,9 +1475,17 @@ function bindEditor(){
     if(d.mode === "handle"){
       const m = d.mark;
       if(m.t === "arrow"){
-        const other = d.h === 0 ? {x:m.x2, y:m.y2} : {x:m.x1, y:m.y1};
-        const s = snapEnd(other.x, other.y, p.x, p.y);
-        if(d.h === 0){ m.x1 = s.x; m.y1 = s.y; } else { m.x2 = s.x; m.y2 = s.y; }
+        if(d.h === 0 && m.pts.length > 1){
+          const nb = m.pts[1];
+          const s = snapEnd(nb[0], nb[1], p.x, p.y);
+          m.pts[0] = [s.x, s.y];
+        } else if(d.h === m.pts.length - 1 && m.pts.length > 1){
+          const pv = m.pts[m.pts.length - 2];
+          const s = snapEnd(pv[0], pv[1], p.x, p.y);
+          m.pts[m.pts.length - 1] = [s.x, s.y];
+        } else {
+          m.pts[d.h] = [p.x, p.y];
+        }
       } else if(m.t === "rect"){
         if(d.h === 0){ m.x1 = p.x; m.y1 = p.y; } else if(d.h === 2){ m.x2 = p.x; m.y2 = p.y; }
         else if(d.h === 1){ m.x2 = p.x; m.y1 = p.y; } else { m.x1 = p.x; m.y2 = p.y; }
@@ -1417,10 +1499,12 @@ function bindEditor(){
       clampMark(d.mark);
       d.last = p; ed.dirty = true; edDraw(); return;
     }
-    if(d.mode === "arrow"){
-      const s = snapEnd(d.x1, d.y1, p.x, p.y);
-      d.x2 = s.x; d.y2 = s.y;
-      d.preview = {t:"arrow", c:ed.color, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2};
+    if(d.mode === "extend"){
+      d.x2 = p.x; d.y2 = p.y;
+      d.preview = {t:"arrow", c:d.mark.c, pts:d.mark.pts.concat([[p.x, p.y]]), "in":d.mark["in"] || 1.5};
+    } else if(d.mode === "arrow"){
+      d.x2 = p.x; d.y2 = p.y;
+      d.preview = {t:"arrow", c:ed.color, pts:[[d.x1, d.y1], [p.x, p.y]], "in":ed.pipeSize};
     } else if(d.mode === "rect"){
       d.x2 = p.x; d.y2 = p.y;
       d.preview = {t:"rect", c:ed.drawColor, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2};
@@ -1438,8 +1522,13 @@ function bindEditor(){
     if(!d || d.id !== e.pointerId) return;
     ed.drag = null;
     if(d.mode === "arrow" && d.preview && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 0.01){
-      ed.marks.push({t:"arrow", c:ed.color, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2});
+      const s = snapEnd(d.x1, d.y1, d.x2, d.y2);
+      ed.marks.push({t:"arrow", c:ed.color, pts:[[d.x1, d.y1], [s.x, s.y]], "in":ed.pipeSize});
       ed.sel = ed.marks.length - 1; ed.dirty = true;
+    } else if(d.mode === "extend" && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 0.01){
+      const s = snapEnd(d.x1, d.y1, d.x2, d.y2);
+      d.mark.pts = d.mark.pts.concat([[s.x, s.y]]);
+      ed.sel = ed.marks.indexOf(d.mark); ed.dirty = true;
     } else if(d.mode === "rect" && d.preview && Math.abs(d.x2 - d.x1) > 0.02 && Math.abs(d.y2 - d.y1) > 0.02){
       ed.marks.push({t:"rect", c:ed.drawColor, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2});
       ed.sel = ed.marks.length - 1; ed.dirty = true;
@@ -1466,6 +1555,14 @@ function bindEditor(){
   document.querySelectorAll("#edColors .chip").forEach(ch => {
     ch.addEventListener("click", () => { ed.drawColor = ch.getAttribute("data-c"); setToolUI(); });
   });
+  document.querySelectorAll("#edWidth .chip-w").forEach(ch => {
+    ch.addEventListener("click", () => {
+      ed.pipeSize = parseFloat(ch.getAttribute("data-s"));
+      const sm = ed.sel >= 0 ? ed.marks[ed.sel] : null;
+      if(sm && sm.t === "arrow"){ sm["in"] = ed.pipeSize; ed.dirty = true; edDraw(); }
+      setToolUI();
+    });
+  });
   $("txtOk").addEventListener("click", () => {
     const v = $("txtInput").value.trim();
     $("txtDlg").classList.add("hidden");
@@ -1482,7 +1579,16 @@ function bindEditor(){
   });
   $("edClear").addEventListener("click", () => {
     if(!ed.marks.length){ toast("مفيش حاجة تتمسح"); return; }
-    ed.marks = []; ed.sel = -1; ed.dirty = true; edDraw(); toast("تم مسح كل الرسم");
+    const i = ed.sel >= 0 ? ed.sel : ed.marks.length - 1;
+    ed.marks.splice(i, 1);
+    ed.sel = -1; ed.dirty = true; edDraw();
+    toast("تم مسح العنصر");
+  });
+  $("edClearAll").addEventListener("click", () => {
+    if(!ed.marks.length){ toast("مفيش حاجة تتمسح"); return; }
+    if(!confirm("تمسح كل الرسم اللي على الصورة (" + toAr(ed.marks.length) + " عنصر)؟")) return;
+    ed.marks = []; ed.sel = -1; ed.dirty = true; edDraw();
+    toast("تم مسح كل الرسم");
   });
   $("edIconsBtn").addEventListener("click", openIconSheet);
   $("iconClose").addEventListener("click", () => $("iconSheet").classList.add("hidden"));
@@ -1743,6 +1849,24 @@ const REPORT_CSS = ''
 + '.report .r-foot b{color:#123c78}'
 + '@media print{.report{max-width:none;padding:0}}';
 
+function fmtIn(v){
+  const map = {"0.5":"نص بوصة", "0.75":"تلاتة أرباع", "1":"١ بوصة", "1.25":"١ وربع", "1.5":"١ ونص", "2":"٢ بوصة"};
+  return map[String(v)] || (toAr(v) + " بوصة");
+}
+function pipeSizesLine(sv){
+  const per = {};
+  (sv.photos || []).forEach(p => (p.marks || []).forEach(m => {
+    if(m.t !== "arrow") return;
+    const k = m.c === "blue" ? "داتا" : "إيرث";
+    const v = m["in"] || 1.5;
+    per[k] = per[k] || {};
+    per[k][v] = true;
+  }));
+  const keys = Object.keys(per);
+  if(!keys.length) return "";
+  const parts = keys.map(k => k + ": " + Object.keys(per[k]).map(v => fmtIn(v)).join(" / "));
+  return '<div><b>مقاس المسارات:</b> ' + parts.join(" · ") + '</div>';
+}
 function reportHTML(sv){
   const f = sv.f || {};
   const rows = FIELDS.map(x => {
@@ -1759,16 +1883,9 @@ function reportHTML(sv){
   +     '<div><b>رقم الموقع:</b> ' + esc(f.site || "—") + '</div>'
   +     '<div><b>تاريخ السيرفي:</b> ' + esc(fmtDate(sv.date)) + '</div>'
   +     '<div><b>الفني:</b> ' + esc(getTech() || MAKER) + '</div>'
-  +     '<div><b>عدد الصور:</b> ' + toAr(nph) + '</div></div>'
+  +     '<div><b>عدد الصور:</b> ' + toAr(nph) + '</div>'
+  +     pipeSizesLine(sv) + '</div>'
   +   '<table>' + rows + '</table>'
-  +   (function(){
-        const all = [];
-        (sv.photos || []).forEach(p => (p.marks || []).forEach(m => all.push(m)));
-        const it = legendItems(all);
-        if(!it.length) return "";
-        return '<div class="r-legend"><b>المفتاح:</b>' + it.map(x =>
-          '<span class="lg"><i style="background:' + x.c + '"></i>' + x.t + '</span>').join("") + '</div>';
-      })()
   +   '<div class="notes"><h2>ملاحظات</h2><div class="box">' + (sv.notes ? esc(sv.notes) : "—") + '</div></div>'
   +   '<div class="r-foot"><div>إعداد: <b>' + MAKER + '</b> — ' + COMPANY + '</div><div dir="ltr">' + PHONE + '</div></div>'
   + '</div>';
@@ -1813,7 +1930,6 @@ async function burnPhoto(p){
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
   drawMarks(ctx, p.marks || [], w, h, 1, 0, 0);
-  drawLegend(ctx, p.marks || [], w, h, 1, 0, 0);
   const blob = await new Promise(res => c.toBlob(res, "image/jpeg", 0.8));
   return blob || new Blob([], {type:"image/jpeg"});
 }
