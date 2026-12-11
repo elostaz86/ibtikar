@@ -2515,7 +2515,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "2.8.0";
+const APP_VERSION = "2.9.0";
 let updReady = false;
 
 function updSetReady(on){
@@ -3122,9 +3122,9 @@ function cuFormCanvas(rec){
     const co = coordinatorById(rec.coord);
     if(co){
       g.save();
-      g.direction = "rtl"; g.textAlign = "right";
-      g.fillStyle = "#111"; g.font = "800 " + (8 * PT) + "px " + FONT;
-      g.fillText("الكوردينيتور: " + coordinatorLabel(co), x(190), x(5.2), x(120));
+      g.direction = "ltr"; g.textAlign = "center";
+      g.fillStyle = "#111"; g.font = "800 " + (9 * PT) + "px " + FONT;
+      g.fillText(co.en, x(105), x(5.4), x(150));
       g.restore();
     }
 
