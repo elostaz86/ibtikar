@@ -527,7 +527,9 @@
   const RootExport = (() => {
     let RECORDS = [];
     function setRecords(list) { RECORDS = list || []; }
-    const PROFILE = { get: () => ({ name: (state.user && state.user.name) || '', empno: (state.user && state.user.empno) || '' }) };
+    let PROFILE_NAME = '';
+    const PROFILE = { get: () => ({ name: PROFILE_NAME || (state.user && state.user.name) || '', empno: (state.user && state.user.empno) || '' }) };
+    function setProfileName(n) { PROFILE_NAME = String(n || ''); }
     function tsAll() {
       const out = {};
       (RECORDS || []).forEach((r) => {
@@ -1150,7 +1152,7 @@ const CU_FORM_ITEMS = [
   [19,"إيجارات"],[14,"مزايا عينية"],[15,"أدوات مكتبية"],[16,"تأمينات"],[17,"جراج"]
 ];
 
-    return { tsFormCanvas, cuFormCanvas, setRecords };
+    return { tsFormCanvas, cuFormCanvas, setRecords, setProfileName };
   })();
 
   /* ---------- صور المشاركة (كانفس) ---------- */
@@ -1527,7 +1529,10 @@ const CU_FORM_ITEMS = [
           RootExport.setRecords(d2.records || []);
           cv = await RootExport.tsFormCanvas(String(r.date).slice(0, 7), {});
         } else if (r.kind === 'custody') {
-          cv = await RootExport.cuFormCanvas(payloadOf(r));
+          const cu = payloadOf(r);
+          RootExport.setProfileName(cu.coord || '');
+          cv = await RootExport.cuFormCanvas(cu);
+          RootExport.setProfileName('');
         } else {
           cv = await recordCanvas(r);
         }
@@ -2027,7 +2032,12 @@ const CU_FORM_ITEMS = [
       const sel = $('#nwCoord');
       if (!sel) return;
       const list = Array.isArray(d.coordinators) ? d.coordinators : [];
-      sel.innerHTML = '<option value="">—</option>' + list.map((u) => '<option value="' + esc(u.name || u.username) + '">' + esc(u.name || u.username) + '</option>').join('');
+      state.coordList = list;
+      if (!list.length) {
+        sel.innerHTML = '<option value="">مفيش كوردينيتور مسجل — ضيفه من الإدارة</option>';
+        return;
+      }
+      sel.innerHTML = '<option value="">— اختار الكوردينيتور —</option>' + list.map((u) => '<option value="' + esc(u.name || u.username) + '">' + esc(u.name || u.username) + '</option>').join('');
       const wanted = (state.editRec && state.editRec.payload && state.editRec.payload.coord) || '';
       if (wanted) sel.value = wanted;
       else if (state.user && state.user.role === 'coordinator') sel.value = state.user.name || '';
@@ -2129,6 +2139,7 @@ const CU_FORM_ITEMS = [
       const coord = ($('#nwCoord') ? $('#nwCoord').value : '') || '';
       const any = items.some((it) => it.amount || it.note) || notes || site || ibt;
       if (!any) { msg.textContent = 'مفيش أي مبلغ أو ملاحظة — اكتب حاجة الأول'; return; }
+      if ((state.coordList || []).length && !coord) { msg.textContent = 'اختار الكوردينيتور الأول'; return; }
       payload = { id: 'cu-' + now.toString(36), date, ibt, site, coord, items, total, notes, ts: now };
       title = 'تصفية عهدة' + (site ? ' — موقع ' + site : (ibt ? ' — ' + ibt : ''));
       ref = site || ibt;
@@ -2602,7 +2613,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '21';
+  const APP_VERSION = '22';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
