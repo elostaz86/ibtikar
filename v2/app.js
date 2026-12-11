@@ -22,6 +22,7 @@
     permsData: null,
   };
 
+  const ROLE_LABEL = { admin: 'مسؤول النظام', coordinator: 'كوردينيتور', tech: 'فني' };
   const KIND_LABEL = {
     survey: 'السيرفيهات',
     timesheet: 'التايم شيت',
@@ -168,7 +169,7 @@
     $('#stWho').textContent = state.user.username;
     $('#stName').textContent = state.user.name || '—';
     $('#stUser').textContent = state.user.username;
-    $('#stRole').textContent = state.user.role === 'admin' ? 'مسؤول النظام' : 'كوردينيتور';
+    $('#stRole').textContent = ROLE_LABEL[state.user.role] || '';
     show('scr-settings');
   }
 
@@ -195,10 +196,28 @@
   async function goHome() {
     if (!state.user) return;
     $('#hmName').textContent = state.user.name || state.user.username;
-    $('#hmRole').textContent = (state.user.role === 'admin' ? 'مسؤول النظام' : 'كوردينيتور');
+    $('#hmRole').textContent = ROLE_LABEL[state.user.role] || '';
     $('#hmAdmin').classList.toggle('hidden', state.user.role !== 'admin');
+    $('#hmNew').classList.toggle('hidden', !(state.user.role === 'admin' || state.user.role === 'tech'));
     show('scr-home');
     await loadRecords();
+  }
+
+  async function exportCurrent() {
+    try {
+      const d = await api('/api/export?kind=' + encodeURIComponent(state.kind));
+      const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'servefy-' + state.kind + '-' + todayISO() + '.json';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+      toast('اتحمّل ' + (d.count || 0) + ' سجل');
+    } catch (e) {
+      toast(e.message);
+    }
   }
 
   async function loadRecords() {
@@ -211,8 +230,10 @@
       state.counts[state.kind] = state.records.length;
       paintTabs();
       if (!state.records.length) {
-        list.innerHTML = '<div class="empty">مفيش سجلات هنا لسه.<br>' +
-          (state.user.role === 'admin' ? 'تقدر تستورد نسخة البيانات من صفحة الإدارة.' : 'لو المفروض تشوف حاجة، كلم مسؤول النظام.') + '</div>';
+        const hint = state.user.role === 'admin'
+          ? 'تقدر تستورد نسخة البيانات من صفحة الإدارة، أو تضيف سجل جديد من زرار ＋.'
+          : (state.user.role === 'tech' ? 'اضغط ＋ فوق واعمل أول سجل باسمك.' : 'لو المفروض تشوف حاجة، كلم مسؤول النظام.');
+        list.innerHTML = '<div class="empty">مفيش سجلات هنا لسه.<br>' + hint + '</div>';
         return;
       }
       list.innerHTML = state.records.map((r) => (
@@ -225,6 +246,127 @@
       $$('#hmList .item').forEach((b) => b.addEventListener('click', () => openRecord(b.getAttribute('data-id'))));
     } catch (e) {
       list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+    }
+  }
+
+  /* ---------- سجل جديد (فني/مسؤول) ---------- */
+  function todayISO() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+
+  function openNew(kind) {
+    state.newKind = kind || 'survey';
+    show('scr-new');
+    renderNew();
+  }
+
+  function renderNew() {
+    const k = state.newKind;
+    $('#nwSub').textContent = k === 'survey' ? 'سيرفي' : 'تصفية عهدة';
+    let html = '<div class="sheet"><h3>النوع</h3><div class="row">' +
+      [['survey', 'سيرفي'], ['custody', 'تصفية عهدة']].map((x) =>
+        '<button class="btn ' + (k === x[0] ? 'btn-primary' : 'btn-ghost') + '" data-nk="' + x[0] + '">' + x[1] + '</button>').join('') +
+      '</div></div><div class="sheet"><h3>الأساسيات</h3>' +
+      '<div class="field"><label>التاريخ</label><input id="nwDate" type="date" value="' + todayISO() + '"></div>' +
+      '<div class="field"><label>رقم الموقع</label><input id="nwSite" inputmode="numeric" placeholder="مثال: 1240"></div>';
+
+    if (k === 'survey') {
+      GROUPS.forEach((g) => {
+        html += '<div class="grouphead">' + esc(g[0]) + '</div>';
+        g[1].forEach((key) => {
+          if (key === 'site') return; /* رقم الموقع له خانه فوق */
+          const label = (FIELDS.find((x) => x[0] === key) || [key, key])[1];
+          html += '<div class="field"><label>' + esc(label) + '</label><input data-f="' + key + '"></div>';
+        });
+      });
+    } else {
+      html += '<div class="field"><label>IBT-Code</label><input id="nwIbt" placeholder="اختياري"></div>' +
+        '<div class="grouphead">البنود</div><div id="nwItems"></div>' +
+        '<div style="height:8px"></div><button class="btn btn-soft" id="nwAddItem">+ أضف بند</button>' +
+        '<div class="kv" style="margin-top:10px"><span class="k">الإجمالي</span><span class="v" id="nwTotal">0</span></div>';
+    }
+    html += '<div class="field" style="margin-top:12px"><label>ملاحظات</label><textarea id="nwNotes" rows="3" style="width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px"></textarea></div></div>' +
+      '<div class="sec" style="padding:0 14px"><button class="btn btn-primary" id="nwSave">حفظ السجل</button><div class="msg" id="nwMsg"></div></div>';
+    $('#nwBody').innerHTML = html;
+
+    $$('#nwBody [data-nk]').forEach((b) => { b.onclick = () => { state.newKind = b.getAttribute('data-nk'); renderNew(); }; });
+    if (k === 'custody') {
+      const box = $('#nwItems');
+      const recalcTotal = () => {
+        let sum = 0;
+        $$('#nwItems .row').forEach((r) => {
+          const v = parseFloat((r.querySelectorAll('input')[1].value || '').replace(/[^0-9.\-]/g, ''));
+          if (isFinite(v)) sum += v;
+        });
+        const el = $('#nwTotal');
+        if (el) el.textContent = money(sum);
+        return sum;
+      };
+      const addRow = (name, amount, note) => {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.style.marginBottom = '8px';
+        row.innerHTML = '<input placeholder="اسم البند" style="flex:2;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px" value="' + esc(name || '') + '">' +
+          '<input placeholder="المبلغ" inputmode="decimal" style="flex:1;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px" value="' + (amount || '') + '">' +
+          '<input placeholder="ملاحظة" style="flex:1.5;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px" value="' + esc(note || '') + '">';
+        row.querySelectorAll('input')[1].addEventListener('input', recalcTotal);
+        box.appendChild(row);
+        recalcTotal();
+      };
+      $('#nwAddItem').onclick = () => addRow();
+      addRow();
+    }
+    $('#nwSave').onclick = saveNew;
+  }
+
+  async function saveNew() {
+    const k = state.newKind;
+    const msg = $('#nwMsg');
+    const btn = $('#nwSave');
+    msg.textContent = '';
+    const date = $('#nwDate').value || todayISO();
+    const site = ($('#nwSite').value || '').trim();
+    const notes = ($('#nwNotes').value || '').trim();
+    const now = Date.now();
+    let payload, title, ref;
+    if (k === 'survey') {
+      const f = {};
+      $$('#nwBody [data-f]').forEach((inp) => {
+        const v = (inp.value || '').trim();
+        if (v) f[inp.getAttribute('data-f')] = v;
+      });
+      if (site) f.site = site;
+      if (!Object.keys(f).length && !notes) { msg.textContent = 'اكتب بيانات السجل الأول'; return; }
+      payload = { v: 1, id: 'srv-' + now.toString(36), date, f, notes, photos: [], createdAt: now, updatedAt: now };
+      title = site ? 'موقع ' + site : 'سيرفي';
+      ref = site || (f.site || '');
+    } else {
+      const items = [];
+      $$('#nwItems .row').forEach((r) => {
+        const ins = r.querySelectorAll('input');
+        const name = (ins[0].value || '').trim();
+        const amt = parseFloat((ins[1].value || '').replace(/[^0-9.\-]/g, ''));
+        const note = (ins[2].value || '').trim();
+        if (name || isFinite(amt) || note) items.push({ name: name || 'بند', amount: isFinite(amt) ? amt : 0, note });
+      });
+      const total = items.reduce((a, b) => a + (Number(b.amount) || 0), 0);
+      if (!items.length && !notes) { msg.textContent = 'ضيف بند واحد على الأقل'; return; }
+      payload = { id: 'cu-' + now.toString(36), date, ibt: ($('#nwIbt') ? $('#nwIbt').value : '') || '', site, coord: '', items, total, notes, ts: now };
+      title = 'تصفية عهدة' + (site ? ' — موقع ' + site : '');
+      ref = site;
+    }
+    btn.disabled = true;
+    try {
+      const d = await api('/api/records', { method: 'POST', body: { kind: k, id: payload.id, date, ref, title, payload } });
+      toast('اتحفظ السجل');
+      state.kind = k;
+      await goHome();
+      openRecord(d.id);
+    } catch (e) {
+      msg.textContent = e.message;
+      btn.disabled = false;
     }
   }
 
@@ -339,6 +481,7 @@
 
   /* ---------- الإدارة ---------- */
   function openAdmin() {
+    state.adminTab = 'users';
     show('scr-admin');
     $('#adWho').textContent = state.user ? (state.user.name + ' · ' + state.user.username) : '';
     paintAdminTabs();
@@ -375,12 +518,12 @@
       '<div class="field"><label>الباسورد</label>' +
       '<div class="row"><input id="nuPass" placeholder="8 حروف على الأقل"><button class="btn btn-sm btn-soft" id="nuGen">توليد</button></div>' +
       '<p class="hint" style="margin-top:6px">ابعتله اسم المستخدم والباسورد، وأول ما يدخل هيطلب منه يسجل البصمة.</p></div>' +
-      '<div class="field"><label>الصلاحية</label><select id="nuRole"><option value="coordinator">كوردينيتور</option><option value="admin">مسؤول</option></select></div>' +
+      '<div class="field"><label>الصلاحية</label><select id="nuRole"><option value="coordinator">كوردينيتور</option><option value="tech">فني</option></select></div>' +
       '<button class="btn btn-primary" id="nuSave">إنشاء الحساب</button><div class="msg" id="nuMsg"></div></div></div>' +
       '<div class="sec"><h2>الحسابات (' + users.length + ')</h2><div class="sheet" style="padding:6px 10px">' +
       '<table class="utable"><thead><tr><th>الاسم</th><th>المستخدم</th><th>بصمة</th><th>سجلات</th><th>الحالة</th><th></th></tr></thead><tbody>' +
       users.map((u) => (
-        '<tr><td><b>' + esc(u.name) + '</b><div class="hint" style="font-size:12px">' + (u.role === 'admin' ? 'مسؤول' : 'كوردينيتور') + '</div></td>' +
+        '<tr><td><b>' + esc(u.name) + '</b><div class="hint" style="font-size:12px">' + esc(ROLE_LABEL[u.role] || u.role) + '</div></td>' +
         '<td>' + esc(u.username) + '</td>' +
         '<td>' + (Number(u.passkeys) ? '<span class="badge green">' + u.passkeys + '</span>' : '<span class="badge amber">لسه</span>') + '</td>' +
         '<td>' + Number(u.perms || 0) + '</td>' +
@@ -453,13 +596,13 @@
     let users = [];
     try {
       const d = await api('/api/users');
-      users = (d.users || []).filter((u) => u.role !== 'admin');
+      users = (d.users || []).filter((u) => u.role === 'coordinator');
     } catch (e) {
       box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
       return;
     }
     if (!users.length) {
-      box.innerHTML = '<div class="empty">اعمل حساب كوردينيتور الأول من تبويب المستخدمين.</div>';
+      box.innerHTML = '<div class="empty">الصلاحيات بتتحدد للكوردينيتور بس.<br>اعمل حساب كوردينيتور الأول من تبويب المستخدمين.<br>(الفني بيشوف سجلاته هو بس، والمسؤول بيشوف الكل.)</div>';
       return;
     }
     if (!state.permsUser) state.permsUser = users[0].id;
@@ -571,6 +714,9 @@
     $('#loginForm').addEventListener('submit', doLogin);
     $('#hmOut').addEventListener('click', logout);
     $('#hmSettings').addEventListener('click', openSettings);
+    $('#hmNew').addEventListener('click', () => openNew('survey'));
+    $('#nwBack').addEventListener('click', goHome);
+    $('#hmExport').addEventListener('click', exportCurrent);
     $('#stBack').addEventListener('click', goHome);
     $('#stOut').addEventListener('click', logout);
     $('#hmAdmin').addEventListener('click', openAdmin);

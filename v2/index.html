@@ -61,12 +61,16 @@
 <section class="screen" id="scr-home">
   <div class="topbar">
     <div class="who"><b id="hmName">—</b><span id="hmRole"></span></div>
+    <button class="btn btn-sm btn-soft hidden" id="hmNew">＋ سجل جديد</button>
     <button class="btn btn-sm btn-ghost" id="hmSettings">⚙</button>
     <button class="btn btn-sm btn-soft hidden" id="hmAdmin">إدارة</button>
     <button class="btn btn-sm btn-ghost" id="hmOut">خروج</button>
   </div>
   <div class="tabs" id="hmTabs"></div>
-  <div class="search"><input id="hmSearch" placeholder="دوّر برقم الموقع أو التاريخ…"></div>
+  <div class="search" style="display:flex;gap:8px">
+    <input id="hmSearch" placeholder="دوّر برقم الموقع أو التاريخ…" style="flex:1">
+    <button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>
+  </div>
   <div class="list" id="hmList"></div>
 </section>
 
@@ -77,6 +81,15 @@
     <div class="who"><b id="rcTitle">—</b><span id="rcSub"></span></div>
   </div>
   <div id="rcBody"></div>
+</section>
+
+<!-- ===== سجل جديد ===== -->
+<section class="screen" id="scr-new">
+  <div class="topbar">
+    <button class="btn btn-sm btn-ghost" id="nwBack">رجوع</button>
+    <div class="who"><b>سجل جديد</b><span id="nwSub"></span></div>
+  </div>
+  <div id="nwBody"></div>
 </section>
 
 <!-- ===== الإعدادات ===== -->
