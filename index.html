@@ -131,16 +131,19 @@ h1,h2,h3,p{margin:0}
 .ed-btn.save{background:#1f9d55}
 .ed-stage{flex:1;position:relative;overflow:hidden;display:grid;place-items:center;touch-action:none}
 #edCanvas{display:block;touch-action:none}
-.ed-tools{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#0e182a;flex-wrap:wrap}
+.ed-tools{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;padding:8px 10px 6px;background:#0e182a}
 .tool{
-  flex:1;min-height:54px;border-radius:13px;background:rgba(255,255,255,.09);color:#fff;
-  display:flex;align-items:center;justify-content:center;gap:8px;font-weight:800;font-size:14px;
-  border:2px solid transparent;
+  min-height:52px;border-radius:13px;background:rgba(255,255,255,.09);color:#fff;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  font-weight:800;font-size:11.5px;border:2px solid transparent;padding:5px 2px;line-height:1.2;
 }
 .tool .sw{width:18px;height:18px;border-radius:6px;display:block}
 .tool.on{border-color:#fff;background:rgba(255,255,255,.18)}
 .sw.g{background:#0f9d4f}.sw.b{background:#1a6ff2}
-.tool-mini{flex:0 0 auto;min-width:74px;font-size:13px}
+.tool-mini{font-size:11.5px}
+.ed-colors{display:flex;gap:12px;justify-content:center;align-items:center;padding:2px 12px calc(10px + env(safe-area-inset-bottom));background:#0e182a}
+.ed-colors .chip{width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.35)}
+.ed-colors .chip.on{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
 
 /* ---------- export sheet ---------- */
 .sheet-wrap{position:fixed;inset:0;background:rgba(10,18,32,.45);z-index:40;display:flex;align-items:flex-end}
@@ -179,6 +182,9 @@ h1,h2,h3,p{margin:0}
 .report th,.report td{border:1px solid #cfd8e6;padding:8px 10px;text-align:right;vertical-align:top}
 .report th{background:#eef3fb;width:38%;font-weight:800;color:#123c78}
 .report td{background:#fff}
+.report .r-legend{margin-top:12px;font-size:13px;color:#123c78;display:flex;align-items:center;gap:14px}
+.report .r-legend .lg{display:inline-flex;align-items:center;gap:6px;color:#33415c}
+.report .r-legend .lg i{width:12px;height:12px;border-radius:50%;display:inline-block}
 .report .notes{margin-top:14px}
 .report .notes h2{font-size:14px;color:#123c78;margin-bottom:6px}
 .report .notes .box{border:1px solid #cfd8e6;border-radius:8px;padding:10px;min-height:64px;font-size:13.5px;white-space:pre-wrap}
@@ -189,6 +195,39 @@ h1,h2,h3,p{margin:0}
   #printRoot{display:block!important}
   @page{size:A4;margin:12mm}
 }
+
+/* ---------- lock ---------- */
+.lock{position:fixed;inset:0;z-index:100;background:linear-gradient(180deg,#0d2c56,#123c78 45%,#0b1c33);display:flex;align-items:center;justify-content:center;padding:22px;overflow-y:auto}
+.lock.hidden{display:none}
+.lock-inner{width:100%;max-width:360px;display:flex;flex-direction:column;align-items:center;gap:10px;color:#fff}
+.lock-logo{width:118px;background:#fff;border-radius:18px;padding:10px;box-shadow:0 12px 30px rgba(0,0,0,.3)}
+.lock-title{font-size:19px;font-weight:900;margin-top:4px;text-align:center}
+.lock-sub{font-size:13px;color:#b9cbe6;text-align:center;line-height:1.6;min-height:20px}
+.dots{display:flex;gap:14px;margin:8px 0 2px}
+.dots i{width:16px;height:16px;border-radius:50%;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.5)}
+.dots i.on{background:#fff;border-color:#fff}
+.dots.shake{animation:shake .34s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;width:100%;margin-top:6px;direction:ltr}
+.key{height:58px;border-radius:16px;background:rgba(255,255,255,.10);color:#fff;font-size:22px;font-weight:800;border:1px solid rgba(255,255,255,.14)}
+.key:active{background:rgba(255,255,255,.24)}
+.key.blank{background:transparent;border-color:transparent}
+.key.del{font-size:17px;background:rgba(255,255,255,.06)}
+.lock-link{color:#cfe0f8;font-size:13.5px;font-weight:700;margin-top:6px;text-decoration:underline}
+.lock-msg{color:#ffd2d2;font-size:13px;font-weight:700;min-height:18px;text-align:center}
+.panel{background:#fff;color:#101a2b;border-radius:18px;padding:16px;width:100%;max-width:360px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.panel h4{margin:0 0 6px;font-size:16.5px;font-weight:900;color:#123c78}
+.panel p{margin:0 0 10px;font-size:12.5px;color:#6b7789;line-height:1.7}
+.panel input{width:100%;height:52px;border:1.5px solid #dbe3ef;border-radius:12px;padding:0 12px;font-size:19px;letter-spacing:7px;text-align:center;font-weight:800;margin-bottom:10px;outline:none}
+.panel .row{display:flex;gap:8px}
+.panel .wipe{margin:14px auto 0;font-size:11.5px;color:#a3aebd;text-decoration:underline;display:block;text-align:center;background:none;border:0}
+.code{font-size:30px;font-weight:900;letter-spacing:9px;background:#fff;color:#123c78;border-radius:14px;padding:12px 16px;margin:4px 0 10px;text-align:center}
+/* ---------- text dialog ---------- */
+.txtdlg{position:fixed;inset:0;z-index:70;background:rgba(10,18,32,.62);display:flex;align-items:center;justify-content:center;padding:18px}
+.txtbox{background:#fff;border-radius:18px;padding:16px;width:100%;max-width:380px}
+.txtbox h4{margin:0 0 8px;font-size:16px;color:#123c78;font-weight:900}
+.txtbox textarea{width:100%;min-height:84px;border:1.5px solid #dbe3ef;border-radius:12px;padding:10px;font-size:16px;margin-bottom:10px;outline:none}
+.txtbox .row{display:flex;gap:8px}
 </style>
 </head>
 <body>
@@ -295,10 +334,47 @@ h1,h2,h3,p{margin:0}
   </div>
   <div class="ed-stage" id="edStage"><canvas id="edCanvas"></canvas></div>
   <div class="ed-tools">
-    <button class="tool on" data-color="green"><span class="sw g"></span>مسار إيرث</button>
-    <button class="tool" data-color="blue"><span class="sw b"></span>مسار داتا</button>
+    <button class="tool on" data-tool="arrow" data-color="green"><span class="sw g"></span>مسار إيرث</button>
+    <button class="tool" data-tool="arrow" data-color="blue"><span class="sw b"></span>مسار داتا</button>
+    <button class="tool" data-tool="line"><span class="sw" style="background:#e0342b"></span>رسم حر</button>
+    <button class="tool" data-tool="rect"><span class="sw" style="background:#f5c518"></span>مستطيل</button>
+    <button class="tool" data-tool="text"><span class="sw" style="background:#fff"></span>نص</button>
+    <button class="tool" data-tool="ladder"><span class="sw" style="background:#c9d0d8"></span>سلم</button>
+    <button class="tool" data-tool="pole"><span class="sw" style="background:#b9c2cc"></span>بولة</button>
     <button class="tool tool-mini" id="edUndo"><span class="ic" data-i="undo"></span>تراجع</button>
     <button class="tool tool-mini" id="edClear"><span class="ic" data-i="trash"></span>مسح</button>
+  </div>
+  <div class="ed-colors hidden" id="edColors">
+    <button class="chip on" data-c="#e0342b" style="background:#e0342b"></button>
+    <button class="chip" data-c="#f5c518" style="background:#f5c518"></button>
+    <button class="chip" data-c="#ffffff" style="background:#ffffff"></button>
+    <button class="chip" data-c="#111827" style="background:#111827"></button>
+  </div>
+</div>
+
+
+<!-- ============ LOCK ============ -->
+<div class="lock hidden" id="lock">
+  <div class="lock-inner" id="lockInner">
+    <img class="lock-logo" id="lockLogo" alt="IBTIKAR">
+    <div class="lock-title" id="lockTitle">اختار رقم سري</div>
+    <div class="lock-sub" id="lockSub">٤ أرقام تحفظها في دماغك</div>
+    <div class="dots" id="lockDots"><i></i><i></i><i></i><i></i></div>
+    <div class="lock-msg" id="lockMsg"></div>
+    <div class="keypad" id="keypad"></div>
+    <button class="lock-link hidden" id="lockForgotBtn">نسيت الرقم؟</button>
+  </div>
+  <div class="panel hidden" id="lockPanel"></div>
+</div>
+
+<div class="txtdlg hidden" id="txtDlg">
+  <div class="txtbox">
+    <h4>اكتب النص</h4>
+    <textarea id="txtInput" placeholder="مثال: هنا هنتفتح كذا"></textarea>
+    <div class="row">
+      <button class="btn btn-ghost" id="txtCancel">إلغاء</button>
+      <button class="btn btn-primary" id="txtOk">تمام</button>
+    </div>
   </div>
 </div>
 
@@ -350,6 +426,7 @@ const ICONS = {
   trash:'<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 14h10l1-14"/>',
   undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 0 14H8"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  back:'<path d="M21 6H10L3 12l7 6h11a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1z"/><path d="M15 9l-5 6M10 9l5 6"/>',
   "chev-left":'<path d="M15 5l-7 7 7 7"/>',
   "chev-right":'<path d="M9 5l7 7-7 7"/>',
   dots:'<circle cx="12" cy="5" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.7" fill="currentColor" stroke="none"/>'
@@ -488,8 +565,14 @@ function normalize(sv){
   o.date = typeof o.date === "string" ? o.date : "";
   o.photos = (Array.isArray(o.photos) ? o.photos : [])
     .filter(p => p && typeof p.src === "string" && p.src)
-    .map(p => ({id:p.id || uid("ph"), src:p.src, w:p.w||0, h:p.h||0,
-                arrows:Array.isArray(p.arrows) ? p.arrows.filter(a => a && typeof a.x1==="number") : []}));
+    .map(p => {
+      let marks = Array.isArray(p.marks) ? p.marks : [];
+      if(!marks.length && Array.isArray(p.arrows)){
+        marks = p.arrows.filter(a => a && typeof a.x1 === "number")
+          .map(a => ({t:"arrow", c:a.c, x1:a.x1, y1:a.y1, x2:a.x2, y2:a.y2}));
+      }
+      return {id:p.id || uid("ph"), src:p.src, w:p.w||0, h:p.h||0, marks:marks};
+    });
   if(!o.id) o.id = uid("srv");
   return o;
 }
@@ -505,7 +588,7 @@ function refreshThumbs(){
   thumbT = setTimeout(async () => {
     if(!cur) return;
     for(const p of cur.photos){
-      if(p._thumb || !(p.arrows && p.arrows.length)) continue;
+      if(p._thumb || !(p.marks && p.marks.length)) continue;
       p._thumb = await makeThumb(p);
     }
     if(cur) renderPhotos();
@@ -638,11 +721,14 @@ function renderPhotos(){
     del.type = "button"; del.className = "del"; del.innerHTML = icon("x"); del.setAttribute("aria-label","حذف الصورة");
     del.addEventListener("click", ev => { ev.stopPropagation(); removePhoto(i); });
     d.appendChild(del);
-    if(p.arrows && p.arrows.length){
+    if(p.marks && p.marks.length){
       const tag = document.createElement("div"); tag.className = "arrows-tag";
-      const hasG = p.arrows.some(a => a.c === "green"), hasB = p.arrows.some(a => a.c === "blue");
-      if(hasG){ const s = document.createElement("span"); s.className = "dot"; s.style.background = GREEN; tag.appendChild(s); }
-      if(hasB){ const s = document.createElement("span"); s.className = "dot"; s.style.background = BLUE; tag.appendChild(s); }
+      const seen = [];
+      p.marks.forEach(m => { const c = m.c || "green"; if(seen.indexOf(c) < 0) seen.push(c); });
+      seen.slice(0, 3).forEach(c => {
+        const s = document.createElement("span"); s.className = "dot";
+        s.style.background = colorOf(c); tag.appendChild(s);
+      });
       d.appendChild(tag);
     }
     d.addEventListener("click", () => openEditor(i));
@@ -763,36 +849,282 @@ async function deleteCurrent(){
   cur = null; goHome(); toast("تم حذف السيرفي");
 }
 
-/* =====================  رسم الأسهم  ===================== */
+/* =====================  رسم العلامات  ===================== */
+const PATH_GREEN = "#0f9d4f", PATH_BLUE = "#1a6ff2";
+const DRAW_COLORS = ["#e0342b", "#f5c518", "#ffffff", "#111827"];
+function colorOf(c){ return c === "green" ? PATH_GREEN : c === "blue" ? PATH_BLUE : (c || PATH_GREEN); }
+
 function drawArrow(ctx, x1, y1, x2, y2, col, lw){
   const dx = x2 - x1, dy = y2 - y1;
   const len = Math.hypot(dx, dy);
   if(len < 2) return;
   const ang = Math.atan2(dy, dx);
-  const head = Math.min(len * 0.5, Math.max(lw * 4.2, len * 0.18));
+  const head = Math.max(lw * 3.4, Math.min(len * 0.34, lw * 6.5));
   const sx = x2 - Math.cos(ang) * head * 0.86, sy = y2 - Math.sin(ang) * head * 0.86;
   ctx.save();
   ctx.lineCap = "round"; ctx.lineJoin = "round";
-  ctx.shadowColor = "rgba(255,255,255,0.95)";
-  ctx.shadowBlur = Math.max(2, lw * 1.7);
+  ctx.shadowColor = "rgba(255,255,255,0.95)"; ctx.shadowBlur = Math.max(2, lw * 1.7);
   ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(sx, sy); ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(x2, y2);
   ctx.lineTo(x2 - Math.cos(ang - 0.42) * head, y2 - Math.sin(ang - 0.42) * head);
   ctx.lineTo(x2 - Math.cos(ang + 0.42) * head, y2 - Math.sin(ang + 0.42) * head);
-  ctx.closePath();
-  ctx.fill();
+  ctx.closePath(); ctx.fill();
   ctx.restore();
 }
-function drawArrows(ctx, arrows, imgW, imgH, scale, dx, dy){
-  if(!arrows || !arrows.length) return;
-  const lw = Math.max(2.6, Math.max(imgW, imgH) * scale * 0.0068);
-  arrows.forEach(a => {
-    const col = a.c === "blue" ? BLUE : GREEN;
-    drawArrow(ctx, a.x1 * imgW * scale + dx, a.y1 * imgH * scale + dy,
-                   a.x2 * imgW * scale + dx, a.y2 * imgH * scale + dy, col, lw);
+function drawLadder(ctx, cx, top, h, lw){
+  const w = h * 0.30, x0 = cx - w / 2;
+  const rail = Math.max(2, w * 0.13);
+  const g = ctx.createLinearGradient(x0, 0, x0 + w, 0);
+  g.addColorStop(0, "#f4f6f8"); g.addColorStop(0.28, "#cfd5dc");
+  g.addColorStop(0.55, "#a7b0bb"); g.addColorStop(0.75, "#d9dee4"); g.addColorStop(1, "#eef1f4");
+  ctx.save();
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  ctx.shadowColor = "rgba(0,0,0,0.35)"; ctx.shadowBlur = Math.max(2, lw * 1.2);
+  ctx.strokeStyle = "rgba(48,56,68,0.65)"; ctx.lineWidth = rail + Math.max(1.5, lw * 0.35);
+  ctx.beginPath(); ctx.moveTo(x0, top); ctx.lineTo(x0, top + h);
+  ctx.moveTo(x0 + w, top); ctx.lineTo(x0 + w, top + h); ctx.stroke();
+  ctx.strokeStyle = g; ctx.lineWidth = rail;
+  ctx.beginPath(); ctx.moveTo(x0, top); ctx.lineTo(x0, top + h);
+  ctx.moveTo(x0 + w, top); ctx.lineTo(x0 + w, top + h); ctx.stroke();
+  const rungs = 7, step = h / (rungs + 1);
+  ctx.strokeStyle = "rgba(48,56,68,0.55)"; ctx.lineWidth = Math.max(2.5, rail * 0.85) + Math.max(1.2, lw * 0.3);
+  for(let i = 1; i <= rungs; i++){
+    const y = top + step * i;
+    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + w, y); ctx.stroke();
+  }
+  ctx.strokeStyle = g; ctx.lineWidth = Math.max(2.5, rail * 0.85);
+  for(let i = 1; i <= rungs; i++){
+    const y = top + step * i;
+    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + w, y); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawPole(ctx, cx, top, h, lw){
+  const w = h * 0.12;
+  const g = ctx.createLinearGradient(cx - w, 0, cx + w, 0);
+  g.addColorStop(0, "#f2f4f6"); g.addColorStop(0.35, "#c3cad2");
+  g.addColorStop(0.62, "#98a2ad"); g.addColorStop(1, "#dfe4ea");
+  ctx.save();
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.shadowColor = "rgba(0,0,0,0.35)"; ctx.shadowBlur = Math.max(2, lw);
+  ctx.strokeStyle = "rgba(45,53,64,0.6)"; ctx.lineWidth = Math.max(3, w * 0.9 + 2);
+  ctx.beginPath(); ctx.moveTo(cx, top + h); ctx.lineTo(cx, top + h * 0.08); ctx.stroke();
+  ctx.strokeStyle = g; ctx.lineWidth = Math.max(2, w * 0.9);
+  ctx.beginPath(); ctx.moveTo(cx, top + h); ctx.lineTo(cx, top + h * 0.08); ctx.stroke();
+  const arm = h * 0.16;
+  ctx.strokeStyle = "rgba(45,53,64,0.55)"; ctx.lineWidth = Math.max(2.5, w * 0.5 + 1.5);
+  ctx.beginPath(); ctx.moveTo(cx - arm, top + h * 0.16); ctx.lineTo(cx + arm, top + h * 0.16); ctx.stroke();
+  ctx.strokeStyle = g; ctx.lineWidth = Math.max(1.8, w * 0.5);
+  ctx.beginPath(); ctx.moveTo(cx - arm, top + h * 0.16); ctx.lineTo(cx + arm, top + h * 0.16); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, top + h * 0.05, Math.max(3, h * 0.035), 0, Math.PI * 2);
+  ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = "rgba(45,53,64,0.6)"; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.restore();
+}
+function legendItems(marks){
+  let g = false, b = false;
+  (marks || []).forEach(m => { if(m.c === "green") g = true; else if(m.c === "blue") b = true; });
+  const out = [];
+  if(g) out.push({c:PATH_GREEN, t:"إيرث"});
+  if(b) out.push({c:PATH_BLUE, t:"داتا"});
+  return out;
+}
+function drawLegend(ctx, marks, imgW, imgH, scale, dx, dy){
+  const items = legendItems(marks);
+  if(!items.length) return;
+  const fs = Math.max(10, imgH * scale * 0.026);
+  const pad = fs * 0.6, sw = fs * 0.85, gap = fs * 0.5, rowH = fs * 1.6;
+  ctx.save();
+  ctx.font = "800 " + fs + "px Cairo, Tajawal, 'Noto Naskh Arabic', system-ui, sans-serif";
+  let wMax = 0;
+  items.forEach(it => { wMax = Math.max(wMax, ctx.measureText(it.t).width); });
+  const boxW = pad * 2 + sw + gap + wMax;
+  const boxH = pad * 2 + rowH * items.length - (rowH - fs * 1.2);
+  const x0 = dx + imgW * scale * 0.025, y0 = dy + imgH * scale * 0.025, r = fs * 0.55;
+  ctx.beginPath();
+  ctx.moveTo(x0 + r, y0); ctx.lineTo(x0 + boxW - r, y0);
+  ctx.quadraticCurveTo(x0 + boxW, y0, x0 + boxW, y0 + r);
+  ctx.lineTo(x0 + boxW, y0 + boxH - r);
+  ctx.quadraticCurveTo(x0 + boxW, y0 + boxH, x0 + boxW - r, y0 + boxH);
+  ctx.lineTo(x0 + r, y0 + boxH);
+  ctx.quadraticCurveTo(x0, y0 + boxH, x0, y0 + boxH - r);
+  ctx.lineTo(x0, y0 + r);
+  ctx.quadraticCurveTo(x0, y0, x0 + r, y0);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.fill();
+  ctx.strokeStyle = "rgba(16,26,43,0.18)"; ctx.lineWidth = Math.max(1, fs * 0.08); ctx.stroke();
+  items.forEach((it, i) => {
+    const cy = y0 + pad + fs * 0.78 + i * rowH;
+    ctx.beginPath(); ctx.arc(x0 + pad + sw / 2, cy, sw / 2, 0, Math.PI * 2);
+    ctx.fillStyle = it.c; ctx.fill();
+    ctx.fillStyle = "#101a2b"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(it.t, x0 + pad + sw + gap, cy);
   });
+  ctx.restore();
+}
+function drawMarks(ctx, marks, imgW, imgH, scale, dx, dy, opt){
+  if(!marks || !marks.length) return;
+  const lw = Math.max(2.6, Math.max(imgW, imgH) * scale * 0.0068);
+  const X = v => v * imgW * scale + dx, Y = v => v * imgH * scale + dy;
+  marks.forEach(m => {
+    const col = colorOf(m.c);
+    if(m.t === "arrow"){
+      drawArrow(ctx, X(m.x1), Y(m.y1), X(m.x2), Y(m.y2), col, lw);
+    } else if(m.t === "line"){
+      if(!m.pts || m.pts.length < 2) return;
+      ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.shadowColor = "rgba(255,255,255,0.9)"; ctx.shadowBlur = Math.max(2, lw * 1.5);
+      ctx.strokeStyle = col; ctx.lineWidth = lw * 0.85;
+      ctx.beginPath(); ctx.moveTo(X(m.pts[0][0]), Y(m.pts[0][1]));
+      for(let i = 1; i < m.pts.length; i++) ctx.lineTo(X(m.pts[i][0]), Y(m.pts[i][1]));
+      ctx.stroke(); ctx.restore();
+    } else if(m.t === "rect"){
+      const x1 = X(Math.min(m.x1, m.x2)), y1 = Y(Math.min(m.y1, m.y2));
+      const w = Math.abs(X(m.x2) - X(m.x1)), h = Math.abs(Y(m.y2) - Y(m.y1));
+      ctx.save(); ctx.lineJoin = "round";
+      ctx.shadowColor = "rgba(255,255,255,0.9)"; ctx.shadowBlur = Math.max(2, lw * 1.5);
+      ctx.strokeStyle = col; ctx.lineWidth = lw;
+      ctx.strokeRect(x1, y1, w, h); ctx.restore();
+    } else if(m.t === "text"){
+      const fs = Math.max(9, (m.size || 0.05) * imgH * scale);
+      ctx.save();
+      ctx.font = "800 " + fs + "px Cairo, Tajawal, 'Noto Naskh Arabic', system-ui, sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+      ctx.shadowColor = "rgba(0,0,0,0.55)"; ctx.shadowBlur = Math.max(3, fs * 0.22);
+      const lines = String(m.s || "").split("\n");
+      lines.forEach((ln, i) => {
+        const yy = Y(m.y) + (i - (lines.length - 1) / 2) * fs * 1.25;
+        ctx.lineWidth = Math.max(2, fs * 0.22);
+        ctx.strokeStyle = "rgba(0,0,0,0.45)"; ctx.strokeText(ln, X(m.x), yy);
+        ctx.fillStyle = col; ctx.fillText(ln, X(m.x), yy);
+      });
+      ctx.restore();
+    } else if(m.t === "tag"){
+      const c0 = ptToCanvas(m.x, m.y), rr = (m.r || 0.035) * ed.img.height * ed.view.scale;
+      if(Math.hypot(c0.x - p.x, c0.y - p.y) < Math.max(26, rr * 1.5)) return i;
+    } else if(m.t === "ladder"){
+      drawLadder(ctx, X(m.x), Y(m.y), (m.h || 0.22) * imgH * scale, lw);
+    } else if(m.t === "pole"){
+      drawPole(ctx, X(m.x), Y(m.y), (m.h || 0.3) * imgH * scale, lw);
+    } else if(m.t === "tag"){
+      const R = Math.max(7, (m.r || 0.035) * imgH * scale);
+      ctx.save();
+      ctx.shadowColor = "rgba(255,255,255,0.95)"; ctx.shadowBlur = Math.max(3, R * 0.35);
+      ctx.beginPath(); ctx.arc(X(m.x), Y(m.y), R, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(3.5, R * 0.52); ctx.strokeStyle = col; ctx.stroke();
+      ctx.restore();
+    }
+  });
+  if(opt && opt.handles && opt.sel >= 0 && marks[opt.sel]){
+    const m = marks[opt.sel];
+    const pts = handlePoints(m);
+    ctx.save();
+    pts.forEach(pt => {
+      ctx.beginPath(); ctx.arc(X(pt[0]), Y(pt[1]), 9, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,0.95)"; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = "#1c56a8"; ctx.stroke();
+      ctx.beginPath(); ctx.arc(X(pt[0]), Y(pt[1]), 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = "#1c56a8"; ctx.fill();
+    });
+    const sh = sizeHandlePoint(m);
+    const sx = X(sh[0]), sy = Y(sh[1]);
+    ctx.beginPath(); ctx.arc(sx, sy, 11, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(28,86,168,0.95)"; ctx.fill();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = "#fff"; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx - 5, sy); ctx.lineTo(sx + 5, sy);
+    ctx.moveTo(sx, sy - 5); ctx.lineTo(sx, sy + 5);
+    ctx.lineWidth = 2.2; ctx.strokeStyle = "#fff"; ctx.stroke();
+    ctx.restore();
+  }
+}
+function handlePoints(m){
+  if(m.t === "arrow") return [[m.x1, m.y1], [m.x2, m.y2]];
+  if(m.t === "rect") return [[m.x1, m.y1], [m.x2, m.y1], [m.x2, m.y2], [m.x1, m.y2]];
+  if(m.t === "line") return m.pts && m.pts.length ? [m.pts[0], m.pts[m.pts.length - 1]] : [];
+  if(m.t === "ladder") return [[m.x, m.y], [m.x, m.y + (m.h || 0.22)]];
+  if(m.t === "pole") return [[m.x, m.y], [m.x, m.y + (m.h || 0.3)]];
+  if(m.t === "tag") return [[m.x, m.y]];
+  if(m.t === "text") return [[m.x, m.y]];
+  return [];
+}
+
+function bboxOf(m, imgAspect){
+  const ar = imgAspect || 1;
+  if(m.t === "arrow" || m.t === "rect"){
+    return {x1:Math.min(m.x1, m.x2), y1:Math.min(m.y1, m.y2), x2:Math.max(m.x1, m.x2), y2:Math.max(m.y1, m.y2)};
+  }
+  if(m.t === "line"){
+    const xs = m.pts.map(p => p[0]), ys = m.pts.map(p => p[1]);
+    return {x1:Math.min.apply(null, xs), y1:Math.min.apply(null, ys), x2:Math.max.apply(null, xs), y2:Math.max.apply(null, ys)};
+  }
+  if(m.t === "text"){
+    const fs = m.size || 0.05, len = Math.max(2, String(m.s || "").length);
+    const w = len * fs * 0.55 / ar, h = fs * 1.2;
+    return {x1:m.x - w / 2, y1:m.y - h / 2, x2:m.x + w / 2, y2:m.y + h / 2};
+  }
+  if(m.t === "ladder"){
+    const h = m.h || 0.22, w = h * 0.30 / ar;
+    return {x1:m.x - w / 2, y1:m.y, x2:m.x + w / 2, y2:m.y + h};
+  }
+  if(m.t === "pole"){
+    const h = m.h || 0.3, w = h * 0.16 / ar;
+    return {x1:m.x - w / 2, y1:m.y, x2:m.x + w / 2, y2:m.y + h};
+  }
+  if(m.t === "tag"){
+    const r = m.r || 0.035;
+    return {x1:m.x - r / ar, y1:m.y - r, x2:m.x + r / ar, y2:m.y + r};
+  }
+  return {x1:0, y1:0, x2:0, y2:0};
+}
+function imgAspect(){ return ed.img ? (ed.img.height / ed.img.width) : 1; }
+function sizeHandlePoint(m){
+  const b = bboxOf(m, imgAspect());
+  return [b.x2, b.y2];
+}
+function scaleMark(m, k, cx, cy){
+  k = Math.max(0.2, Math.min(6, k));
+  if(m.t === "arrow" || m.t === "rect"){
+    m.x1 = cx + (m.x1 - cx) * k; m.y1 = cy + (m.y1 - cy) * k;
+    m.x2 = cx + (m.x2 - cx) * k; m.y2 = cy + (m.y2 - cy) * k;
+  } else if(m.t === "line"){
+    m.pts = m.pts.map(p => [cx + (p[0] - cx) * k, cy + (p[1] - cy) * k]);
+  } else if(m.t === "text"){
+    m.size = Math.max(0.012, Math.min(0.3, (m.size || 0.05) * k));
+  } else if(m.t === "tag"){
+    m.r = Math.max(0.012, Math.min(0.25, (m.r || 0.035) * k));
+  } else {
+    m.h = Math.max(0.05, Math.min(1.2, (m.h || 0.22) * k));
+  }
+}
+function clamp01(v){ return Math.max(0, Math.min(1, v)); }
+function clampMark(m){
+  if(m.t === "arrow" || m.t === "rect"){
+    m.x1 = clamp01(m.x1); m.y1 = clamp01(m.y1); m.x2 = clamp01(m.x2); m.y2 = clamp01(m.y2);
+  } else if(m.t === "line"){
+    m.pts = m.pts.map(p => [clamp01(p[0]), clamp01(p[1])]);
+  } else if(m.t === "text"){
+    m.x = clamp01(m.x); m.y = clamp01(m.y);
+  } else {
+    m.x = clamp01(m.x); m.y = clamp01(m.y);
+    if(m.h) m.h = Math.max(0.05, Math.min(1.2, m.h));
+  }
+}
+
+function moveMark(m, dxn, dyn){
+  if(m.t === "arrow" || m.t === "rect"){ m.x1 += dxn; m.y1 += dyn; m.x2 += dxn; m.y2 += dyn; }
+  else if(m.t === "line"){ m.pts = m.pts.map(p => [p[0] + dxn, p[1] + dyn]); }
+  else { m.x += dxn; m.y += dyn; }
+}
+function snapEnd(x1, y1, x2, y2){
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy);
+  if(len < 1e-6) return {x:x2, y:y2};
+  let ang = Math.atan2(dy, dx) * 180 / Math.PI;
+  const n45 = Math.round(ang / 45) * 45;
+  const diff45 = Math.abs(ang - n45);
+  let target = (n45 % 90 !== 0 && diff45 <= 11) ? n45 : Math.round(ang / 90) * 90;
+  const r = target * Math.PI / 180;
+  return {x:x1 + Math.cos(r) * len, y:y1 + Math.sin(r) * len};
 }
 async function makeThumb(p){
   try {
@@ -804,39 +1136,33 @@ async function makeThumb(p){
     const ctx = c.getContext("2d");
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
     ctx.drawImage(img, 0, 0, c.width, c.height);
-    drawArrows(ctx, p.arrows || [], w, h, sc, 0, 0);
+    drawMarks(ctx, p.marks || [], w, h, sc, 0, 0);
+    drawLegend(ctx, p.marks || [], w, h, sc, 0, 0);
     return c.toDataURL("image/jpeg", 0.62);
   } catch(e){ return p.src; }
 }
 
 /* =====================  المحرر  ===================== */
-const ed = {idx:-1, img:null, arrows:[], color:"green", view:{scale:1,dx:0,dy:0,w:1,h:1,dpr:1}, drag:null, dirty:false};
+const ptrs = new Map();
+const ed = {idx:-1, img:null, marks:[], tool:"arrow", color:"green", drawColor:"#e0342b", pinch:null,
+            view:{scale:1,dx:0,dy:0,w:1,h:1,dpr:1}, drag:null, sel:-1, dirty:false, textAt:null};
 
 async function openEditor(i){
   const p = cur && cur.photos[i];
   if(!p) return;
-  ed.idx = i; ed.arrows = clone(p.arrows || []); ed.color = "green"; ed.drag = null; ed.img = null; ed.dirty = false;
+  ed.idx = i; ed.marks = clone(p.marks || []); ed.tool = "arrow"; ed.color = "green";
+  ed.drawColor = "#e0342b"; ed.drag = null; ed.sel = -1; ed.dirty = false; ed.img = null;
   setToolUI();
   $("edTitle").textContent = "صورة " + toAr(i + 1);
   $("editor").classList.remove("hidden");
-  try {
-    ed.img = await loadSrc(p.src);
-  } catch(e){
-    $("editor").classList.add("hidden");
-    toast("الصورة مااتفتحتش");
-    return;
-  }
-  layoutEditor();
-  edDraw();
+  try { ed.img = await loadSrc(p.src); }
+  catch(e){ $("editor").classList.add("hidden"); toast("الصورة مااتفتحتش"); return; }
+  layoutEditor(); edDraw();
 }
 function closeEditor(){
   $("editor").classList.add("hidden");
-  ed.img = null; ed.arrows = []; ed.drag = null; ed.idx = -1;
-  edDrawClear();
-}
-function edDrawClear(){
-  const cv = $("edCanvas");
-  try { cv.getContext("2d").clearRect(0, 0, cv.width, cv.height); } catch(e){}
+  ed.img = null; ed.marks = []; ed.drag = null; ed.idx = -1; ed.sel = -1; ed.pinch = null; ptrs.clear();
+  const cv = $("edCanvas"); try { cv.getContext("2d").clearRect(0, 0, cv.width, cv.height); } catch(e){}
 }
 function layoutEditor(){
   const stage = $("edStage"), cv = $("edCanvas"), img = ed.img;
@@ -859,36 +1185,94 @@ function edDraw(){
   ctx.fillStyle = "#0a1220"; ctx.fillRect(0, 0, v.w, v.h);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, v.dx, v.dy, img.width * v.scale, img.height * v.scale);
-  drawArrows(ctx, ed.arrows, img.width, img.height, v.scale, v.dx, v.dy);
-  if(ed.drag && ed.drag.moved){
-    drawArrows(ctx, [{x1:ed.drag.x1, y1:ed.drag.y1, x2:ed.drag.x2, y2:ed.drag.y2, c:ed.color}],
-               img.width, img.height, v.scale, v.dx, v.dy);
-  }
+  const live = ed.marks.concat(ed.drag && ed.drag.preview ? [ed.drag.preview] : []);
+  drawMarks(ctx, live, img.width, img.height, v.scale, v.dx, v.dy, {handles:true, sel:ed.sel});
+  drawLegend(ctx, live, img.width, img.height, v.scale, v.dx, v.dy);
 }
 function evtToNorm(e){
   const cv = $("edCanvas"), r = cv.getBoundingClientRect(), v = ed.view, img = ed.img;
   const cx = e.clientX - r.left, cy = e.clientY - r.top;
-  const x = (cx - v.dx) / (img.width * v.scale);
-  const y = (cy - v.dy) / (img.height * v.scale);
-  return {x:Math.max(0, Math.min(1, x)), y:Math.max(0, Math.min(1, y))};
+  return {x:Math.max(0, Math.min(1, (cx - v.dx) / (img.width * v.scale))),
+          y:Math.max(0, Math.min(1, (cy - v.dy) / (img.height * v.scale)))};
+}
+function canvasPt(e){
+  const cv = $("edCanvas"), r = cv.getBoundingClientRect();
+  return {x:e.clientX - r.left, y:e.clientY - r.top};
+}
+function ptToCanvas(x, y){
+  const v = ed.view, img = ed.img;
+  return {x:x * img.width * v.scale + v.dx, y:y * img.height * v.scale + v.dy};
+}
+function hitSizeHandle(e){
+  if(ed.sel < 0 || !ed.marks[ed.sel]) return false;
+  const p = canvasPt(e), sh = sizeHandlePoint(ed.marks[ed.sel]);
+  const c = ptToCanvas(sh[0], sh[1]);
+  return Math.hypot(c.x - p.x, c.y - p.y) < 30;
+}
+function hitHandle(e){
+  if(ed.sel < 0 || !ed.marks[ed.sel]) return -1;
+  const p = canvasPt(e), pts = handlePoints(ed.marks[ed.sel]);
+  for(let i = 0; i < pts.length; i++){
+    const c = ptToCanvas(pts[i][0], pts[i][1]);
+    if(Math.hypot(c.x - p.x, c.y - p.y) < 26) return i;
+  }
+  return -1;
+}
+function hitMark(e){
+  const p = canvasPt(e), img = ed.img;
+  for(let i = ed.marks.length - 1; i >= 0; i--){
+    const m = ed.marks[i];
+    const pts = handlePoints(m).map(q => ptToCanvas(q[0], q[1]));
+    if(m.t === "arrow" && pts.length === 2){
+      if(distToSeg(p, pts[0], pts[1]) < 22) return i;
+    } else if(m.t === "rect" && pts.length === 4){
+      for(let k = 0; k < 4; k++) if(distToSeg(p, pts[k], pts[(k + 1) % 4]) < 22) return i;
+    } else if(m.t === "ladder"){
+      const a = ptToCanvas(m.x - 0.05, m.y), b = ptToCanvas(m.x + 0.05, m.y + (m.h || 0.22));
+      if(p.x > a.x - 18 && p.x < b.x + 18 && p.y > a.y - 12 && p.y < b.y + 12) return i;
+    } else if(pts.length && Math.hypot(pts[0].x - p.x, pts[0].y - p.y) < 34){
+      return i;
+    }
+  }
+  return -1;
+}
+function distToSeg(p, a, b){
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const L = dx * dx + dy * dy;
+  let t = L ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / L : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
 function setToolUI(){
-  document.querySelectorAll(".ed-tools .tool[data-color]").forEach(b => {
-    b.classList.toggle("on", b.getAttribute("data-color") === ed.color);
+  document.querySelectorAll(".ed-tools .tool[data-tool]").forEach(b => {
+    const t = b.getAttribute("data-tool");
+    const c = b.getAttribute("data-color");
+    const on = (ed.tool === t) && ((t !== "arrow" && t !== "tag") || c === ed.color);
+    b.classList.toggle("on", on);
+  });
+  const showColors = (ed.tool === "line" || ed.tool === "rect" || ed.tool === "text");
+  $("edColors").classList.toggle("hidden", !showColors);
+  document.querySelectorAll("#edColors .chip").forEach(ch => {
+    ch.classList.toggle("on", ch.getAttribute("data-c") === ed.drawColor);
   });
 }
 async function saveEditor(){
   if(ed.idx < 0 || !cur) return closeEditor();
   const p = cur.photos[ed.idx];
   if(!p) return closeEditor();
-  p.arrows = clone(ed.arrows);
+  p.marks = clone(ed.marks);
   p._thumb = await makeThumb(p);
   ed.dirty = false;
   const idx = ed.idx;
-  renderPhotos();
-  closeEditor();
+  renderPhotos(); closeEditor();
   await saveSurvey(cur);
-  toast(idx >= 0 ? "تم حفظ التعديل على صورة " + toAr(idx + 1) : "تم الحفظ");
+  toast("تم حفظ التعديل على صورة " + toAr(idx + 1));
+}
+function askText(at){
+  ed.textAt = at;
+  $("txtInput").value = "";
+  $("txtDlg").classList.remove("hidden");
+  setTimeout(() => { try { $("txtInput").focus(); } catch(e){} }, 120);
 }
 function bindEditor(){
   const cv = $("edCanvas");
@@ -896,45 +1280,350 @@ function bindEditor(){
     if(!ed.img) return;
     e.preventDefault();
     try { cv.setPointerCapture(e.pointerId); } catch(err){}
+    ptrs.set(e.pointerId, canvasPt(e));
+    if(ptrs.size === 2){
+      const arr = Array.from(ptrs.values());
+      const mi = ed.sel >= 0 ? ed.sel : ed.marks.length - 1;
+      if(mi >= 0 && ed.marks[mi]){
+        ed.sel = mi;
+        const m = ed.marks[mi], b = bboxOf(m, imgAspect());
+        ed.pinch = {d0:Math.max(16, Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y)),
+                    orig:clone(m), cx:(b.x1 + b.x2) / 2, cy:(b.y1 + b.y2) / 2};
+        ed.drag = null; edDraw();
+      }
+      return;
+    }
+    if(hitSizeHandle(e)){
+      const m = ed.marks[ed.sel], b = bboxOf(m, imgAspect());
+      const c = ptToCanvas((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2), p0 = canvasPt(e);
+      ed.drag = {mode:"scale", id:e.pointerId, mark:m, orig:clone(m),
+                 cx:(b.x1 + b.x2) / 2, cy:(b.y1 + b.y2) / 2,
+                 d0:Math.max(12, Math.hypot(p0.x - c.x, p0.y - c.y))};
+      edDraw(); return;
+    }
+    const h = hitHandle(e);
+    if(h >= 0 && ed.sel >= 0){
+      ed.drag = {mode:"handle", h:h, id:e.pointerId, mark:ed.marks[ed.sel], start:evtToNorm(e)};
+      edDraw(); return;
+    }
+    if(ed.tool === "text"){ askText(evtToNorm(e)); return; }
+    if(ed.tool === "ladder"){
+      const p = evtToNorm(e);
+      ed.marks.push({t:"ladder", x:p.x, y:p.y - 0.11, h:0.22});
+      ed.sel = ed.marks.length - 1; ed.dirty = true; edDraw(); return;
+    }
+    if(ed.tool === "tag"){
+      const p = evtToNorm(e);
+      ed.marks.push({t:"tag", c:ed.color, x:p.x, y:p.y, r:0.035});
+      ed.sel = ed.marks.length - 1; ed.dirty = true; edDraw(); return;
+    }
+    if(ed.tool === "pole"){
+      const p = evtToNorm(e);
+      ed.marks.push({t:"pole", x:p.x, y:p.y - 0.15, h:0.3});
+      ed.sel = ed.marks.length - 1; ed.dirty = true; edDraw(); return;
+    }
+    const hit = hitMark(e);
+    if(hit >= 0){
+      ed.sel = hit;
+      ed.drag = {mode:"move", id:e.pointerId, mark:ed.marks[hit], last:evtToNorm(e)};
+      edDraw(); return;
+    }
+    ed.sel = -1;
     const p = evtToNorm(e);
-    ed.drag = {x1:p.x, y1:p.y, x2:p.x, y2:p.y, moved:false, id:e.pointerId};
+    if(ed.tool === "arrow"){
+      ed.drag = {mode:"arrow", id:e.pointerId, x1:p.x, y1:p.y, x2:p.x, y2:p.y, preview:null};
+    } else if(ed.tool === "rect"){
+      ed.drag = {mode:"rect", id:e.pointerId, x1:p.x, y1:p.y, x2:p.x, y2:p.y, preview:null};
+    } else if(ed.tool === "line"){
+      ed.drag = {mode:"line", id:e.pointerId, pts:[[p.x, p.y]], preview:null};
+    }
     edDraw();
   });
   cv.addEventListener("pointermove", e => {
-    if(!ed.drag || ed.drag.id !== e.pointerId) return;
+    if(ptrs.has(e.pointerId) || ed.pinch) ptrs.set(e.pointerId, canvasPt(e));
+    if(ed.pinch && ptrs.size >= 2){
+      e.preventDefault();
+      const arr = Array.from(ptrs.values()).slice(-2);
+      const k = Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y) / ed.pinch.d0;
+      const m = ed.marks[ed.sel];
+      if(m){
+        ["x1","y1","x2","y2","x","y","size","h","pts"].forEach(kk => { if(ed.pinch.orig[kk] !== undefined) m[kk] = clone(ed.pinch.orig[kk]); });
+        scaleMark(m, k, ed.pinch.cx, ed.pinch.cy);
+        clampMark(m); ed.dirty = true; edDraw();
+      }
+      return;
+    }
+    const d = ed.drag;
+    if(!d || d.id !== e.pointerId) return;
     e.preventDefault();
     const p = evtToNorm(e);
-    ed.drag.x2 = p.x; ed.drag.y2 = p.y;
-    if(Math.hypot(p.x - ed.drag.x1, p.y - ed.drag.y1) > 0.006) ed.drag.moved = true;
+    if(d.mode === "scale"){
+      const cp = canvasPt(e), cc = ptToCanvas(d.cx, d.cy);
+      const k = Math.hypot(cp.x - cc.x, cp.y - cc.y) / d.d0;
+      const m = d.mark;
+      ["x1","y1","x2","y2","x","y","size","h","pts"].forEach(kk => { if(d.orig[kk] !== undefined) m[kk] = clone(d.orig[kk]); });
+      scaleMark(m, k, d.cx, d.cy);
+      clampMark(m); ed.dirty = true; edDraw(); return;
+    }
+    if(d.mode === "handle"){
+      const m = d.mark;
+      if(m.t === "arrow"){
+        const other = d.h === 0 ? {x:m.x2, y:m.y2} : {x:m.x1, y:m.y1};
+        const s = snapEnd(other.x, other.y, p.x, p.y);
+        if(d.h === 0){ m.x1 = s.x; m.y1 = s.y; } else { m.x2 = s.x; m.y2 = s.y; }
+      } else if(m.t === "rect"){
+        if(d.h === 0){ m.x1 = p.x; m.y1 = p.y; } else if(d.h === 2){ m.x2 = p.x; m.y2 = p.y; }
+        else if(d.h === 1){ m.x2 = p.x; m.y1 = p.y; } else { m.x1 = p.x; m.y2 = p.y; }
+      } else if(m.t === "ladder"){
+        if(d.h === 0){ m.y = p.y; } else { m.h = Math.max(0.06, p.y - m.y); }
+      } else { m.x = p.x; m.y = p.y; }
+      clampMark(m); ed.dirty = true; edDraw(); return;
+    }
+    if(d.mode === "move"){
+      moveMark(d.mark, p.x - d.last.x, p.y - d.last.y);
+      clampMark(d.mark);
+      d.last = p; ed.dirty = true; edDraw(); return;
+    }
+    if(d.mode === "arrow"){
+      const s = snapEnd(d.x1, d.y1, p.x, p.y);
+      d.x2 = s.x; d.y2 = s.y;
+      d.preview = {t:"arrow", c:ed.color, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2};
+    } else if(d.mode === "rect"){
+      d.x2 = p.x; d.y2 = p.y;
+      d.preview = {t:"rect", c:ed.drawColor, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2};
+    } else if(d.mode === "line"){
+      const last = d.pts[d.pts.length - 1];
+      if(Math.hypot(p.x - last[0], p.y - last[1]) > 0.004) d.pts.push([p.x, p.y]);
+      d.preview = {t:"line", c:ed.drawColor, pts:d.pts};
+    }
     edDraw();
   });
   const finish = e => {
-    if(!ed.drag || ed.drag.id !== e.pointerId) return;
+    ptrs.delete(e.pointerId);
+    if(ptrs.size < 2) ed.pinch = null;
     const d = ed.drag;
+    if(!d || d.id !== e.pointerId) return;
     ed.drag = null;
-    if(d.moved){ ed.arrows.push({x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2, c:ed.color}); ed.dirty = true; }
+    if(d.mode === "arrow" && d.preview && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 0.01){
+      ed.marks.push({t:"arrow", c:ed.color, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2});
+      ed.sel = ed.marks.length - 1; ed.dirty = true;
+    } else if(d.mode === "rect" && d.preview && Math.abs(d.x2 - d.x1) > 0.02 && Math.abs(d.y2 - d.y1) > 0.02){
+      ed.marks.push({t:"rect", c:ed.drawColor, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2});
+      ed.sel = ed.marks.length - 1; ed.dirty = true;
+    } else if(d.mode === "line" && d.pts && d.pts.length > 2){
+      ed.marks.push({t:"line", c:ed.drawColor, pts:d.pts});
+      ed.sel = ed.marks.length - 1; ed.dirty = true;
+    } else if(d.mode === "handle" || d.mode === "move"){
+      ed.dirty = true;
+    }
     edDraw();
   };
   cv.addEventListener("pointerup", finish);
-  cv.addEventListener("pointercancel", () => { ed.drag = null; edDraw(); });
-  cv.addEventListener("pointerleave", e => { if(ed.drag && e.buttons === 0){ ed.drag = null; edDraw(); } });
+  cv.addEventListener("pointercancel", () => { ed.drag = null; ed.pinch = null; ptrs.clear(); edDraw(); });
 
-  document.querySelectorAll(".ed-tools .tool[data-color]").forEach(b => {
-    b.addEventListener("click", () => { ed.color = b.getAttribute("data-color"); setToolUI(); });
+  document.querySelectorAll(".ed-tools .tool[data-tool]").forEach(b => {
+    b.addEventListener("click", () => {
+      ed.tool = b.getAttribute("data-tool");
+      const c = b.getAttribute("data-color");
+      if(c) ed.color = c;
+      ed.sel = -1;
+      setToolUI(); edDraw();
+    });
   });
+  document.querySelectorAll("#edColors .chip").forEach(ch => {
+    ch.addEventListener("click", () => { ed.drawColor = ch.getAttribute("data-c"); setToolUI(); });
+  });
+  $("txtOk").addEventListener("click", () => {
+    const v = $("txtInput").value.trim();
+    $("txtDlg").classList.add("hidden");
+    if(v && ed.textAt){
+      ed.marks.push({t:"text", c:ed.drawColor, x:ed.textAt.x, y:ed.textAt.y, s:v, size:0.045});
+      ed.sel = ed.marks.length - 1; ed.dirty = true; edDraw();
+    }
+    ed.textAt = null;
+  });
+  $("txtCancel").addEventListener("click", () => { $("txtDlg").classList.add("hidden"); ed.textAt = null; });
   $("edUndo").addEventListener("click", () => {
-    if(!ed.arrows.length){ toast("مفيش أسهم"); return; }
-    ed.arrows.pop(); ed.dirty = true; edDraw(); toast("تم التراجع");
+    if(!ed.marks.length){ toast("مفيش حاجة تترجع"); return; }
+    ed.marks.pop(); ed.sel = -1; ed.dirty = true; edDraw(); toast("تم التراجع");
   });
   $("edClear").addEventListener("click", () => {
-    if(!ed.arrows.length){ toast("مفيش أسهم"); return; }
-    ed.arrows = []; ed.dirty = true; edDraw(); toast("تم مسح كل الأسهم");
+    if(!ed.marks.length){ toast("مفيش حاجة تتمسح"); return; }
+    ed.marks = []; ed.sel = -1; ed.dirty = true; edDraw(); toast("تم مسح كل الرسم");
   });
   $("edSave").addEventListener("click", saveEditor);
   $("edCancel").addEventListener("click", () => {
     if(ed.dirty && !confirm("تقفل من غير حفظ التعديل؟")) return;
     closeEditor();
   });
+}
+
+/* =====================  قفل PIN  ===================== */
+const LOCK_KEY = "servefy:lock";
+let lockMode = "enter", lockBuf = "", lockTmp = "", lockReady = false;
+
+function getLockData(){
+  try { return JSON.parse(localStorage.getItem(LOCK_KEY) || "null"); } catch(e){ return null; }
+}
+function setLockData(o){
+  try { localStorage.setItem(LOCK_KEY, JSON.stringify(o)); return true; } catch(e){ return false; }
+}
+async function hashStr(s){
+  try {
+    if(window.crypto && crypto.subtle && crypto.subtle.digest){
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+  } catch(e){}
+  let h = 5381;
+  for(let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+  return "f" + h.toString(16);
+}
+function buildKeypad(){
+  const kp = $("keypad");
+  kp.innerHTML = "";
+  ["1","2","3","4","5","6","7","8","9","","0","⌫"].forEach(k => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "key" + (k === "" ? " blank" : (k === "⌫" ? " del" : ""));
+    if(k === "⌫"){ b.innerHTML = '<span class="ic">' + icon("back") + '</span>'; }
+    else b.textContent = k;
+    if(k === "") b.disabled = true;
+    else b.addEventListener("click", () => onKey(k));
+    kp.appendChild(b);
+  });
+}
+function paintDots(){
+  const d = $("lockDots").children;
+  for(let i = 0; i < d.length; i++) d[i].classList.toggle("on", i < lockBuf.length);
+}
+function lockShake(msg){
+  const dots = $("lockDots");
+  dots.classList.remove("shake");
+  void dots.offsetWidth;
+  dots.classList.add("shake");
+  $("lockMsg").textContent = msg || "";
+}
+function setLockMode(m){
+  lockMode = m; lockBuf = ""; paintDots();
+  const t = $("lockTitle"), s = $("lockSub");
+  $("lockMsg").textContent = "";
+  if(m === "setup1"){ t.textContent = "اختار رقم سري"; s.textContent = "٤ أرقام تحفظها في دماغك"; }
+  else if(m === "setup2"){ t.textContent = "اكتب الرقم تاني"; s.textContent = "للتأكيد"; }
+  else if(m === "enter"){ t.textContent = "ادخل الرقم السري"; s.textContent = ""; }
+  else if(m === "new1"){ t.textContent = "رقم سري جديد"; s.textContent = "٤ أرقام"; }
+  else if(m === "new2"){ t.textContent = "اكتب الرقم الجديد تاني"; s.textContent = ""; }
+  $("lockForgotBtn").classList.toggle("hidden", m !== "enter");
+}
+function onKey(k){
+  if(k === "⌫"){ lockBuf = lockBuf.slice(0, -1); paintDots(); return; }
+  if(lockBuf.length >= 4) return;
+  lockBuf += k; paintDots();
+  if(lockBuf.length === 4) setTimeout(handlePin, 140);
+}
+async function handlePin(){
+  const pin = lockBuf;
+  if(lockMode === "setup1" || lockMode === "new1"){
+    lockTmp = pin; setLockMode(lockMode === "setup1" ? "setup2" : "new2"); return;
+  }
+  if(lockMode === "setup2" || lockMode === "new2"){
+    if(pin !== lockTmp){
+      lockShake("الرقمين مش زي بعض، جرّب تاني");
+      setLockMode(lockMode === "setup2" ? "setup1" : "new1");
+      return;
+    }
+    const salt = uid("s");
+    const rec = String(Math.floor(100000 + Math.random() * 900000));
+    const rsalt = uid("r");
+    const ok = setLockData({v:1, salt:salt, ph:await hashStr(pin + "|" + salt),
+                            rsalt:rsalt, rh:await hashStr(rec + "|" + rsalt), ts:Date.now()});
+    if(!ok){ toast("المتصفح مش بيسمح بالحفظ — القفل مش هيشتغل"); unlockApp(); return; }
+    showRecovery(rec);
+    return;
+  }
+  if(lockMode === "enter"){
+    const lk = getLockData();
+    const h = await hashStr(pin + "|" + (lk ? lk.salt : ""));
+    if(lk && h === lk.ph){ unlockApp(); }
+    else { lockShake("الرقم غلط، جرّب تاني"); lockBuf = ""; paintDots(); }
+  }
+}
+function showRecovery(code){
+  $("lockInner").classList.add("hidden");
+  const p = $("lockPanel");
+  p.classList.remove("hidden");
+  p.innerHTML = '<h4>كود الاسترجاع</h4>'
+    + '<p>ده طريقك الوحيد لو نسيت الرقم. ابعته لنفسك على واتساب أو اكتبه في مكان أمين.</p>'
+    + '<div class="code" id="recCode">' + code + '</div>'
+    + '<div class="row"><button class="btn btn-ghost" id="recCopy">نسخ الكود</button>'
+    + '<button class="btn btn-primary" id="recDone">حفظته</button></div>';
+  $("recCopy").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(code); toast("اتنسخ"); }
+    catch(e){ toast("الكود: " + code); }
+  });
+  $("recDone").addEventListener("click", unlockApp);
+}
+function showForgot(){
+  $("lockInner").classList.add("hidden");
+  const p = $("lockPanel");
+  p.classList.remove("hidden");
+  p.innerHTML = '<h4>نسيت الرقم؟</h4>'
+    + '<p>اكتب كود الاسترجاع اللي طلعلك أول مرة.</p>'
+    + '<input id="recIn" inputmode="numeric" maxlength="6" placeholder="123456">'
+    + '<div class="row"><button class="btn btn-ghost" id="recBack">رجوع</button>'
+    + '<button class="btn btn-primary" id="recGo">تأكيد</button></div>'
+    + '<button class="wipe" id="wipeBtn">مسح التطبيق وبياناته</button>';
+  $("recBack").addEventListener("click", () => {
+    p.classList.add("hidden"); p.innerHTML = "";
+    $("lockInner").classList.remove("hidden");
+    setLockMode("enter");
+  });
+  $("recGo").addEventListener("click", async () => {
+    const v = ($("recIn").value || "").trim();
+    const lk = getLockData();
+    if(!v || !lk){ $("lockMsg").textContent = "الكود غلط"; return; }
+    const h = await hashStr(v + "|" + lk.rsalt);
+    if(h === lk.rh){
+      p.classList.add("hidden"); p.innerHTML = "";
+      $("lockInner").classList.remove("hidden");
+      setLockMode("new1");
+      $("lockMsg").textContent = "تمام — اختار رقم جديد";
+    } else {
+      $("lockMsg").textContent = "الكود غلط، جرّب تاني";
+    }
+  });
+  $("wipeBtn").addEventListener("click", async () => {
+    const n = await allSurveys().then(a => a.length).catch(() => 0);
+    if(!confirm("هيتشال الرقم السري وكل السيرفوهات المحفوظة (" + toAr(n) + " سيرفي). متأكد؟")) return;
+    if(!confirm("آخر تأكيد — مفيش رجوع بعد كده إلا لو عندك ملف سيرفي محفوظ.")) return;
+    try { localStorage.removeItem(LOCK_KEY); } catch(e){}
+    try { lsWrite([]); } catch(e){}
+    try { await dbTx("readwrite", st => st.clear()); } catch(e){}
+    location.reload();
+  });
+}
+function unlockApp(){
+  $("lock").classList.add("hidden");
+  $("lockPanel").classList.add("hidden");
+  $("lockPanel").innerHTML = "";
+  $("lockInner").classList.remove("hidden");
+  lockBuf = ""; lockTmp = "";
+}
+function lockInit(){
+  buildKeypad();
+  $("lockLogo").src = LOGO;
+  $("lockForgotBtn").addEventListener("click", showForgot);
+  const lk = getLockData();
+  if(!lk){
+    let can = true;
+    try { localStorage.setItem("servefy:probe2", "1"); localStorage.removeItem("servefy:probe2"); }
+    catch(e){ can = false; }
+    if(!can){ toast("المتصفح مش بيسمح بالحفظ — القفل مش هيشتغل"); return; }
+    setLockMode("setup1");
+  } else {
+    setLockMode("enter");
+  }
+  $("lock").classList.remove("hidden");
 }
 
 /* =====================  التقرير والتصدير  ===================== */
@@ -951,6 +1640,9 @@ const REPORT_CSS = ''
 + '.report th,.report td{border:1px solid #cfd8e6;padding:8px 10px;text-align:right;vertical-align:top}'
 + '.report th{background:#eef3fb;width:38%;font-weight:800;color:#123c78}'
 + '.report td{white-space:pre-wrap}'
++ '.report .r-legend{margin-top:12px;font-size:13px;color:#123c78;display:flex;align-items:center;gap:14px}'
++ '.report .r-legend .lg{display:inline-flex;align-items:center;gap:6px;color:#33415c}'
++ '.report .r-legend .lg i{width:12px;height:12px;border-radius:50%;display:inline-block}'
 + '.report .notes{margin-top:14px}'
 + '.report .notes h2{font-size:14px;color:#123c78;margin:0 0 6px}'
 + '.report .notes .box{border:1px solid #cfd8e6;border-radius:8px;padding:10px;min-height:56px;font-size:13.5px;white-space:pre-wrap}'
@@ -975,6 +1667,14 @@ function reportHTML(sv){
   +     '<div><b>تاريخ السيرفي:</b> ' + esc(fmtDate(sv.date)) + '</div>'
   +     '<div><b>عدد الصور:</b> ' + toAr(nph) + '</div></div>'
   +   '<table>' + rows + '</table>'
+  +   (function(){
+        const all = [];
+        (sv.photos || []).forEach(p => (p.marks || []).forEach(m => all.push(m)));
+        const it = legendItems(all);
+        if(!it.length) return "";
+        return '<div class="r-legend"><b>المفتاح:</b>' + it.map(x =>
+          '<span class="lg"><i style="background:' + x.c + '"></i>' + x.t + '</span>').join("") + '</div>';
+      })()
   +   '<div class="notes"><h2>ملاحظات</h2><div class="box">' + (sv.notes ? esc(sv.notes) : "—") + '</div></div>'
   +   '<div class="r-foot"><div>إعداد: <b>' + MAKER + '</b> — ' + COMPANY + '</div><div dir="ltr">' + PHONE + '</div></div>'
   + '</div>';
@@ -1018,7 +1718,8 @@ async function burnPhoto(p){
   const ctx = c.getContext("2d");
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
-  drawArrows(ctx, p.arrows || [], w, h, 1, 0, 0);
+  drawMarks(ctx, p.marks || [], w, h, 1, 0, 0);
+  drawLegend(ctx, p.marks || [], w, h, 1, 0, 0);
   const blob = await new Promise(res => c.toBlob(res, "image/jpeg", 0.8));
   return blob || new Blob([], {type:"image/jpeg"});
 }
@@ -1049,7 +1750,7 @@ async function sharePhotos(){
 async function saveSurveyFile(){
   if(!cur) return;
   const data = {app:"servefy", v:1, id:cur.id, date:cur.date, f:cur.f, notes:cur.notes,
-    photos:cur.photos.map(p => ({id:p.id, src:p.src, w:p.w, h:p.h, arrows:p.arrows || []})),
+    photos:cur.photos.map(p => ({id:p.id, src:p.src, w:p.w, h:p.h, marks:p.marks || []})),
     createdAt:cur.createdAt, updatedAt:Date.now()};
   const blob = new Blob([JSON.stringify(data)], {type:"application/json"});
   const file = new File([blob], baseName(cur) + ".servefy.json", {type:"application/json"});
@@ -1082,6 +1783,7 @@ function init(){
   initIcons();
   $("logoImg").src = LOGO;
   checkStorage();
+  try { lockInit(); } catch(e){ console.warn("lock", e); }
   window.addEventListener("beforeunload", (e) => {
     if(storageOK || !cur) return;
     const has = (cur.photos && cur.photos.length) || Object.keys(cur.f || {}).some(k => String(cur.f[k] || "").trim()) || String(cur.notes || "").trim();
