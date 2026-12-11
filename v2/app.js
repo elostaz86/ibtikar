@@ -2017,25 +2017,60 @@ const CU_FORM_ITEMS = [
     if (!st.days.length) return 'كل أيام ' + name + ' مسجلة ✓';
     return 'فاضل ' + toAr(st.days.length) + ' يوم مش مسجل في ' + name + ' (من غير الجمعة).';
   }
+  const TS_REMIND_NEXT = 'srv2:tsremindNext';
+  function tsRemindBase(now) {
+    const b = new Date(now);
+    b.setHours(16, 0, 0, 0);
+    return b.getTime();
+  }
+  function tsRemindNextAt(now) {
+    const base = tsRemindBase(now);
+    if (now < base) return base;
+    const slot = Math.floor((now - base) / (2 * 3600 * 1000)) + 1;
+    return base + slot * 2 * 3600 * 1000;
+  }
+  function tsRemindSetNext(ts) {
+    try { localStorage.setItem(TS_REMIND_NEXT, String(ts || 0)); } catch (e) { /* تجاهل */ }
+  }
+  function tsRemindGetNext() {
+    try { return Number(localStorage.getItem(TS_REMIND_NEXT) || 0) || 0; } catch (e) { return 0; }
+  }
   function tsRemindCheck() {
     if (!state.user) return;
-    if (new Date().getHours() < 14) return;
+    const now = Date.now();
+    const base = tsRemindBase(now);
+    if (now < base) return;
+    if (now < tsRemindGetNext()) return;
     const iso = todayISO();
-    let seen = '';
-    try { seen = localStorage.getItem(TS_REMIND_KEY) || ''; } catch (e) { seen = ''; }
-    if (seen === iso) return;
     loadTsStatus().then((st) => {
-      if (!st || st.today) return;
+      try { window.__remindDbg = { st: !!st, today: !!(st && st.today), days: (st && st.days) ? st.days.length : -1, now: now }; } catch (e0) {}
+      if (!st || st.today) { tsRemindSetNext(0); return; }
       if ($('#tsRemind')) return;
-      try { localStorage.setItem(TS_REMIND_KEY, iso); } catch (e) { /* تجاهل */ }
+      tsRemindSetNext(tsRemindNextAt(now));
+      const month = st.month;
+      const todayNum = +todayISO().slice(8, 10);
+      const nums = (st.days || []).slice().sort((a, b) => a - b);
+      if (nums.indexOf(todayNum) < 0) { nums.push(todayNum); nums.sort((a, b) => a - b); }
+      const isoOf = (n) => month + '-' + String(n).padStart(2, '0');
+      const oldest = isoOf(nums[0]);
+      const mName = tsMonthName(month).split(' ')[0];
+      let line;
+      if (nums.length === 1) {
+        line = 'النهارده ' + toAr(nums[0]) + ' ' + mName + ' ومش مسجل في التايم شيت. سجّله عشان ما يضيعش.';
+      } else {
+        const shown = nums.slice(0, 7).map((n) => toAr(n));
+        const list = shown.slice(0, -1).join(' و') + ' و' + shown[shown.length - 1];
+        line = 'فاضل ' + toAr(nums.length) + ' يوم في ' + mName + ': ' + list +
+          (nums.length > 7 ? ' وغيرهم' : '') + '. ابدأ بالأقدم عشان يتقفلوا.';
+      }
       const el = document.createElement('div');
       el.id = 'tsRemind';
       el.className = 'picker';
       el.innerHTML = '<div class="picker-box">' +
         '<h3>تذكير التايم شيت</h3>' +
-        '<p class="hint" style="margin:0 4px 12px;font-size:14px">النهارده ' + toAr(+iso.slice(8, 10)) + ' ' + tsMonthName(iso.slice(0, 7)).split(' ')[0] +
-        ' ومش مسجل في التايم شيت. سجّله عشان ما يضيعش.</p>' +
-        '<button class="btn btn-primary btn-wide" data-remind="go">سجّل النهارده</button>' +
+        '<p class="hint" style="margin:0 4px 12px;font-size:14px">' + line + '</p>' +
+        '<button class="btn btn-primary btn-wide" data-remind="go">' +
+          (nums.length > 1 ? 'سجّل ' + toAr(nums[0]) + ' ' + mName : 'سجّل النهارده') + '</button>' +
         '<button class="btn btn-ghost btn-wide" data-remind="later">بعدين</button>' +
         '</div>';
       document.body.appendChild(el);
@@ -2044,7 +2079,13 @@ const CU_FORM_ITEMS = [
         if (!b) return;
         const what = b.getAttribute('data-remind');
         el.remove();
-        if (what === 'go') openNew('timesheet');
+        if (what === 'go') {
+          openNew('timesheet');
+          setTimeout(() => {
+            const d = $('#nwDate');
+            if (d) { d.value = oldest; d.dispatchEvent(new Event('change')); }
+          }, 500);
+        } else tsRemindSetNext(tsRemindNextAt(Date.now()));
       });
     });
   }
@@ -3452,9 +3493,21 @@ const CU_FORM_ITEMS = [
   function pushPaint() {
     const el = $('#stPush');
     if (!el) return;
-    if (!pushSupported()) { el.textContent = 'مش مدعوم على الجهاز ده'; return; }
+    const btn = $('#stPushBtn');
+    const hint = $('#stPushHint');
+    if (!pushSupported()) {
+      el.textContent = 'مش مدعوم على الجهاز ده';
+      if (btn) btn.classList.add('hidden');
+      if (hint) hint.classList.add('hidden');
+      return;
+    }
     const perm = Notification.permission;
     el.textContent = perm === 'granted' ? (pushTokenLocal() ? 'شغالة' : 'مسموح — بيجهّز') : (perm === 'denied' ? 'مقفولة من المتصفح' : 'مقفولة');
+    if (btn) {
+      btn.classList.toggle('hidden', perm === 'granted');
+      btn.textContent = 'فعّل';
+    }
+    if (hint) hint.classList.toggle('hidden', perm !== 'denied');
   }
 
 
@@ -3502,13 +3555,15 @@ const CU_FORM_ITEMS = [
       navigator.geolocation.getCurrentPosition(async (pos) => {
         try {
           const c = pos.coords;
+          /* قراءة ضعيفة (تقدير شبكة) مش موقع — مش بنسجلها */
+          if (c.accuracy && c.accuracy > 100) return;
           const area = await locAreaName(c.latitude, c.longitude);
           await api('/api/loc', {
             method: 'POST',
             body: { lat: c.latitude, lon: c.longitude, acc: c.accuracy, ts: Date.now(), area },
           });
         } catch (e) { /* مفيش إزعاج */ }
-      }, () => { /* الإذن مرفوض أو GPS مقفول — نتجاهل بهدوء */ }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+      }, () => { /* الإذن مرفوض أو GPS مقفول — نتجاهل بهدوء */ }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
     } catch (e) { /* تجاهل */ }
   }
   async function locShowUser(userId, name) {
@@ -3539,6 +3594,37 @@ const CU_FORM_ITEMS = [
         if (b) box.remove();
       });
     } catch (e) { toast(e.message || 'مش قادر أجيب الموقع'); }
+  }
+
+
+
+
+
+  try { window.__pushPromptCheck = pushMaybePrompt; } catch (e) { /* تجاهل */ }
+  function pushMaybePrompt() {
+    try {
+      if (!pushSupported() || !state.user) return;
+      if (state.user.pushPrompted) return;
+      if (Notification.permission !== 'default') return;
+      if (document.getElementById('pushPrompt')) return;
+      const el = document.createElement('div');
+      el.id = 'pushPrompt';
+      el.className = 'picker';
+      el.innerHTML = '<div class="picker-box">' +
+        '<h3>فعّل الإشعارات</h3>' +
+        '<p class="hint" style="margin:0 4px 14px;font-size:14px">عشان يوصلك تذكير التايم شيت والملخص الشهري على طول.</p>' +
+        '<button class="btn btn-primary btn-wide" id="pushPromptGo">فعّل الإشعارات</button>' +
+        '<div style="height:8px"></div>' +
+        '<button class="btn btn-ghost btn-wide" id="pushPromptLater">مش دلوقتي</button>' +
+        '</div>';
+      document.body.appendChild(el);
+      const mark = async () => {
+        state.user.pushPrompted = true;
+        try { await api('/api/push/prompted', { method: 'POST', body: {} }); } catch (e) { /* تجاهل */ }
+      };
+      el.querySelector('#pushPromptGo').onclick = async () => { el.remove(); await pushEnable(); await mark(); };
+      el.querySelector('#pushPromptLater').onclick = async () => { el.remove(); await mark(); };
+    } catch (e) { /* تجاهل */ }
   }
 
   function bindBk() {
@@ -3699,6 +3785,7 @@ const CU_FORM_ITEMS = [
         try { bkAuto(); } catch (e) { /* تجاهل */ }
         try { offCount(); offFlush(); } catch (e) { /* تجاهل */ }
         try { setTimeout(() => { pushRefresh(); }, 1200); } catch (e) { /* تجاهل */ }
+        try { setTimeout(() => { pushMaybePrompt(); }, 2400); } catch (e) { /* تجاهل */ }
         try { setTimeout(() => { locCapture(true); }, 900); } catch (e) { /* تجاهل */ }
         return;
       } catch (e) {
@@ -3731,7 +3818,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '35';
+  const APP_VERSION = '36';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
