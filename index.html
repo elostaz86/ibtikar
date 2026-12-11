@@ -857,8 +857,8 @@ body.me-on .topbar{padding-top:8px}
   <div class="ts-months" id="tsMonths"></div>
   <div class="pay-card" id="tsPay" style="display:none">
     <div class="pay-title">المتوقع (تقديري)</div>
-    <div class="pay-line"><span>دفعة يوم ٥</span><b id="pay5">—</b></div>
-    <div class="pay-line"><span>دفعة يوم ٢٠</span><b id="pay20">—</b></div>
+    <div class="pay-line"><span id="pay5Lbl">دفعة يوم ٥</span><b id="pay5">—</b></div>
+    <div class="pay-line"><span id="pay20Lbl">دفعة يوم ٢٠</span><b id="pay20">—</b></div>
     <div class="pay-sub" id="payBreak"></div>
     <div class="pay-note" id="payNote">الأرقام تقديرية وممكن تقل لو في خصومات — مش وعد برقم نهائي، ومش جزء من الفورمة المطبوعة.</div>
   </div>
@@ -2718,7 +2718,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "3.9.7";
+const APP_VERSION = "3.9.8";
 const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false, updNoNew = false;
 
@@ -3522,20 +3522,22 @@ function tsSalary(){
   const v = Number(String(p.salary || "").replace(/[^0-9.]/g, ""));
   return isFinite(v) ? v : 0;
 }
-/* القاعدة (آخر تأكيد من محمد):
-   دفعة يوم ٥ = المرتب الأساسي.
-   دفعة يوم ٢٠ من شهر م = حوافز الشهر م + أيام إضافي الشهر م + بدلات الشهر (م-٢).
-   لو مفيش شهر قديم (أول شهر استخدام) البدلات بتتحسب صفر من غير أي خطأ. */
+/* القاعدة (محمد حسمها):
+   دفعة يوم ٥ من شهر م = المرتب الأساسي.
+   دفعة يوم ٢٠ من شهر م = حوافز الشهر (م-١) + إضافي الشهر (م-١) + بدلات الشهر (م-٢).
+   مثال: ٢٠ ديسمبر = حوافز نوفمبر + إضافي نوفمبر + بدلات أكتوبر.
+   لو مفيش بيانات للشهور القديمة القيمة تطلع صفر من غير أي رسالة. */
 function tsPay(month){
   const salary = tsSalary();
   const rt = tsRates();
+  const bM = tsMonthShift(month, -1);
   const tM = tsMonthShift(month, -2);
-  const cur = tsMonthSums(month);
+  const bSum = tsMonthSums(bM);
   const tSum = tsMonthSums(tM);
-  const b = cur.bonus * rt.bonus;
+  const b = bSum.bonus * rt.bonus;
   const t = tSum.travel * rt.travel;
-  const e = cur.extra * (salary / 30);
-  return { salary: salary, bM: month, tM: tM, day5: salary, b: b, t: t, e: e, day20: b + t + e };
+  const e = bSum.extra * (salary / 30);
+  return { salary: salary, bM: bM, tM: tM, day5: salary, b: b, t: t, e: e, day20: b + t + e };
 }
 function tsRenderPay(month){
   const box = $("tsPay");
@@ -3544,6 +3546,10 @@ function tsRenderPay(month){
   const any = !!(v.salary || v.b || v.t || v.e);
   box.style.display = any ? "" : "none";
   if(!any) return;
+  const mName = tsMonthName(month).split(" ")[0];
+  const l5 = $("pay5Lbl"), l20 = $("pay20Lbl");
+  if(l5) l5.textContent = tsArNum("5") + " " + mName;
+  if(l20) l20.textContent = tsArNum("20") + " " + mName;
   $("pay5").textContent = v.salary ? (tsMoney(v.salary) + " جنيه") : "—";
   $("pay20").textContent = tsMoney(v.day20) + " جنيه";
   const parts = [];
