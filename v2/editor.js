@@ -800,8 +800,7 @@ function bindEditor(){
 const ICON_LIST = [
   {k:"ladder", t:"سلم"},
   {k:"fence",  t:"سور"},
-  {k:"pole",   t:"بولار"},
-  {k:"pipes",  t:"مواسير"}
+  {k:"pole",   t:"بولة"}
 ];
 function openIconSheet(){
   const g = $("iconGrid");

@@ -201,3 +201,5 @@ body,.screen,.list,.hub,.tabs{background:#ffffff}
 .cu-note{text-align:center}
 .cu-note::placeholder{text-align:center}
 
+
+.ph-num{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;border-radius:11px;background:var(--blue);color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px;box-shadow:0 1px 4px rgba(0,0,0,.25)}

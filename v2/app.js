@@ -216,6 +216,8 @@
     if (sal) sal.textContent = Number(state.user.salary || 0) ? money(state.user.salary) + ' جنيه' : 'حدد راتبك';
     const br = $('#stBonusRate');
     if (br) br.textContent = money(Number(state.user.bonusRate == null ? 70 : state.user.bonusRate)) + ' جنيه';
+    const ia = $('#stImgAuto');
+    if (ia) ia.textContent = phAutoOn() ? 'شغال' : 'متوقف';
     const tr = $('#stTravelRate');
     if (tr) tr.textContent = money(Number(state.user.travelRate == null ? 150 : state.user.travelRate)) + ' جنيه';
     const ver = $('#stVer');
@@ -2045,6 +2047,7 @@ const CU_FORM_ITEMS = [
       '<div style="position:relative">' +
         '<img src="' + p.src + '" alt="" style="width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">' +
         '<button type="button" data-del="' + i + '" style="position:absolute;top:-6px;left:-6px;width:24px;height:24px;border-radius:50%;border:0;background:#d33;color:#fff;font-weight:700">✕</button>' +
+        '<span class="ph-num">' + toAr(i + 1) + '</span>' +
         '<button type="button" data-draw="' + i + '" style="position:absolute;bottom:-4px;right:-4px;padding:2px 8px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:11px;font-weight:700;color:var(--blue-d)">رسم</button>' +
       '</div>').join('');
     const cnt = $('#nwPhotoCount');
@@ -2059,8 +2062,11 @@ const CU_FORM_ITEMS = [
         const i = +b.getAttribute('data-draw');
         const ph = (state.newPhotos || [])[i];
         if (!ph || !window.ServefyEditor) { toast('محرر الرسم مش محمّل'); return; }
-        window.ServefyEditor.open(ph.src, ph.marks || [], (out) => {
-          state.newPhotos[i] = Object.assign({}, state.newPhotos[i], { src: out.src, marks: out.marks, edited: 1, ts: Date.now() });
+        window.ServefyEditor.open(ph.src, ph.marks || [], async (out) => {
+          let src = out.src;
+          try { src = await shrinkPhotoSrc(out.src); } catch (e) { src = out.src; }
+          const kb = Math.round((src.length - 23) * 3 / 4 / 1024);
+          state.newPhotos[i] = Object.assign({}, state.newPhotos[i], { src, marks: out.marks, edited: 1, kb, ts: Date.now() });
           paintPhotos();
           toast('الرسم اتحفظ على الصورة');
         });
@@ -2069,23 +2075,174 @@ const CU_FORM_ITEMS = [
   }
 
 
-  async function compressImage(file, max, q) {
-    const im = await new Promise((res, rej) => {
+  /* ---------- تحسين الصور أوتوماتيك ---------- */
+  const PH_MAX_SIDE = 1600;
+  const PH_TARGET_KB = 350;
+  const PH_MIN_KB = 150;
+  const PH_QUALITY = 0.72;
+
+  function phAutoOn() {
+    return !state.user || state.user.imgAuto == null ? true : !!Number(state.user.imgAuto);
+  }
+  function enhancePixels(ctx, w, h) {
+    let data;
+    try { data = ctx.getImageData(0, 0, w, h); } catch (e) { return; }
+    const px = data.data;
+    const n = px.length;
+    const hist = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)];
+    for (let i = 0; i < n; i += 4) {
+      hist[0][px[i]]++; hist[1][px[i + 1]]++; hist[2][px[i + 2]]++;
+    }
+    const total = w * h;
+    const clip = Math.max(1, Math.round(total * 0.01));
+    const lo = [0, 0, 0], hi = [255, 255, 255];
+    // نطاق عام (سطوع) للقنوات اللي مفيهاش توزيع كفاية
+    const luma = new Uint32Array(256);
+    for (let v = 0; v < 256; v++) luma[v] = hist[0][v] + hist[1][v] + hist[2][v];
+    let glo = 0, ghi = 255, acc0 = 0;
+    for (let v = 0; v < 256; v++) { acc0 += luma[v]; if (acc0 > clip * 3) { glo = v; break; } }
+    acc0 = 0;
+    for (let v = 255; v >= 0; v--) { acc0 += luma[v]; if (acc0 > clip * 3) { ghi = v; break; } }
+    const gSpanOk = (ghi - glo) >= 12;
+    for (let c = 0; c < 3; c++) {
+      let acc = 0;
+      for (let v = 0; v < 256; v++) { acc += hist[c][v]; if (acc > clip) { lo[c] = v; break; } }
+      acc = 0;
+      for (let v = 255; v >= 0; v--) { acc += hist[c][v]; if (acc > clip) { hi[c] = v; break; } }
+      if (hi[c] - lo[c] < 12) {
+        if (gSpanOk) { lo[c] = glo; hi[c] = ghi; }
+        else { lo[c] = 0; hi[c] = 255; }
+      }
+    }
+    const lut = [new Uint8ClampedArray(256), new Uint8ClampedArray(256), new Uint8ClampedArray(256)];
+    for (let c = 0; c < 3; c++) {
+      const span = Math.max(1, hi[c] - lo[c]);
+      for (let v = 0; v < 256; v++) lut[c][v] = Math.round(((v - lo[c]) * 255) / span);
+    }
+    let sr = 0, sg = 0, sb = 0, cnt = 0;
+    for (let i = 0; i < n; i += 4) {
+      if (px[i + 3] < 8) continue;
+      sr += lut[0][px[i]]; sg += lut[1][px[i + 1]]; sb += lut[2][px[i + 2]]; cnt++;
+    }
+    const gray = cnt ? (sr + sg + sb) / (3 * cnt) : 128;
+    const wb = [1, 1, 1];
+    if (cnt) {
+      const mr = sr / cnt || 1, mg = sg / cnt || 1, mb = sb / cnt || 1;
+      const blend = 0.35;
+      wb[0] = 1 + ((gray / mr) - 1) * blend;
+      wb[1] = 1 + ((gray / mg) - 1) * blend;
+      wb[2] = 1 + ((gray / mb) - 1) * blend;
+    }
+    const sat = 1.08;
+    for (let i = 0; i < n; i += 4) {
+      let r = lut[0][px[i]] * wb[0];
+      let g = lut[1][px[i + 1]] * wb[1];
+      let b = lut[2][px[i + 2]] * wb[2];
+      const l = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = l + (r - l) * sat;
+      g = l + (g - l) * sat;
+      b = l + (b - l) * sat;
+      px[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+      px[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+      px[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+    }
+    ctx.putImageData(data, 0, 0);
+  }
+  function sharpen(ctx, w, h) {
+    let src;
+    try { src = ctx.getImageData(0, 0, w, h); } catch (e) { return; }
+    const a = src.data;
+    const out = ctx.createImageData(w, h);
+    const b = out.data;
+    const amount = 0.32;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        if (x === 0 || y === 0 || x === w - 1 || y === h - 1) {
+          b[i] = a[i]; b[i + 1] = a[i + 1]; b[i + 2] = a[i + 2]; b[i + 3] = a[i + 3];
+          continue;
+        }
+        const up = i - w * 4, dn = i + w * 4, lf = i - 4, rt = i + 4;
+        for (let c = 0; c < 3; c++) {
+          const center = a[i + c];
+          const around = (a[up + c] + a[dn + c] + a[lf + c] + a[rt + c]) / 4;
+          const v = center + (center - around) * amount;
+          b[i + c] = v < 0 ? 0 : v > 255 ? 255 : v;
+        }
+        b[i + 3] = a[i + 3];
+      }
+    }
+    ctx.putImageData(out, 0, 0);
+  }
+  function loadImageFile(file) {
+    return new Promise((res, rej) => {
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => { URL.revokeObjectURL(url); res(img); };
       img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('صورة غير مقروءة')); };
       img.src = url;
     });
+  }
+  function drawScaled(im, maxSide) {
     const w0 = im.naturalWidth || im.width, h0 = im.naturalHeight || im.height;
-    const sc = Math.min(1, max / Math.max(w0, h0));
+    const sc = Math.min(1, maxSide / Math.max(w0, h0));
     const w = Math.max(1, Math.round(w0 * sc)), h = Math.max(1, Math.round(h0 * sc));
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
     ctx.drawImage(im, 0, 0, w, h);
-    return c.toDataURL('image/jpeg', q);
+    return { c, ctx, w, h };
+  }
+  function kbOf(dataUrl) { return Math.round((dataUrl.length - 23) * 3 / 4 / 1024); }
+  function encodeToTarget(c, q0) {
+    let q = q0;
+    let out = c.toDataURL('image/jpeg', q);
+    let kb = kbOf(out);
+    let guard = 0;
+    while (kb > PH_TARGET_KB && guard < 8) {
+      guard++;
+      q = Math.max(0.45, q - 0.07);
+      out = c.toDataURL('image/jpeg', q);
+      kb = kbOf(out);
+      if (q <= 0.45) break;
+    }
+    if (kb < PH_MIN_KB && q < 0.9) {
+      const better = c.toDataURL('image/jpeg', Math.min(0.9, q + 0.12));
+      if (kbOf(better) <= PH_TARGET_KB) { out = better; kb = kbOf(out); }
+    }
+    return { out, kb, q };
+  }
+  try {
+    window.__imgAutoState = () => ({ on: phAutoOn(), user: (state.user && state.user.imgAuto), err: window.__lastEnhErr || '' });
+    window.__setImgAuto = (v) => { if (state.user) state.user.imgAuto = v ? 1 : 0; };
+  } catch (e) { /* تجاهل */ }
+  async function shrinkPhotoSrc(src) {
+    const im = await new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = () => rej(new Error('src-error'));
+      i.src = src;
+    });
+    const s = drawScaled(im, PH_MAX_SIDE);
+    return encodeToTarget(s.c, PH_QUALITY).out;
+  }
+  async function processPhoto(file) {
+    const im = await loadImageFile(file);
+    const plain = drawScaled(im, PH_MAX_SIDE);
+    let res = encodeToTarget(plain.c, PH_QUALITY);
+    if (!phAutoOn()) return { src: res.out, kb: res.kb, enhanced: false };
+    try {
+      const better = drawScaled(im, PH_MAX_SIDE);
+      enhancePixels(better.ctx, better.w, better.h);
+      sharpen(better.ctx, better.w, better.h);
+      const res2 = encodeToTarget(better.c, PH_QUALITY);
+      if (res2.kb <= PH_TARGET_KB) { res = res2; }
+      return { src: res.out, kb: res.kb, enhanced: true };
+    } catch (e) {
+      try { window.__lastEnhErr = String(e && e.message || e); } catch (e2) { /* تجاهل */ }
+      return { src: res.out, kb: res.kb, enhanced: false };
+    }
   }
 
   function bindSurveyForm() {
@@ -2095,14 +2252,25 @@ const CU_FORM_ITEMS = [
     $('#nwFilePhotos').onchange = async (ev) => {
       const files = Array.from(ev.target.files || []);
       ev.target.value = '';
+      const pending = [];
       for (const f of files) {
-        if ((state.newPhotos || []).length >= 6) { toast('٦ صور بالكتير في السجل الواحد'); break; }
+        if ((state.newPhotos || []).length + pending.length >= 6) { toast('٦ صور بالكتير في السجل الواحد'); break; }
+        pending.push(f);
+      }
+      if (pending.length) {
+        const box = $('#nwPhotoEmpty');
+        if (box) { box.classList.remove('hidden'); box.textContent = 'بيحسّن الصور…'; }
+      }
+      for (const f of pending) {
         try {
-          const src = await compressImage(f, 1280, 0.6);
-          state.newPhotos.push({ src, ts: Date.now() });
+          const out = await processPhoto(f);
+          state.newPhotos.push({ src: out.src, kb: out.kb, ts: Date.now() });
           paintPhotos();
         } catch (e) { toast('مش قادر أقرا الصورة دي'); }
       }
+      const box2 = $('#nwPhotoEmpty');
+      if (box2) box2.textContent = 'مفيش صور لسه — اضغط «إضافة صورة»';
+      paintPhotos();
     };
   }
 
@@ -2403,10 +2571,12 @@ const CU_FORM_ITEMS = [
     const photos = Array.isArray(p.photos) ? p.photos : [];
     if (photos.length) {
       out += '<div class="sheet"><h3>الصور (' + photos.length + ')</h3><div style="display:flex;flex-wrap:wrap;gap:8px">' +
-        photos.slice(0, 12).map((ph) => {
+        photos.slice(0, 12).map((ph, i) => {
           const src = typeof ph === 'string' ? ph : (ph && (ph.src || ph.data || ph.url)) || '';
           if (!src) return '';
-          return '<img src="' + esc(src) + '" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">';
+          return '<div style="position:relative;display:inline-block">'
+            + '<img src="' + esc(src) + '" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">'
+            + '<span class="ph-num">' + toAr(i + 1) + '</span></div>';
         }).join('') + '</div></div>';
     }
     if (p.photos_omitted) out += '<div class="sheet"><h3>الصور</h3><div class="hint">' + p.photos_omitted + ' صورة موجودة في النسخة الأصلية على التليفون، واتسابت بره النسخة السحابية عشان الحجم.</div></div>';
@@ -3042,6 +3212,16 @@ const CU_FORM_ITEMS = [
       if (v === null) return;
       saveSelf({ salary: v }, 'اتحفظ الراتب الأساسي');
     };
+    const iaBtn = $('#stImgAutoBtn');
+    if (iaBtn) iaBtn.onclick = async () => {
+      const next = phAutoOn() ? 0 : 1;
+      try {
+        const d = await api('/api/me', { method: 'PATCH', body: { empno: state.user.empno || '', imgAuto: next } });
+        if (d && d.user) state.user.imgAuto = d.user.imgAuto;
+        paintBk();
+        toast(next ? 'تحسين الصور شغال' : 'تحسين الصور اتوقف');
+      } catch (e) { toast(e.message || 'مش قادر أحفظ'); }
+    };
     const ratesBtn = $('#stRatesBtn');
     if (ratesBtn) ratesBtn.onclick = () => {
       const b = prompt('سعر حافز الإنتاج (جنيه لكل موقع):', String(Number(state.user.bonusRate == null ? 70 : state.user.bonusRate)));
@@ -3141,7 +3321,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '31';
+  const APP_VERSION = '32';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
