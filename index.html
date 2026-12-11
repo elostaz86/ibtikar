@@ -449,6 +449,17 @@ body.me-on .topbar{padding-top:8px}
       <div class="note-sm">الحفظ فوري — أي تغيير بيتحفظ لوحده. البيانات دي بتظهر فوق في كل الشاشات، وبتستخدمها التايم شيت والعهدة بعدين.</div>
     </div>
     <div class="section">
+      <div class="section-head">النسخة الاحتياطية</div>
+      <div class="card">
+        <div class="note-sm" style="margin-top:2px">البيانات كلها على التليفون بس. خد نسخة كل فترة واحفظها في مكان أمين (واتساب لنفسك أو درايف).</div>
+        <div class="row" style="display:flex;gap:8px;margin-top:10px">
+          <button class="btn btn-primary" id="btnBackup"><span class="ic" data-i="save"></span>نسخة احتياطية</button>
+          <button class="btn btn-ghost" id="btnRestore"><span class="ic" data-i="folder-open"></span>استرجاع</button>
+        </div>
+        <input type="file" id="fileRestore" accept=".json,application/json" class="hidden">
+      </div>
+    </div>
+    <div class="section">
       <div class="section-head">تغيير الباسورد</div>
       <div class="card">
         <div class="field">
@@ -2504,7 +2515,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "2.6.0";
+const APP_VERSION = "2.7.0";
 let updReady = false;
 
 function updSetReady(on){
@@ -2850,7 +2861,7 @@ function tsCanvas(month){
     g.beginPath(); g.moveTo(xs[i], headH); g.lineTo(xs[i], headH + 62 + rows.length * rowH); g.stroke();
   });
   g.fillStyle = "#6b7789"; g.font = "600 20px " + FONT;
-  g.fillText("اتعمل من تطبيق سيرفي — " + new Date().toLocaleDateString("ar-EG"), W - 24, H - 14);
+  g.fillText("اتعمل من تطبيق ابتكار — " + new Date().toLocaleDateString("ar-EG"), W - 24, H - 14);
   return cv;
 }
 function tsFileBase(month){
@@ -3058,6 +3069,162 @@ function opsWrap(g, text, x, y, maxW, lh){
   if(line) { g.fillText(line, x, yy); yy += lh; }
   return yy;
 }
+
+/* ---------- تصفية العهدة: نسخة طبق الأصل من فورمة الشركة ---------- */
+const CU_FORM_ITEMS = [
+  [1,"انتقالات"],[2,"سفر وإقامة"],[3,"بنزين وزيت"],[4,"رسوم حكومية"],[5,"كورسات"],[6,"تحليل وكشوفات"],
+  [7,"إكراميات"],[8,"مصاريف نثرية"],[9,"نت+موبايل"],[10,"نقل ونولون"],[11,"صيانة"],[12,"نظافة ومخلفات"],
+  [13,"بوفيه وضيافة"],[14,"غاز+كهرباء+مياه"],[15,"ض.ق.م"],[16,"ض.الجدول"],[17,"خامات"],[18,"عدد وأدوات"],
+  [19,"إيجارات"],[14,"مزايا عينية"],[15,"أدوات مكتبية"],[16,"تأمينات"],[17,"جراج"]
+];
+
+function cuFormCanvas(rec){
+  const S = 5;                       /* بكسل لكل ملليمتر */
+  const W = Math.round(210 * S), H = Math.round(297 * S);
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const g = cv.getContext("2d");
+  const PT = 1.333 * (S / 3.7795);   /* نقطة → بكسل */
+  const FONT = "'Noto Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif";
+  const x = v => v * S;
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.direction = "ltr"; g.textBaseline = "middle";
+
+  const line = (x1, y1, x2, y2, w) => {
+    g.strokeStyle = "#777"; g.lineWidth = (w || 0.25) * PT;
+    g.beginPath(); g.moveTo(x(x1), x(y1)); g.lineTo(x(x2), x(y2)); g.stroke();
+  };
+  const rect = (lx, ty, w, h) => {
+    g.strokeStyle = "#666"; g.lineWidth = 0.25 * PT;
+    g.strokeRect(x(lx), x(ty), x(w), x(h));
+  };
+  const txt = (t, lx, cy, pt, align, maxW) => {
+    if(t === undefined || t === null || t === "") return;
+    g.fillStyle = "#111"; g.font = (pt * PT) + "px " + FONT;
+    g.textAlign = align || "center";
+    const px = align === "left" ? x(lx) : (align === "right" ? x(lx) : x(lx));
+    g.fillText(String(t), px, x(cy), maxW ? x(maxW) : undefined);
+  };
+  const field = (lx, ty, w, h, val, underline) => {
+    if(underline) line(lx, ty + h, lx + w, ty + h, 0.25);
+    else rect(lx, ty, w, h);
+    txt(val, lx + w / 2, ty + h / 2 + 0.2, 9, "center", w - 1.5);
+  };
+
+  /* اللوجو */
+  const p = PROFILE.get();
+  return opsLogo().then(logo => {
+    if(logo){
+      const lh = x(14), lw = lh * (logo.width / logo.height);
+      g.drawImage(logo, x(20), x(8), lw, lh);
+    }
+    line(20, 23, 56, 23);
+    line(42, 27, 190, 27);
+    txt("Custody Clearance Form", 116, 30.6, 7.5, "center", 148);
+    line(42, 33.5, 190, 33.5);
+
+    txt("Date", 20, 38, 7.5, "left");
+    field(20, 41, 34, 6, dmy(rec.date) || "", true);
+    txt("IBT-Code", 62, 38, 7.5, "left");
+    field(62, 41, 34, 6, rec.ibt || "", false);
+    txt("Site ID", 104, 38, 7.5, "left");
+    field(104, 41, 36, 6, rec.site || "", false);
+    txt("Name", 146, 38.5, 7.5, "left");
+    field(158, 36, 32, 6, p.name || "", true);
+    txt("ID .", 146, 45.5, 7.5, "left");
+    field(158, 43, 32, 6, p.empno || "", true);
+
+    /* جدول البنود */
+    const tL = 20, tT = 55, tW = 170, rowH = 6.1;
+    const cw = [0.09, 0.12, 0.15, 0.64].map(r => r * tW);
+    const cx = [tL, tL + cw[0], tL + cw[0] + cw[1], tL + cw[0] + cw[1] + cw[2]];
+    let y = tT;
+    g.fillStyle = "#111"; g.font = (7.5 * PT) + "px " + FONT;
+    ["مسلسل", "المصــــروف", "المبلغ", "ملاحظات"].forEach((h, i) => {
+      txt(h, cx[i] + cw[i] / 2, y + rowH / 2, 7.5, "center", cw[i] - 2);
+    });
+    line(tL, y + rowH, tL + tW, y + rowH);
+    y += rowH;
+
+    const items = Array.isArray(rec.items) ? rec.items : [];
+    CU_FORM_ITEMS.forEach((it, idx) => {
+      const src = items[idx] || {};
+      const amt = (Number(src.amount) > 0) ? String(src.amount) : "";
+      txt(String(it[0]), cx[0] + cw[0] / 2, y + rowH / 2, 7.5, "center", cw[0] - 2);
+      txt(it[1], cx[1] + cw[1] / 2, y + rowH / 2, 7.5, "center", cw[1] - 2);
+      txt(amt, cx[2] + cw[2] / 2, y + rowH / 2, 9, "center", cw[2] - 2);
+      txt(src.note || "", cx[3] + 1, y + rowH / 2, 8, "left", cw[3] - 3);
+      line(tL, y + rowH, tL + tW, y + rowH);
+      y += rowH;
+    });
+    /* عمودي المبلغ */
+    line(cx[2], tT, cx[2], y);
+    line(cx[3], tT, cx[3], y);
+    /* الإجمالي */
+    txt("الإجمالي المبلغ", cx[1] + cw[1] / 2, y + rowH / 2, 7.5, "center", cw[1] - 2);
+    txt(Number(rec.total || 0).toFixed(2), cx[2] + cw[2] / 2, y + rowH / 2, 9, "center", cw[2] - 2);
+    line(tL, y + rowH, tL + tW, y + rowH);
+
+    /* صناديق الأقسام */
+    const bx = 211, bh = 6;
+    const grp = (lx, w, labels) => {
+      rect(lx, bx, w, bh);
+      const each = w / labels.length;
+      labels.forEach((lb, i) => {
+        if(i > 0) line(lx + each * i, bx, lx + each * i, bx + bh);
+        txt(lb, lx + each * (i + 0.5), bx + bh / 2, 7.5, "center", each - 1);
+      });
+      rect(lx, bx + bh, w, bh);
+      labels.forEach((lb, i) => { if(i > 0) line(lx + each * i, bx + bh, lx + each * i, bx + bh * 2); });
+    };
+    grp(20, 78, ["Company", "Civil", "Telecom", "Supply"]);
+    grp(116, 20, ["EHS"]);
+    grp(144, 46, ["Fleet", "Administration"]);
+
+    /* قائد السيارة / رقم السيارة */
+    txt("قائد السيارة", 20, 236, 7.5, "left");
+    rect(38, 233, 72, 6);
+    txt("رقم السيارة", 148, 236, 7.5, "left");
+
+    /* جدول المشاوير */
+    const cL = 20, cT = 244, cW = 170;
+    const cc = [0.09, 0.14, 0.14, 0.10, 0.10, 0.10, 0.33].map(r => r * cW);
+    const cxs = [cL];
+    cc.forEach((w2, i) => cxs.push(cxs[i] + w2));
+    rect(cL, cT, cW, bh);
+    ["مسلسل", "التاريخ", "بداية", "نهايه", "كيلو ميتر", "عدد الليترات", "المسئول"].forEach((h, i) => {
+      if(i > 0) line(cxs[i], cT, cxs[i], cT + bh);
+      txt(h, cxs[i] + cc[i] / 2, cT + bh / 2, 6.4, "center", cc[i] - 1);
+    });
+    [257, 263, 269].forEach((ly, i) => {
+      line(cL, ly, cL + cW, ly);
+      txt(String(i + 1), cL + 1, ly + 2.6, 7.5, "left");
+    });
+
+    /* التوقيعات */
+    const sT = 274, sw = [0.36, 0.26, 0.38].map(r => r * cW);
+    const sxs = [cL, cL + sw[0], cL + sw[0] + sw[1]];
+    rect(cL, sT, cW, bh);
+    ["Operation Manager", "Department Manager", "Employee"].forEach((h, i) => {
+      if(i > 0) line(sxs[i], sT, sxs[i], sT + bh);
+      txt(h, sxs[i] + 1, sT + bh / 2, 7.5, "left", sw[i] - 2);
+    });
+    rect(cL, sT + bh, cW, 14);
+    [1, 2].forEach(i => line(sxs[i], sT + bh, sxs[i], sT + bh + 14));
+    const sigRows = [
+      ["Name :", "Position :", "Signature :"],
+      ["Name :", "Position :", "Signature :"],
+      ["Name : " + (p.name || ""), "ID : " + (p.empno || ""), "Signature :"]
+    ];
+    sigRows.forEach((rows, i) => {
+      rows.forEach((r2, j) => {
+        txt(r2, sxs[i] + 1, sT + bh + 3 + j * 3.6, 7.5, "left", sw[i] - 2);
+      });
+    });
+    return cv;
+  });
+}
+
 async function opsCanvas(kind, rec){
   const p = PROFILE.get();
   const FONT = "'Segoe UI', Tahoma, 'Noto Naskh Arabic', system-ui, sans-serif";
@@ -3159,7 +3326,7 @@ async function opsCanvas(kind, rec){
   }
 
   g.fillStyle = "#8794a8"; g.font = "600 20px " + FONT;
-  g.fillText("اتعمل من تطبيق سيرفي — " + new Date().toLocaleDateString("ar-EG"), W - 40, H - 26);
+  g.fillText("اتعمل من تطبيق ابتكار — " + new Date().toLocaleDateString("ar-EG"), W - 40, H - 26);
   return cv;
 }
 function opsText(kind, rec){
@@ -3189,7 +3356,7 @@ async function opsShare(kind, id, mode){
     return;
   }
   try {
-    const cv = await opsCanvas(kind, rec);
+    const cv = kind === "cu" ? await cuFormCanvas(rec) : await opsCanvas(kind, rec);
     const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.92));
     if(!blob){ toast("مش قادر أعمل الصورة"); return; }
     const file = new File([blob], base + ".jpg", { type: "image/jpeg" });
@@ -3332,7 +3499,7 @@ function cuOpen(){
   if(!sel.options.length) sel.innerHTML = coordinatorOptions("");
   if(!$("cuDate").value) $("cuDate").value = tsToday();
   const p = PROFILE.get();
-  $("cuWho").textContent = p.name + (p.empno ? (" — " + p.empno) : "") + (p.phone ? ("  ·  " + p.phone) : "");
+  $("cuWho").textContent = p.name + (p.empno ? (" — " + p.empno) : "");
   cuBuildRows(null);
   cuRender();
   show("screen-cu");
@@ -3553,6 +3720,7 @@ function init(){
   try { initMe(); } catch(e){ console.warn("me", e); }
   try { tsInit(); } catch(e){ console.warn("ts", e); }
   try { opsInit(); } catch(e){ console.warn("ops", e); }
+  try { bkInit(); } catch(e){ console.warn("bk", e); }
   ["fDate","tsDate","hoDate","cuDate"].forEach(id => {
     const el = $(id);
     if(!el) return;
