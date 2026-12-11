@@ -149,3 +149,11 @@ h1,h2,h3,h4,p{margin:0}
 .cu-amt:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 3px rgba(28,86,168,.10)}
 .cu-note{grid-column:1/-1;height:36px;border:1px solid #e6ecf5;border-radius:10px;padding:0 10px;font-size:12.5px;width:100%;background:#fff;min-width:0}
 .cu-note:focus{border-color:var(--blue);outline:none}
+
+/* ---------- تظبيط الهيدر والمسافات (موبايل) ---------- */
+.topbar{flex-wrap:wrap;row-gap:8px}
+.topbar .who{flex:1 1 100%;min-width:0;text-align:right}
+.topbar .btn{flex:0 0 auto}
+.hub{padding-bottom:110px!important}
+.list{padding-bottom:110px}
+.home-foot{margin-bottom:40px}

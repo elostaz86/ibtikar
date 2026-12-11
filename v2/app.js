@@ -1,4 +1,4 @@
-/* سيرفي — نسخة السيرفر (واجهة) */
+/* ابتكار — واجهة السيرفر */
 (function () {
   'use strict';
 
@@ -237,9 +237,8 @@
     if (!state.user) return;
     $('#hmName').textContent = state.user.name || state.user.username;
     $('#hmRole').textContent = ROLE_LABEL[state.user.role] || '';
-    $('#hmAdmin').classList.toggle('hidden', state.user.role !== 'admin');
-    $('#hmNew').classList.toggle('hidden', false);
     if (!state.mode) state.mode = 'hub';
+    $('#hmNew').classList.toggle('hidden', state.mode !== 'list');
     show('scr-home');
     renderHome();
     if (state.mode === 'list') await loadRecords();
@@ -251,6 +250,7 @@
 
   function renderHome() {
     const body = $('#hmBody');
+    $('#hmNew').classList.toggle('hidden', state.mode !== 'list');
     if (state.mode === 'hub') return renderHub(body);
     return renderList(body);
   }
@@ -259,11 +259,12 @@
     const role = state.user.role;
     let kinds = visibleKinds();
     if (role === 'tech') kinds = ['survey', 'timesheet', 'custody', 'handover'];
-    body.innerHTML = brandBlock() +
+    body.innerHTML =
       '<div class="hub" style="padding:14px">' +
         '<div class="home" style="text-align:center;max-width:420px;margin:0 auto">' +
           '<div class="logo-card"><img src="../icon-192.png" alt="ابتكار"></div>' +
-          '<div class="brand-line">by Mohamed Farag</div>' +
+          '<div class="brand-line">ابتكار</div>' +
+          '<div class="brand-sub">by Mohamed Farag</div>' +
           '<div class="brand-sub">+20 102 775 4700</div>' +
         '</div>' +
         '<div class="home-actions">' +
@@ -878,7 +879,7 @@
         const txt = await f.text();
         let obj;
         try { obj = JSON.parse(txt); } catch (e) { throw new Error('الملف مش JSON صحيح'); }
-        if (!obj || obj.format !== 'servefy-backup' || !obj.data) throw new Error('ده مش ملف نسخة احتياطية من سيرفي');
+        if (!obj || obj.format !== 'servefy-backup' || !obj.data) throw new Error('ده مش ملف نسخة احتياطية من ابتكار');
         const d = await api('/api/import', { method: 'POST', body: { data: obj.data } });
         msg.className = 'msg ok';
         msg.textContent = 'تم الاستيراد: ' + (d.total || 0) + ' سجل (' +
@@ -903,7 +904,6 @@
     $('#nwBack').addEventListener('click', goHome);
     $('#stBack').addEventListener('click', goHome);
     $('#stOut').addEventListener('click', logout);
-    $('#hmAdmin').addEventListener('click', openAdmin);
     $('#rcBack').addEventListener('click', goHome);
     $('#adBack').addEventListener('click', goHome);
   }
