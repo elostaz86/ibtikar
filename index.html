@@ -2570,7 +2570,8 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "3.8.0";
+const APP_VERSION = "3.8.1";
+const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false;
 
 function updSetReady(on){
@@ -2581,31 +2582,62 @@ function updSetReady(on){
   const l = $("updLbl");
   if(l) l.textContent = updReady ? "تحديث متاح" : "تحديث";
 }
-async function updCheck(){
+function updTried(){
+  try { return localStorage.getItem(UPD_TRY_KEY) || ""; } catch(e){ return ""; }
+}
+function updMarkTried(v){
+  try { if(v) localStorage.setItem(UPD_TRY_KEY, v); else localStorage.removeItem(UPD_TRY_KEY); } catch(e){}
+}
+async function updServerVersion(){
   try {
     const r = await fetch("version.json?ts=" + Date.now(), { cache: "no-store" });
-    if(!r || !r.ok) return;
+    if(!r || !r.ok) return "";
     const j = await r.json();
-    if(j && j.version && String(j.version) !== APP_VERSION) updSetReady(true);
-  } catch(e){ /* السيرفر مش موجود أو النت واقف — مفيش أي إزعاج */ }
+    return (j && j.version) ? String(j.version) : "";
+  } catch(e){ return ""; }
 }
-async function updReload(){
-  const b = $("btnUpdate");
-  if(b){ b.disabled = true; const l = $("updLbl"); if(l) l.textContent = "بيحدّث…"; }
+async function updCheck(){
+  const srv = await updServerVersion();
+  if(!srv) return;
+  if(srv === APP_VERSION){ updMarkTried(""); updSetReady(false); return; }
+  /* جربنا التحديث للإصدار ده قبل كده — منزنش تاني، الزرار العادي لسه بيحدّث لو حب */
+  if(srv === updTried()){ updSetReady(false); return; }
+  updSetReady(true);
+}
+async function updClear(){
+  try {
+    if(window.caches){
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k).catch(() => false)));
+    }
+  } catch(e){}
   try {
     if(navigator.serviceWorker){
       const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
       if(reg){
         try { if(reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" }); } catch(e){}
-        try { if(reg.active) reg.active.postMessage({ type: "CLEAR_CACHE" }); } catch(e){}
-        try { await reg.update(); } catch(e){}
+        try { await reg.unregister(); } catch(e){}
       }
     }
   } catch(e){}
+}
+async function updReload(){
+  const b = $("btnUpdate");
+  if(b) b.disabled = true;
+  const l = $("updLbl"); if(l) l.textContent = "بيحدّث…";
+  const srv = await updServerVersion();
+  if(srv && srv !== APP_VERSION) updMarkTried(srv);
+  updSetReady(false);
+  await updClear();
   setTimeout(() => {
-    try { location.reload(); }
-    catch(e){ location.href = location.href; }
-  }, 450);
+    try {
+      const u = new URL(location.href);
+      u.searchParams.set("u", String(Date.now()));
+      location.replace(u.toString());
+    } catch(e){
+      try { location.reload(); } catch(e2){ location.href = location.href; }
+    }
+  }, 220);
 }
 function updInit(){
   const b = $("btnUpdate");
