@@ -242,6 +242,11 @@ h1,h2,h3,p{margin:0}
 </style>
 <style>
 
+.field select{
+  width:100%;min-height:50px;border:1.5px solid #dbe3ef;border-radius:12px;background:#fff;
+  padding:0 12px;font-size:15px;font-weight:700;color:#1c2b45;outline:none;
+}
+.field select:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(28,86,168,.10)}
 /* ---------- تايم شيت ---------- */
 .ts-months{display:flex;gap:8px;overflow-x:auto;padding:10px 12px;background:#fff;border-bottom:1px solid var(--line);flex:0 0 auto}
 .ts-month{white-space:nowrap;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:800;background:#eef2f8;color:#33415c;border:1px solid var(--line)}
@@ -448,48 +453,69 @@ body.me-on .topbar{padding-top:8px}
             <button class="mini-btn" id="tsToday">اليوم</button>
           </div>
         </div>
+        <div class="field">
+          <label for="tsKind">نوع اليوم</label>
+          <select id="tsKind">
+            <option value="work">يوم عمل</option>
+            <option value="phone">على تليفون</option>
+            <option value="off_bal">إجازة رصيد</option>
+            <option value="off_alt">إجازة بديلة</option>
+            <option value="off_week">إجازة أسبوعية</option>
+          </select>
+        </div>
       </div>
       <div class="ts-day-hint" id="tsDayHint"></div>
     </div>
-    <div class="section">
-      <div class="section-head">الشغل</div>
-      <div class="card">
-        <div class="field">
-          <label for="tsSite">الموقع</label>
-          <input id="tsSite" maxlength="80" placeholder="اسم الموقع أو العميل">
-        </div>
-        <div class="field">
-          <label for="tsFrom">من</label>
-          <input type="time" id="tsFrom" value="09:00">
-        </div>
-        <div class="field">
-          <label for="tsTo">إلى</label>
-          <input type="time" id="tsTo" value="17:00">
+    <div id="tsWorkFields">
+      <div class="section">
+        <div class="section-head">الشغل</div>
+        <div class="card">
+          <div class="field">
+            <label for="tsSite">الموقع</label>
+            <input id="tsSite" maxlength="80" placeholder="اسم الموقع أو العميل">
+          </div>
+          <div class="field">
+            <label for="tsFrom">من</label>
+            <input type="time" id="tsFrom" value="09:00">
+          </div>
+          <div class="field">
+            <label for="tsTo">إلى</label>
+            <input type="time" id="tsTo" value="17:00">
+          </div>
         </div>
       </div>
-    </div>
-    <div class="section">
-      <div class="section-head">الإضافات</div>
-      <div class="card">
-        <div class="field">
-          <label for="tsBonus">حافز إنتاج</label>
-          <input id="tsBonus" maxlength="40" placeholder="مثال: ١ أو ٢ أو حافز ونص">
-        </div>
-        <div class="field">
-          <label for="tsTravel">بدل سفر</label>
-          <input id="tsTravel" maxlength="40" placeholder="نص حر">
-        </div>
-        <div class="field">
-          <label for="tsGov">المحافظة</label>
-          <input id="tsGov" maxlength="40" placeholder="نص حر">
-        </div>
-        <div class="field">
-          <label for="tsExtra">يوم إضافي</label>
-          <input id="tsExtra" maxlength="40" placeholder="نص حر">
-        </div>
-        <div class="field">
-          <label for="tsExtraWhy">سبب اليوم الإضافي</label>
-          <input id="tsExtraWhy" maxlength="80" placeholder="نص حر">
+      <div class="section">
+        <div class="section-head">الإضافات</div>
+        <div class="card">
+          <div class="field">
+            <label for="tsBonus">حافز إنتاج</label>
+            <select id="tsBonus">
+              <option value="">بدون</option>
+              <option value="1">١</option>
+              <option value="1.5">١٫٥</option>
+              <option value="2">٢</option>
+              <option value="3">٣</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tsTravel">بدل سفر</label>
+            <select id="tsTravel">
+              <option value="">بدون</option>
+              <option value="travel">بدل سفر</option>
+            </select>
+          </div>
+          <div class="field hidden" id="tsGovWrap">
+            <label for="tsGov">المحافظة</label>
+            <input id="tsGov" maxlength="40" placeholder="اسم المحافظة">
+          </div>
+          <div class="field">
+            <label for="tsExtra">يوم إضافي</label>
+            <input id="tsExtra" maxlength="40" placeholder="نص حر">
+          </div>
+          <div class="field">
+            <label for="tsExtraWhy">سبب اليوم الإضافي</label>
+            <input id="tsExtraWhy" maxlength="80" placeholder="نص حر">
+          </div>
         </div>
       </div>
     </div>
@@ -622,6 +648,18 @@ body.me-on .topbar{padding-top:8px}
     <div class="row">
       <button class="btn btn-ghost" id="txtCancel">إلغاء</button>
       <button class="btn btn-primary" id="txtOk">تمام</button>
+    </div>
+  </div>
+</div>
+
+
+<div class="txtdlg hidden" id="tsGuard">
+  <div class="txtbox">
+    <h4>في أيام ناقصة مش مسجلة</h4>
+    <p class="note-sm" id="tsGuardMsg">تصدّر كده؟</p>
+    <div class="row">
+      <button class="btn btn-ghost" id="tsGuardBack">رجوع</button>
+      <button class="btn btn-primary" id="tsGuardGo">تصدير على أي حال</button>
     </div>
   </div>
 </div>
@@ -2297,6 +2335,13 @@ function lockInit(){
 /* =====================  تايم شيت  ===================== */
 const TS_KEY = "servefy:timesheet";
 const TS_MONTHS_AR = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
+const TS_KINDS = { work:"يوم عمل", phone:"على تليفون", off_bal:"إجازة رصيد", off_alt:"إجازة بديلة", off_week:"إجازة أسبوعية" };
+const TS_BONUS = { "1":"١", "1.5":"١٫٥", "2":"٢", "3":"٣" };
+
+function tsKindOf(d){ return (d && TS_KINDS[d.kind]) ? d.kind : "work"; }
+function tsKindLabel(d){ return TS_KINDS[tsKindOf(d)]; }
+function tsBonusLabel(v){ return TS_BONUS[String(v)] || ""; }
+function tsTravelLabel(v){ return v === "travel" ? "بدل سفر" : ""; }
 
 function tsAll(){
   try {
@@ -2342,26 +2387,41 @@ const TS_FIELDS = [
   ["tsTravel","travel"], ["tsGov","gov"], ["tsExtra","extra"], ["tsExtraWhy","extraWhy"], ["tsNotes","notes"]
 ];
 
+function tsSyncWork(){
+  const kind = $("tsKind").value || "work";
+  $("tsWorkFields").classList.toggle("hidden", kind !== "work");
+  $("tsGovWrap").classList.toggle("hidden", ($("tsTravel").value || "") !== "travel");
+}
 function tsFillDay(iso){
   const d = tsGetDay(iso) || {};
   $("tsDate").value = iso;
+  $("tsKind").value = tsKindOf(d);
   $("tsFrom").value = d.from || "09:00";
   $("tsTo").value = d.to || "17:00";
   TS_FIELDS.forEach(([id, k]) => {
     if(id === "tsFrom" || id === "tsTo") return;
     $(id).value = d[k] || "";
   });
+  if($("tsBonus").value !== (d.bonus || "")) $("tsBonus").value = d.bonus || "";
+  if($("tsTravel").value !== (d.travel || "")) $("tsTravel").value = d.travel || "";
+  tsSyncWork();
   $("tsDayHint").textContent = tsGetDay(iso)
     ? "اليوم ده متسجل قبل كده — أي تعديل هيحفظ فوق القديم."
     : "يوم جديد — الخانات فاضية ما عدا الوقت الافتراضي.";
 }
 function tsReadDay(){
-  const d = { ts: Date.now() };
-  TS_FIELDS.forEach(([id, k]) => { d[k] = ($(id).value || "").trim(); });
+  const kind = $("tsKind").value || "work";
+  const d = { ts: Date.now(), kind: kind };
+  if(kind === "work"){
+    TS_FIELDS.forEach(([id, k]) => { d[k] = ($(id).value || "").trim(); });
+  } else {
+    d.notes = ($("tsNotes").value || "").trim();
+  }
   return d;
 }
 function tsHasAny(d){
   if(!d) return false;
+  if(tsKindOf(d) !== "work") return true;
   return TS_FIELDS.some(([, k]) => String(d[k] || "").trim().length > 0);
 }
 function tsSaveDay(){
@@ -2400,6 +2460,21 @@ function tsRows(m){
   for(let d = 1; d <= tsLastDay(m); d++) out.push({ d: d, r: a[String(d)] || null });
   return out;
 }
+function tsRowVals(r){
+  if(!r) return ["","","","","","","","",""];
+  const work = tsKindOf(r) === "work";
+  return [
+    work ? (r.site || "") : "",
+    work ? (r.from || "") : "",
+    work ? (r.to || "") : "",
+    work ? tsBonusLabel(r.bonus) : "",
+    work ? tsTravelLabel(r.travel) : "",
+    work ? ((r.travel === "travel") ? (r.gov || "") : "") : "",
+    work ? (r.extra || "") : "",
+    work ? (r.extraWhy || "") : "",
+    r.notes || ""
+  ];
+}
 function tsRenderTable(){
   const box = $("tsBody");
   const months = tsMonthKeys();
@@ -2408,14 +2483,16 @@ function tsRenderTable(){
     return;
   }
   const rows = tsRows(tsMonthCur);
-  const cols = ["الموقع","من","إلى","حافز إنتاج","بدل سفر","المحافظة","يوم إضافي","السبب","ملاحظات"];
+  const cols = ["نوع اليوم","الموقع","من","إلى","حافز إنتاج","بدل سفر","المحافظة","يوم إضافي","السبب","ملاحظات"];
   let h = '<div class="ts-wrap"><table class="ts-table"><thead><tr><th>اليوم</th>';
   cols.forEach(c => { h += "<th>" + c + "</th>"; });
   h += "</tr></thead><tbody>";
   rows.forEach(({d, r}) => {
     h += '<tr class="' + (r ? "filled" : "") + '"><td class="d">' + d + "</td>";
-    const vals = r ? [r.site, r.from, r.to, r.bonus, r.travel, r.gov, r.extra, r.extraWhy, r.notes] : [];
-    cols.forEach((c, i) => {
+    const kindCell = r ? tsKindLabel(r) : "";
+    h += kindCell ? ("<td>" + esc(kindCell) + "</td>") : '<td class="bl">—</td>';
+    const vals = tsRowVals(r);
+    cols.slice(1).forEach((c, i) => {
       const v = r ? String(vals[i] || "") : "";
       h += v ? ("<td>" + esc(v) + "</td>") : '<td class="bl">—</td>';
     });
@@ -2431,12 +2508,26 @@ function tsOpenView(){
   show("screen-tsview");
 }
 
+/* ---------- تنبيه الأيام الناقصة ---------- */
+let tsGuardCb = null;
+function tsEmptyCount(m){
+  return tsRows(m).filter(r => !r.r).length;
+}
+function tsExportGuard(fn){
+  if(!tsMonthCur){ toast("مفيش شهر متسجل"); return; }
+  const empty = tsEmptyCount(tsMonthCur);
+  if(!empty){ fn(); return; }
+  tsGuardCb = fn;
+  $("tsGuardMsg").textContent = "في " + empty + " يوم في " + tsMonthName(tsMonthCur) + " فاضيين ومش متسجلين — تصدّر كده؟";
+  $("tsGuard").classList.remove("hidden");
+}
+
 /* ---------- تصدير صورة ---------- */
 function tsCanvas(month){
   const p = PROFILE.get();
   const cols = [
-    ["اليوم", 70], ["الموقع", 200], ["من", 80], ["إلى", 80], ["حافز إنتاج", 120],
-    ["بدل سفر", 110], ["المحافظة", 120], ["يوم إضافي", 110], ["السبب", 160], ["ملاحظات", 240]
+    ["اليوم", 70], ["نوع اليوم", 120], ["الموقع", 190], ["من", 80], ["إلى", 80], ["حافز إنتاج", 110],
+    ["بدل سفر", 100], ["المحافظة", 120], ["يوم إضافي", 100], ["السبب", 150], ["ملاحظات", 220]
   ];
   const tw = cols.reduce((s, c) => s + c[1], 0);
   const W = tw + 48, headH = 168, rowH = 58;
@@ -2473,13 +2564,15 @@ function tsCanvas(month){
     g.beginPath(); g.moveTo(24, y); g.lineTo(24 + tw, y); g.stroke();
     g.fillStyle = "#123c78"; g.font = "800 22px " + FONT;
     g.fillText(String(d), xs[0] - 10, y + 38, cols[0][1] - 16);
-    const vals = r ? [r.site, r.from, r.to, r.bonus, r.travel, r.gov, r.extra, r.extraWhy, r.notes] : [];
-    cols.forEach((c, i) => {
-      if(i === 0) return;
-      const v = r ? String(vals[i - 1] || "") : "";
+    const vals = tsRowVals(r);
+    const kind = r ? tsKindLabel(r) : "";
+    g.fillStyle = kind ? "#1c2b45" : "#c3ccda"; g.font = "700 20px " + FONT;
+    g.fillText(kind || "—", xs[1] - 10, y + 38, cols[1][1] - 16);
+    cols.slice(2).forEach((c, i) => {
+      const v = r ? String(vals[i] || "") : "";
       g.fillStyle = v ? "#1c2b45" : "#c3ccda";
-      g.font = (v ? "600 " : "600 ") + "21px " + FONT;
-      g.fillText(v || "—", xs[i] - 10, y + 38, c[1] - 16);
+      g.font = "600 21px " + FONT;
+      g.fillText(v || "—", xs[i + 2] - 10, y + 38, c[1] - 16);
     });
     y += rowH;
   });
@@ -2497,8 +2590,7 @@ function tsFileBase(month){
   const p = PROFILE.get();
   return ("تايم شيت " + tsMonthName(month) + (p.name ? (" - " + p.name) : "")).replace(/[\\/:*?"<>|]/g, "-");
 }
-async function tsShareImage(){
-  if(!tsMonthCur){ toast("مفيش شهر متسجل"); return; }
+async function tsShareImageNow(){
   const cv = tsCanvas(tsMonthCur);
   const name = tsFileBase(tsMonthCur) + ".jpg";
   const blob = await new Promise(res => cv.toBlob(res, "image/jpeg", 0.92));
@@ -2526,17 +2618,15 @@ const TS_PRINT_CSS = ''
   + '.tsdoc h2{margin:0;font-size:18px;color:#0d2c56}'
   + '.tsdoc .who{font-size:11.5px;color:#33415c;margin-top:4px}'
   + '.tsdoc .who.en{font-size:10px;color:#6b7789;direction:ltr;text-align:right}'
-  + '.tsdoc table{width:100%;border-collapse:collapse;font-size:9.5px}'
+  + '.tsdoc table{width:100%;border-collapse:collapse;font-size:9px}'
   + '.tsdoc th,.tsdoc td{border:1px solid #98a6bb;padding:3px 4px;text-align:right;vertical-align:top}'
-  + '.tsdoc th{background:#eef2f8;font-size:9px}'
+  + '.tsdoc th{background:#eef2f8;font-size:8.6px}'
   + '.tsdoc td.d{text-align:center;font-weight:800;color:#123c78}'
   + '.tsdoc tr.filled td{background:#f5f9ff}';
-function tsPrintMonth(){
-  if(!tsMonthCur){ toast("مفيش شهر متسجل"); return; }
-  statBump("timesheet_export");
+function tsPrintMonthNow(){
   const p = PROFILE.get();
   const rows = tsRows(tsMonthCur);
-  const cols = ["الموقع","من","إلى","حافز إنتاج","بدل سفر","المحافظة","يوم إضافي","السبب","ملاحظات"];
+  const cols = ["نوع اليوم","الموقع","من","إلى","حافز إنتاج","بدل سفر","المحافظة","يوم إضافي","السبب","ملاحظات"];
   let h = '<div class="tsdoc"><div class="hd"><h2>تايم شيت — ' + esc(tsMonthName(tsMonthCur)) + "</h2>"
     + '<div class="who">' + esc(p.name || "—")
     + (p.empno ? (" · الرقم الوظيفي: " + esc(p.empno)) : "")
@@ -2547,13 +2637,20 @@ function tsPrintMonth(){
   h += "</tr></thead><tbody>";
   rows.forEach(({d, r}) => {
     h += '<tr class="' + (r ? "filled" : "") + '"><td class="d">' + d + "</td>";
-    const vals = r ? [r.site, r.from, r.to, r.bonus, r.travel, r.gov, r.extra, r.extraWhy, r.notes] : [];
-    cols.forEach((c, i) => { h += "<td>" + (r ? esc(String(vals[i] || "")) : "") + "</td>"; });
+    h += "<td>" + (r ? esc(tsKindLabel(r)) : "") + "</td>";
+    const vals = tsRowVals(r);
+    cols.slice(1).forEach((c, i) => { h += "<td>" + (r ? esc(String(vals[i] || "")) : "") + "</td>"; });
     h += "</tr>";
   });
   h += "</tbody></table></div>";
   $("printRoot").innerHTML = "<style>" + TS_PRINT_CSS + "</style>" + h;
   setTimeout(() => { try { window.print(); } catch(e){ console.warn(e); } }, 180);
+}
+function tsShareImage(){
+  tsExportGuard(async () => { await tsShareImageNow(); });
+}
+function tsPrintMonth(){
+  tsExportGuard(() => { statBump("timesheet_export"); tsPrintMonthNow(); });
 }
 
 function tsInit(){
@@ -2565,9 +2662,20 @@ function tsInit(){
   $("btnTsViewBack").addEventListener("click", () => show("screen-ts"));
   $("tsDate").addEventListener("change", () => { if($("tsDate").value) tsFillDay($("tsDate").value); });
   $("tsToday").addEventListener("click", () => tsFillDay(tsToday()));
+  $("tsKind").addEventListener("change", tsSyncWork);
+  $("tsTravel").addEventListener("change", tsSyncWork);
   $("btnTsSave").addEventListener("click", tsSaveDay);
   $("btnTsImg").addEventListener("click", tsShareImage);
   $("btnTsPdf").addEventListener("click", tsPrintMonth);
+  $("tsGuardGo").addEventListener("click", () => {
+    const f = tsGuardCb; tsGuardCb = null;
+    $("tsGuard").classList.add("hidden");
+    if(f) f();
+  });
+  $("tsGuardBack").addEventListener("click", () => {
+    tsGuardCb = null;
+    $("tsGuard").classList.add("hidden");
+  });
 }
 
 /* =====================  التقرير والتصدير  ===================== */
