@@ -287,6 +287,7 @@
           '<div class="brand-sub">by Mohamed Farag</div>' +
           '<div class="brand-sub"><span class="num-ltr">01027754700</span></div>' +
         '</div>' +
+        '<div class="alert-card hidden" id="hubTsCard"><b id="hubTsHint"></b></div>' +
         '<div class="home-actions">' +
           all.map((k) => {
             const open = k === 'handover' ? false : mine.includes(k);
@@ -313,6 +314,14 @@
     $$('#hmBody [data-sec]').forEach((btn) => {
       btn.onclick = () => openSectionPicker(btn.getAttribute('data-sec'));
     });
+    loadTsStatus().then((st) => {
+      const card = $('#hubTsCard');
+      const hint = $('#hubTsHint');
+      if (!card || !hint || !st) return;
+      if (!st.days.length && st.today) { card.classList.add('hidden'); return; }
+      hint.textContent = tsHintText(st);
+      card.classList.remove('hidden');
+    });
   }
 
   function renderList(body) {
@@ -322,6 +331,7 @@
         '<input id="hmSearch" placeholder="دوّر بالاسم أو رقم الموقع…" style="flex:1" value="' + esc(state.q) + '">' +
         '<button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>' +
       '</div>' +
+      '<div class="alert-card hidden" id="tsListCard"><b id="tsListHint"></b></div>' +
       '<div class="list" id="hmList"></div>';
     $('#hmBackHub').onclick = () => { state.mode = 'hub'; state.q = ''; setRoute('home'); renderHome(); };
     paintTabs();
@@ -375,6 +385,18 @@
       }
       state.counts[state.kind] = state.records.length;
       paintTabs();
+      const tsCard = $('#tsListCard');
+      if (tsCard) {
+        if (state.kind === 'timesheet') {
+          const set = new Set(state.records.map((r) => r.date).filter(Boolean));
+          const m = todayISO().slice(0, 7);
+          const st = { month: m, days: tsMissingDays(m, set), today: set.has(todayISO()) };
+          $('#tsListHint').textContent = tsHintText(st);
+          tsCard.classList.remove('hidden');
+        } else {
+          tsCard.classList.add('hidden');
+        }
+      }
       if (!state.records.length) {
         const hint = state.user.role === 'admin'
           ? 'تقدر تستورد نسخة البيانات من صفحة الإدارة، أو تضيف سجل جديد من زرار ＋.'
@@ -519,6 +541,79 @@
     return ['survey', 'custody'];
   }
   const SOON_KINDS = { handover: true };
+  const TS_REMIND_KEY = 'srv2.tsremind';
+  const TS_DAYS_AR = ['الأحد', 'الاتنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  function tsPad(n) { return String(n).padStart(2, '0'); }
+  function tsMonthName(m) { const p = String(m || '').split('-'); return ((MONTHS_AR[+p[1] - 1] || '') + ' ' + p[0]).trim(); }
+  function tsWeekdayAr(iso) {
+    const p = String(iso).split('-');
+    const d = new Date(+p[0], +p[1] - 1, +p[2]);
+    return TS_DAYS_AR[d.getDay()] || '';
+  }
+  function tsMissingDays(month, recorded) {
+    const today = todayISO();
+    const isCur = month === today.slice(0, 7);
+    const last = isCur ? +today.slice(8, 10) : new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
+    const out = [];
+    for (let d = 1; d <= last; d++) {
+      const iso = month + '-' + tsPad(d);
+      if (recorded.has(iso)) continue;
+      if (tsWeekdayAr(iso) === 'الجمعة') continue;
+      out.push(d);
+    }
+    return out;
+  }
+  async function loadTsStatus() {
+    try {
+      const d = await api('/api/records?kind=timesheet');
+      const set = new Set((d.records || []).map((r) => r.date).filter(Boolean));
+      const m = todayISO().slice(0, 7);
+      state.tsMiss = { month: m, days: tsMissingDays(m, set), today: set.has(todayISO()) };
+      return state.tsMiss;
+    } catch (e) { state.tsMiss = null; return null; }
+  }
+  function tsHintText(st) {
+    if (!st) return '';
+    const name = tsMonthName(st.month).split(' ')[0];
+    if (!st.days.length) return 'كل أيام ' + name + ' مسجلة ✓';
+    return 'فاضل ' + toAr(st.days.length) + ' يوم مش مسجل في ' + name + ' (من غير الجمعة).';
+  }
+  function tsRemindCheck() {
+    if (!state.user) return;
+    if (new Date().getHours() < 21) return;
+    const iso = todayISO();
+    let seen = '';
+    try { seen = localStorage.getItem(TS_REMIND_KEY) || ''; } catch (e) { seen = ''; }
+    if (seen === iso) return;
+    loadTsStatus().then((st) => {
+      if (!st || st.today) return;
+      if ($('#tsRemind')) return;
+      try { localStorage.setItem(TS_REMIND_KEY, iso); } catch (e) { /* تجاهل */ }
+      const el = document.createElement('div');
+      el.id = 'tsRemind';
+      el.className = 'picker';
+      el.innerHTML = '<div class="picker-box">' +
+        '<h3>تذكير التايم شيت</h3>' +
+        '<p class="hint" style="margin:0 4px 12px;font-size:14px">النهارده ' + toAr(+iso.slice(8, 10)) + ' ' + tsMonthName(iso.slice(0, 7)).split(' ')[0] +
+        ' ومش مسجل في التايم شيت. سجّله عشان ما يضيعش.</p>' +
+        '<button class="btn btn-primary btn-wide" data-remind="go">سجّل النهارده</button>' +
+        '<button class="btn btn-ghost btn-wide" data-remind="later">بعدين</button>' +
+        '</div>';
+      document.body.appendChild(el);
+      el.addEventListener('click', (ev) => {
+        const b = ev.target.closest ? ev.target.closest('[data-remind]') : null;
+        if (!b) return;
+        const what = b.getAttribute('data-remind');
+        el.remove();
+        if (what === 'go') openNew('timesheet');
+      });
+    });
+  }
+  function tsRemindStart() {
+    try { window.__tsCheck = tsRemindCheck; } catch (e) { /* تجاهل */ }
+    try { tsRemindCheck(); } catch (e) { /* تجاهل */ }
+    try { setInterval(tsRemindCheck, 60000); } catch (e) { /* تجاهل */ }
+  }
 
   const inpStyle = 'min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;min-width:0';
   const TS_NUMS = ['0.5', '1', '1.5', '2', '2.5', '3', '3.5', '4', '4.5', '5'];
@@ -1413,5 +1508,9 @@
     });
   }
 
-  boot();
+  tsRemindStart();
+  boot().finally(() => {
+    const bs = $('#bootSplash');
+    if (bs) bs.classList.add('hidden');
+  });
 })();
