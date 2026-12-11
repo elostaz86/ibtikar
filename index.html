@@ -57,6 +57,10 @@ h1,h2,h3,p{margin:0}
 .btn-danger{background:#fdecec;color:#a52020;border:1.5px solid #f6cfcf}
 .btn-wide{width:100%;flex:none}
 .btn[disabled]{opacity:.5}
+.btn.btn-disabled{background:#fff;border:1.5px solid #e3e9f2;color:#8c99ac;box-shadow:none;cursor:default;opacity:1}
+.btn-disabled:active{transform:none}
+.btn-disabled .ic{opacity:.7}
+.soon{font-size:10.5px;font-weight:800;background:#eef2f8;color:#8b97a8;border-radius:999px;padding:2px 8px;margin-inline-start:4px;white-space:nowrap}
 .ic{width:20px;height:20px;display:inline-block;vertical-align:-4px;flex:0 0 auto;line-height:0}
 .ic svg{width:100%;height:100%;display:block}
 .btn .ic{width:19px;height:19px;margin-inline-end:2px}
@@ -236,8 +240,36 @@ h1,h2,h3,p{margin:0}
 .txtbox textarea{width:100%;min-height:84px;border:1.5px solid #dbe3ef;border-radius:12px;padding:10px;font-size:16px;margin-bottom:10px;outline:none}
 .txtbox .row{display:flex;gap:8px}
 </style>
+<style>
+/* ---------- شريط بياناتي الثابت ---------- */
+body{--mebar-h:0px}
+body.me-on{--mebar-h:calc(31px + env(safe-area-inset-top))}
+.screen{padding-top:var(--mebar-h)}
+body.me-on .topbar{padding-top:8px}
+.mebar{
+  position:fixed;top:0;left:0;right:0;z-index:30;display:flex;align-items:center;gap:8px;
+  padding:calc(6px + env(safe-area-inset-top)) 12px 6px;
+  background:#0d2c56;color:#fff;text-align:right;border-bottom:1px solid rgba(255,255,255,.14);
+}
+.mebar .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:800}
+.mebar .no{
+  background:rgba(255,255,255,.16);border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:800;
+  font-variant-numeric:tabular-nums;letter-spacing:.3px;
+}
+.mebar .ic{width:13px;height:13px;opacity:.72;flex:0 0 auto}
+.mebar .ic svg{width:13px;height:13px}
+.mebar:active{background:#0a2447}
+.panel input.txt{letter-spacing:0;text-align:right;font-size:16.5px;font-weight:700;direction:rtl}
+.note-sm{font-size:12px;color:#6b7789;line-height:1.7;margin:8px 2px 4px}
+</style>
 </head>
 <body>
+
+<button class="mebar hidden" id="meBar" type="button">
+  <span class="nm" id="meName">—</span>
+  <span class="no hidden" id="meNo">—</span>
+  <span class="ic" data-i="user"></span>
+</button>
 
 <!-- ============ HOME ============ -->
 <section id="screen-home" class="screen active">
@@ -247,14 +279,32 @@ h1,h2,h3,p{margin:0}
       <div class="brand-line">by Mohamed Farag</div>
       <div class="brand-sub">+20 102 775 4700</div>
       <div class="home-actions">
-        <button class="btn btn-primary btn-wide" id="btnNew"><span class="ic" data-i="plus"></span>سيرفي جديد</button>
-        <button class="btn btn-ghost btn-wide" id="btnSaved"><span class="ic" data-i="folder"></span>السيرفيهات</button>
-        <button class="btn btn-soft btn-wide" id="btnOpenFile"><span class="ic" data-i="folder-open"></span>فتح ملف سيرفي</button>
+        <button class="btn btn-primary btn-wide" id="btnSite"><span class="ic" data-i="plus"></span>موقع جديد</button>
+        <button class="btn btn-disabled btn-wide" type="button" disabled><span class="ic" data-i="check"></span>تسليم موقع<span class="soon">متاح قريباً</span></button>
+        <button class="btn btn-disabled btn-wide" type="button" disabled><span class="ic" data-i="clock"></span>تايم شيت<span class="soon">متاح قريباً</span></button>
+        <button class="btn btn-disabled btn-wide" type="button" disabled><span class="ic" data-i="box"></span>تصفية العهدة<span class="soon">متاح قريباً</span></button>
       </div>
       <div class="home-foot">Version 1 · IBTIKAR for Telecommunication Services</div>
     </div>
   </div>
   <input type="file" id="fileOpen" accept=".json,application/json" class="hidden">
+</section>
+
+
+<!-- ============ SITE (new survey hub) ============ -->
+<section id="screen-site" class="screen">
+  <div class="topbar">
+    <button class="iconbtn" id="btnBackSite"><span class="ic" data-i="chev-right"></span></button>
+    <h1>موقع جديد</h1>
+    <span style="width:42px"></span>
+  </div>
+  <div class="scroll">
+    <div class="home-actions" style="margin-top:4px">
+      <button class="btn btn-primary btn-wide" id="btnNew"><span class="ic" data-i="plus"></span>سيرفي جديد</button>
+      <button class="btn btn-ghost btn-wide" id="btnSaved"><span class="ic" data-i="folder"></span>السيرفيهات المحفوظة</button>
+      <button class="btn btn-soft btn-wide" id="btnOpenFile"><span class="ic" data-i="folder-open"></span>فتح ملف سيرفي</button>
+    </div>
+  </div>
 </section>
 
 <!-- ============ FORM ============ -->
@@ -302,11 +352,59 @@ h1,h2,h3,p{margin:0}
   </div>
 </section>
 
+<!-- ============ ME (بياناتي) ============ -->
+<section id="screen-me" class="screen">
+  <div class="topbar">
+    <button class="iconbtn" id="btnBackMe"><span class="ic" data-i="chev-right"></span></button>
+    <h1>بياناتي</h1>
+    <span style="width:42px"></span>
+  </div>
+  <div class="scroll">
+    <div class="section">
+      <div class="section-head">البيانات الثابتة</div>
+      <div class="card">
+        <div class="field">
+          <label for="meNameIn">الاسم</label>
+          <input id="meNameIn" maxlength="40" placeholder="محمد فرج" autocomplete="name">
+        </div>
+        <div class="field">
+          <label for="meNoIn">الرقم الوظيفي</label>
+          <input id="meNoIn" maxlength="20" inputmode="numeric" placeholder="مثال: ١٢٤٠" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="mePhoneIn">رقم الموبايل (اختياري)</label>
+          <input id="mePhoneIn" type="tel" maxlength="20" inputmode="tel" placeholder="01xxxxxxxxx" autocomplete="tel">
+        </div>
+      </div>
+      <div class="note-sm">الحفظ فوري — أي تغيير بيتحفظ لوحده. البيانات دي بتظهر فوق في كل الشاشات، وبتستخدمها التايم شيت والعهدة بعدين.</div>
+    </div>
+    <div class="section">
+      <div class="section-head">تغيير الباسورد</div>
+      <div class="card">
+        <div class="field">
+          <label for="pwOld">الباسورد الحالي</label>
+          <input id="pwOld" type="password" inputmode="numeric" maxlength="4" placeholder="٤ أرقام" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="pwNew">الباسورد الجديد</label>
+          <input id="pwNew" type="password" inputmode="numeric" maxlength="4" placeholder="٤ أرقام" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="pwNew2">تأكيد الباسورد الجديد</label>
+          <input id="pwNew2" type="password" inputmode="numeric" maxlength="4" placeholder="٤ أرقام" autocomplete="off">
+        </div>
+        <button class="btn btn-primary btn-wide" id="btnPwSave" style="margin-top:6px">تغيير الباسورد</button>
+        <div class="note-sm" id="pwMsg"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ============ SAVED ============ -->
 <section id="screen-saved" class="screen">
   <div class="topbar">
     <button class="iconbtn" id="btnBackSaved"><span class="ic" data-i="chev-right"></span></button>
-    <h1>السيرفوهات المحفوظة</h1>
+    <h1>السيرفيهات المحفوظة</h1>
     <span style="width:42px"></span>
   </div>
   <div class="scroll" id="savedList"></div>
@@ -454,8 +552,12 @@ const ICONS = {
   undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h9a7 7 0 0 1 0 14H8"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>',
   back:'<path d="M21 6H10L3 12l7 6h11a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1z"/><path d="M15 9l-5 6M10 9l5 6"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  box:'<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+  check:'<path d="M4 12l5 5L20 6"/>',
   "chev-left":'<path d="M15 5l-7 7 7 7"/>',
   "chev-right":'<path d="M9 5l7 7-7 7"/>',
+  user:'<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>',
   dots:'<circle cx="12" cy="5" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.7" fill="currentColor" stroke="none"/>'
 };
 function icon(name){
@@ -578,7 +680,7 @@ function surveyTitle(sv){
 
 /* =====================  التنقل  ===================== */
 function show(id){
-  ["screen-home","screen-form","screen-saved"].forEach(s => {
+  ["screen-home","screen-site","screen-form","screen-saved","screen-me"].forEach(s => {
     $(s).classList.toggle("active", s === id);
   });
   window.scrollTo(0,0);
@@ -810,6 +912,8 @@ async function renderSaved(){
 
 /* =====================  ربط الأزرار  ===================== */
 function bindHome(){
+  $("btnSite").addEventListener("click", () => { show("screen-site"); });
+  $("btnBackSite").addEventListener("click", goHome);
   $("btnNew").addEventListener("click", () => { openSurvey(newSurvey()); });
   $("btnSaved").addEventListener("click", () => { show("screen-saved"); renderSaved(); });
   $("btnBackSaved").addEventListener("click", goHome);
@@ -1876,7 +1980,7 @@ function showForgot(){
   });
   $("wipeBtn").addEventListener("click", async () => {
     const n = await allSurveys().then(a => a.length).catch(() => 0);
-    if(!confirm("هيتشال الرقم السري وكل السيرفوهات المحفوظة (" + toAr(n) + " سيرفي). متأكد؟")) return;
+    if(!confirm("هيتشال الرقم السري وكل السيرفيهات المحفوظة (" + toAr(n) + " سيرفي). متأكد؟")) return;
     if(!confirm("آخر تأكيد — مفيش رجوع بعد كده إلا لو عندك ملف سيرفي محفوظ.")) return;
     try { localStorage.removeItem(LOCK_KEY); } catch(e){}
     try { lsWrite([]); } catch(e){}
@@ -1884,41 +1988,169 @@ function showForgot(){
     location.reload();
   });
 }
-const TECH_KEY = "servefy:tech";
-function getTech(){
-  try { return (localStorage.getItem(TECH_KEY) || "").trim(); } catch(e){ return ""; }
+/* =====================  بياناتي: اسم + رقم وظيفي + موبايل  =====================
+   ده المكان الوحيد اللي البيانات الثابتة بتتقرا منه وبتتكتب فيه.
+   التايم شيت والعهدة (لسه هيتعملوا) يقرّوا من PROFILE.get() أو window.SERVEY_PROFILE.get()
+   — مفيش أي مكان تاني بيخزّن الاسم أو الرقم الوظيفي. */
+const PROFILE_KEY = "servefy:profile";
+const TECH_KEY = "servefy:tech";   /* نسخة قديمة من الاسم بس — للتوافق */
+const PROFILE = {
+  get(){
+    let o = null;
+    try { o = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null"); } catch(e){ o = null; }
+    if(!o || typeof o !== "object") o = {};
+    let legacy = "";
+    try { legacy = (localStorage.getItem(TECH_KEY) || "").trim(); } catch(e){}
+    return {
+      name:  String(o.name  || legacy || "").trim(),
+      empno: String(o.empno || "").trim(),
+      phone: String(o.phone || "").trim()
+    };
+  },
+  set(patch){
+    const cur = PROFILE.get();
+    const next = { name: cur.name, empno: cur.empno, phone: cur.phone };
+    if(patch && typeof patch === "object"){
+      if("name"  in patch) next.name  = String(patch.name  == null ? "" : patch.name ).trim();
+      if("empno" in patch) next.empno = String(patch.empno == null ? "" : patch.empno).trim();
+      if("phone" in patch) next.phone = String(patch.phone == null ? "" : patch.phone).trim();
+    }
+    next.ts = Date.now();
+    let ok = true;
+    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(next)); } catch(e){ ok = false; }
+    try { localStorage.setItem(TECH_KEY, next.name); } catch(e){}
+    paintMeBar();
+    return ok;
+  },
+  ready(){
+    const p = PROFILE.get();
+    return p.name.length >= 3 && p.empno.length >= 1;
+  }
+};
+try { window.SERVEY_PROFILE = PROFILE; } catch(e){}
+
+/* الاسم اللي التقرير بيستخدمه — بيقرا من نفس المصدر */
+function getTech(){ return PROFILE.get().name; }
+function setTech(v){ PROFILE.set({ name: v }); }
+
+function paintMeBar(){
+  const bar = $("meBar");
+  if(!bar) return;
+  const p = PROFILE.get();
+  const locked = $("lock") && !$("lock").classList.contains("hidden");
+  const on = p.name.length > 0 && !locked;
+  bar.classList.toggle("hidden", !on);
+  document.body.classList.toggle("me-on", on);
+  if(!on) return;
+  $("meName").textContent = p.name;
+  const no = $("meNo");
+  no.textContent = p.empno ? ("#" + p.empno) : "";
+  no.classList.toggle("hidden", !p.empno);
 }
-function setTech(v){
-  try { localStorage.setItem(TECH_KEY, v); return true; } catch(e){ return false; }
-}
+
+/* أول تسجيل على الجهاز: الاسم + الرقم الوظيفي (والموبايل اختياري) مع بعض */
 function showTechPanel(){
   $("lock").classList.remove("hidden");
   $("lockInner").classList.add("hidden");
   const p = $("lockPanel");
   p.classList.remove("hidden");
-  p.innerHTML = '<h4>اسم الفني</h4>'
-    + '<p>اكتب اسمك مرة واحدة — هيظهر في التقرير اللي بيتبعت للشركة.</p>'
-    + '<input id="techIn" maxlength="40" placeholder="مثال: محمد فرج">'
-    + '<div class="row"><button class="btn btn-primary" id="techOk">حفظ</button></div>';
+  const cur = PROFILE.get();
+  p.innerHTML = '<h4>بياناتك</h4>'
+    + '<p>اكتب اسمك والرقم الوظيفي مرة واحدة — هيظهروا فوق في كل الشاشات وفي التقرير.</p>'
+    + '<input class="txt" id="techIn" maxlength="40" placeholder="الاسم — مثال: محمد فرج" value="' + esc(cur.name) + '">'
+    + '<input class="txt" id="empIn" maxlength="20" inputmode="numeric" placeholder="الرقم الوظيفي — مثال: 1240" value="' + esc(cur.empno) + '">'
+    + '<input class="txt" id="phIn" type="tel" maxlength="20" placeholder="رقم الموبايل (اختياري)" value="' + esc(cur.phone) + '">'
+    + '<div class="row"><button class="btn btn-primary" id="techOk">حفظ</button></div>'
+    + '<div class="note-sm" id="techMsg" style="text-align:center"></div>';
   setTimeout(() => { try { $("techIn").focus(); } catch(e){} }, 150);
-  $("techOk").addEventListener("click", () => {
-    const v = ($("techIn").value || "").trim();
-    if(v.length < 3){ $("techIn").style.borderColor = "#d33a3a"; return; }
-    setTech(v);
+  const save = () => {
+    const nm = ($("techIn").value || "").trim();
+    const no = ($("empIn").value || "").trim();
+    const ph = ($("phIn").value || "").trim();
+    const msg = $("techMsg");
+    msg.style.color = "#d33a3a";
+    if(nm.length < 3){ msg.textContent = "اكتب الاسم كامل"; $("techIn").style.borderColor = "#d33a3a"; return; }
+    if(!no){ msg.textContent = "اكتب الرقم الوظيفي"; $("empIn").style.borderColor = "#d33a3a"; return; }
+    PROFILE.set({ name: nm, empno: no, phone: ph });
     p.classList.add("hidden"); p.innerHTML = "";
     unlockApp();
+  };
+  $("techOk").addEventListener("click", save);
+  ["techIn","empIn","phIn"].forEach(id => {
+    $(id).addEventListener("keydown", ev => { if(ev.key === "Enter"){ ev.preventDefault(); save(); } });
   });
 }
+
+/* =====================  شاشة بياناتي  ===================== */
+let mePrev = "screen-home";
+let meSaveT = null;
+
+function openMe(){
+  const act = document.querySelector(".screen.active");
+  mePrev = (act && act.id) || "screen-home";
+  const p = PROFILE.get();
+  $("meNameIn").value = p.name;
+  $("meNoIn").value = p.empno;
+  $("mePhoneIn").value = p.phone;
+  $("pwOld").value = ""; $("pwNew").value = ""; $("pwNew2").value = "";
+  $("pwMsg").textContent = ""; $("pwMsg").style.color = "#6b7789";
+  show("screen-me");
+}
+function meAutoSave(){
+  clearTimeout(meSaveT);
+  meSaveT = setTimeout(() => {
+    const nm = ($("meNameIn").value || "").trim();
+    const no = ($("meNoIn").value || "").trim();
+    const ph = ($("mePhoneIn").value || "").trim();
+    if(nm.length < 3){ return; }
+    PROFILE.set({ name: nm, empno: no, phone: ph });
+  }, 400);
+}
+async function changePw(){
+  const lk = getLockData();
+  const msg = $("pwMsg");
+  msg.style.color = "#d33a3a";
+  if(!lk){ msg.textContent = "مفيش باسورد متسجل على الجهاز ده"; return; }
+  const o  = ($("pwOld").value || "").trim();
+  const n1 = ($("pwNew").value || "").trim();
+  const n2 = ($("pwNew2").value || "").trim();
+  if(!/^\d{4}$/.test(o) || !/^\d{4}$/.test(n1) || !/^\d{4}$/.test(n2)){ msg.textContent = "كل خانة ٤ أرقام بالظبط"; return; }
+  const oh = await hashStr(o + "|" + lk.salt);
+  if(oh !== lk.ph){ msg.textContent = "الباسورد الحالي غلط"; return; }
+  if(n1 !== n2){ msg.textContent = "الجديد مش زي التأكيد"; return; }
+  if(n1 === o){ msg.textContent = "الجديد زي القديم — اختار رقم تاني"; return; }
+  const salt = uid("s");
+  const ok = setLockData(Object.assign({}, lk, { salt: salt, ph: await hashStr(n1 + "|" + salt), ts: Date.now() }));
+  if(!ok){ msg.textContent = "المتصفح مش بيسمح بالحفظ — الباسورد ما اتغيرش"; return; }
+  $("pwOld").value = ""; $("pwNew").value = ""; $("pwNew2").value = "";
+  msg.style.color = "#128a4a";
+  msg.textContent = "الباسورد اتغير — انت لسه داخل عادي";
+  toast("الباسورد اتغير");
+}
+function initMe(){
+  const bar = $("meBar");
+  if(bar) bar.addEventListener("click", openMe);
+  $("btnBackMe").addEventListener("click", () => show(mePrev));
+  ["meNameIn","meNoIn","mePhoneIn"].forEach(id => {
+    $(id).addEventListener("input", meAutoSave);
+    $(id).addEventListener("blur", meAutoSave);
+  });
+  $("btnPwSave").addEventListener("click", changePw);
+  paintMeBar();
+}
+
 function unlockApp(){
-  if(!getTech()){ showTechPanel(); return; }
+  if(!PROFILE.ready()){ showTechPanel(); return; }
   $("lock").classList.add("hidden");
   $("lockPanel").classList.add("hidden");
   $("lockPanel").innerHTML = "";
   $("lockInner").classList.remove("hidden");
   lockBuf = ""; lockTmp = "";
+  paintMeBar();
 }
 function lockInit(){
   buildKeypad();
+  document.body.classList.remove("me-on");
   $("lockLogo").src = LOGO;
   $("lockForgotBtn").addEventListener("click", showForgot);
   const lk = getLockData();
@@ -2110,6 +2342,7 @@ function init(){
   $("logoImg").src = LOGO;
   checkStorage();
   try { lockInit(); } catch(e){ console.warn("lock", e); }
+  try { initMe(); } catch(e){ console.warn("me", e); }
   window.addEventListener("beforeunload", (e) => {
     if(storageOK || !cur) return;
     const has = (cur.photos && cur.photos.length) || Object.keys(cur.f || {}).some(k => String(cur.f[k] || "").trim()) || String(cur.notes || "").trim();
