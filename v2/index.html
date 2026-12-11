@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="../icon-192.png">
 <link rel="apple-touch-icon" href="../icon-192.png">
-<link rel="stylesheet" href="styles.css?v=36">
+<link rel="stylesheet" href="styles.css?v=37">
 </head>
 <body>
 <div id="bootSplash" aria-hidden="true"><img src="../icon-192.png" alt="ابتكار"></div>
@@ -92,6 +92,14 @@
 </section>
 
 <!-- ===== الإعدادات ===== -->
+<section class="screen" id="scr-summary">
+  <div class="topbar">
+    <button class="btn btn-sm btn-ghost" id="smBack">رجوع</button>
+    <div class="who"><b>الملخص الشهري</b><span id="smWho"></span></div>
+  </div>
+  <div id="smBody"><div class="empty">بيحسب…</div></div>
+</section>
+
 <section class="screen" id="scr-settings">
   <div class="topbar">
     <button class="btn btn-sm btn-ghost" id="stBack">رجوع</button>
@@ -107,6 +115,7 @@
     <div class="kv"><span class="k">سعر حافز الإنتاج</span><span class="v" id="stBonusRate">—</span></div>
     <div class="kv"><span class="k">سعر يوم البدل</span><span class="v" id="stTravelRate">—</span></div>
     <div class="kv"><span class="k">تحسين الصور أوتوماتيك</span><span class="v" id="stImgAuto">—</span></div>
+    <div class="kv"><span class="k">إرسال الملخص الشهري على الإيميل</span><span class="v" id="stSumEmail">—</span></div>
     <div class="kv"><span class="k">الإشعارات</span><span class="v"><span id="stPush">—</span> <button class="btn btn-sm btn-soft" id="stPushBtn">فعّل</button></span></div>
     <div class="hint hidden" id="stPushHint">الإشعارات مقفولة من المتصفح نفسه — افتح إعدادات المتصفح واسمح بالإشعارات للموقع، وبعدها اضغط «فعّل».</div>
     <div class="kv"><span class="k">النسخة</span><span class="v" id="stVer">—</span></div>
@@ -124,6 +133,8 @@
     <button class="btn btn-soft" id="stRatesBtn">تعديل سعر حافز الإنتاج والبدل</button>
     <div style="height:8px"></div>
     <button class="btn btn-soft" id="stImgAutoBtn">تشغيل / إيقاف تحسين الصور</button>
+    <div style="height:8px"></div>
+    <button class="btn btn-soft" id="stSumEmailBtn">تشغيل / إيقاف إرسال الملخص الشهري</button>
 
     <div style="height:8px"></div>
     <button class="btn btn-ghost" id="stUpdate" style="font-size:13px;opacity:.75">تحديث التطبيق</button></div>
@@ -172,8 +183,8 @@
 </section>
 
 <div class="toast" id="toast"></div>
-<script src="webauthn.js?v=36"></script>
-<script src="editor.js?v=36"></script>
-<script src="app.js?v=36"></script>
+<script src="webauthn.js?v=37"></script>
+<script src="editor.js?v=37"></script>
+<script src="app.js?v=37"></script>
 </body>
 </html>

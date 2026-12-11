@@ -440,6 +440,8 @@
     if (sal) sal.textContent = Number(state.user.salary || 0) ? money(state.user.salary) + ' جنيه' : 'حدد راتبك';
     const br = $('#stBonusRate');
     if (br) br.textContent = money(Number(state.user.bonusRate == null ? 70 : state.user.bonusRate)) + ' جنيه';
+    const se = $('#stSumEmail');
+    if (se) se.textContent = (state.user.sumEmail == null ? 1 : Number(state.user.sumEmail)) ? 'شغال' : 'متوقف';
     const ia = $('#stImgAuto');
     if (ia) ia.textContent = phAutoOn() ? 'شغال' : 'متوقف';
     const tr = $('#stTravelRate');
@@ -815,6 +817,9 @@
   /* ---------- فورمات الشركة الرسمية (منقولة حرفيًا من النسخة القديمة) ---------- */
   const RootExport = (() => {
     let RECORDS = [];
+    /* الجمعة إجازة أسبوعية افتراضية (محمد اختار «أسبوعية») — وتتعدل لو سجلها بنفسه */
+    const FRIDAY_KIND = 'off_week';
+    try { window.__fridayKind = FRIDAY_KIND; } catch (e0) { /* تجاهل */ }
     function setRecords(list) { RECORDS = list || []; }
     let PROFILE_NAME = '';
     const PROFILE = { get: () => ({ name: PROFILE_NAME || (state.user && state.user.name) || '', empno: PROFILE_EMPNO || (state.user && state.user.empno) || '' }) };
@@ -976,7 +981,13 @@ function tsFormCanvas(month, opt){
   cols.forEach(c => edges.push(edges[edges.length-1] - c[1]));
   const L = edges[edges.length-1];
   const lastDay = tsLastDay(month);
-  const a = tsAll()[month] || {};
+  const a0 = tsAll()[month] || {};
+  const a = Object.assign({}, a0);
+  /* الجمعة إجازة افتراضية لو مفيش تسجيل — محمد بيغيّرها لو دخل عدّل */
+  for (let d = 1; d <= lastDay; d++) {
+    const iso0 = month + '-' + tsPad(d);
+    if (!a[String(d)] && tsWeekdayAr(iso0) === 'الجمعة') a[String(d)] = { kind: FRIDAY_KIND, auto: 1 };
+  }
   const tableBottom = top + headH + lastDay*rowH + totH;
 
   g.fillStyle = HEADBG; g.fillRect(x(L), x(top), x(R-L), x(headH));
@@ -1918,6 +1929,9 @@ const CU_FORM_ITEMS = [
         '<button class="btn btn-primary" id="moShare" style="flex:1">شير الشهر</button>' +
         '<button class="btn btn-soft" id="moExport" style="flex:1">تصدير</button>' +
       '</div>' +
+      '<div class="row" style="gap:8px;margin:0 0 12px">' +
+        '<button class="btn btn-soft" id="moSummary" style="flex:1">الملخص الشهري</button>' +
+      '</div>' +
       '<div class="alert-card" style="text-align:right"><b>أيام الشهر (للتعديل)</b></div>' +
       '<div class="list" id="moDays"><div class="empty">بيحمّل…</div></div>';
     $('#moBack').onclick = () => { state.mode = 'list'; setRoute('list/timesheet'); renderHome(); loadRecords(); };
@@ -1927,6 +1941,8 @@ const CU_FORM_ITEMS = [
       await shareImage(blob, 'تايم-شيت-' + month + '.png', 'تايم شيت ' + tsMonthName(month));
     };
     $('#moShare').onclick = doShare;
+    const smBtn = $('#moSummary');
+    if (smBtn) smBtn.onclick = () => openSummary(month);
     $('#moExport').onclick = () => {
       if (!blob) { toast('الصورة لسه بتتججهز'); return; }
       downloadBlob(blob, 'تايم-شيت-' + month + '.png');
@@ -3627,6 +3643,185 @@ const CU_FORM_ITEMS = [
     } catch (e) { /* تجاهل */ }
   }
 
+
+  /* ---------- الملخص الشهري ---------- */
+  function sumPrevMonth() {
+    const d = new Date();
+    d.setDate(1);
+    d.setMonth(d.getMonth() - 1);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+  async function summaryData(month) {
+    const [ts, sv] = await Promise.all([
+      api('/api/records?kind=timesheet'),
+      api('/api/records?kind=survey').catch(() => ({ records: [] })),
+    ]);
+    const tAll = (ts.records || []).filter((r) => String(r.date || '').slice(0, 7) === month);
+    const sAll = (sv.records || []).filter((r) => String(r.date || '').slice(0, 7) === month);
+    const out = { month, sites: sAll.length, workDays: 0, bonusCount: 0, travelDays: 0, extraDays: 0, leaveDays: 0 };
+    tAll.forEach((r) => {
+      const p = payloadOf(r);
+      const k = p.kind || 'work';
+      if (k === 'work') {
+        out.workDays++;
+        if (p.bonus === 'yes') out.bonusCount += Number(p.bonusNum || 0) || 0;
+        if (p.travel === 'yes') out.travelDays += Number(p.travelNum || 0) || 0;
+        if (p.extra === 'yes') out.extraDays += Number(p.extraNum || 0) || 0;
+      } else if (k === 'off_unpaid') out.leaveDays++;
+    });
+    const rates = (window.__tsRates ? window.__tsRates() : { bonus: 70, travel: 150 });
+    const base = Number(state.user && state.user.salary || 0);
+    out.rates = rates;
+    out.expected5 = base ? Math.max(0, base - Math.round(out.leaveDays * base / 30)) : 0;
+    out.expected20 = Math.round(out.bonusCount * rates.bonus + out.travelDays * rates.travel);
+    out.total = out.expected5 + out.expected20;
+    out.hasData = !!(out.sites || out.workDays || out.bonusCount || out.travelDays || out.extraDays);
+    return out;
+  }
+  function summaryRows(d) {
+    return [
+      ['الشهر', tsMonthName(d.month)],
+      ['عدد المواقع', toAr(d.sites)],
+      ['أيام الحضور', toAr(d.workDays) + ' يوم'],
+      ['حوافز الإنتاج', toAr(d.bonusCount) + ' × ' + money(d.rates.bonus) + ' = ' + money(d.bonusCount * d.rates.bonus) + ' جنيه'],
+      ['أيام البدل', toAr(d.travelDays) + ' يوم × ' + money(d.rates.travel) + ' = ' + money(d.travelDays * d.rates.travel) + ' جنيه'],
+      ['أيام الإضافي', toAr(d.extraDays) + ' يوم (أيام مش فلوس)'],
+      ['إجازات من الراتب', toAr(d.leaveDays) + ' يوم'],
+      ['المتوقع يوم ٥', d.expected5 ? money(d.expected5) + ' جنيه' : 'حدد راتبك الأساسي'],
+      ['المتوقع يوم ٢٠', money(d.expected20) + ' جنيه'],
+      ['الإجمالي المتوقع', money(d.total) + ' جنيه'],
+    ];
+  }
+  function summaryHTML(d) {
+    const rows = summaryRows(d).map((r) => '<div class="kv"><span class="k">' + esc(r[0]) + '</span><span class="v">' + esc(r[1]) + '</span></div>').join('');
+    return '<div class="sheet" style="text-align:right"><h3>ملخص ' + esc(tsMonthName(d.month)) + '</h3>' + rows +
+      '<div class="hint" style="margin-top:8px">تقديري — بيتحسب من السجلات المسجلة على السيرفر.</div></div>';
+  }
+  async function summaryCanvas(d) {
+    const W = 1080, pad = 56;
+    const rows = summaryRows(d);
+    const lineH = 62;
+    const H = 300 + rows.length * lineH + 90;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    g.direction = 'rtl'; g.textBaseline = 'middle';
+    const F = "'Noto Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif";
+    try { const logo = await loadImg('../icon-192.png'); g.drawImage(logo, W - pad - 110, 40, 110, 110); } catch (e) { /* تجاهل */ }
+    g.fillStyle = '#123c78'; g.font = '800 44px ' + F; g.textAlign = 'right';
+    g.fillText('ابتكار', W - pad - 130, 80);
+    g.fillStyle = '#5b6a80'; g.font = '400 24px ' + F;
+    g.fillText('by Mohamed Farag', W - pad - 130, 118);
+    g.fillStyle = '#123c78'; g.font = '800 36px ' + F;
+    g.fillText('ملخص ' + tsMonthName(d.month), W - pad, 200);
+    g.strokeStyle = '#cfd8e6'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(pad, 232); g.lineTo(W - pad, 232); g.stroke();
+    let y = 232 + lineH / 2 + 8;
+    rows.forEach((r, i) => {
+      if (i % 2 === 0) { g.fillStyle = '#f6f9fd'; g.fillRect(pad, y - lineH / 2, W - pad * 2, lineH); }
+      g.fillStyle = '#33415c'; g.font = '700 26px ' + F; g.textAlign = 'right';
+      g.fillText(r[0], W - pad - 14, y);
+      g.fillStyle = '#101a2b'; g.font = '400 26px ' + F;
+      g.fillText(r[1], pad + 14, y);
+      y += lineH;
+    });
+    g.fillStyle = '#5b6a80'; g.font = '400 20px ' + F; g.textAlign = 'center';
+    g.fillText('IBTIKAR for Telecommunication Services · تقديري', W / 2, H - 40);
+    return cv;
+  }
+  async function openSummary(month) {
+    const m = month || sumPrevMonth();
+    show('scr-summary');
+    setRoute('summary/' + m);
+    const body = $('#smBody');
+    if (body) body.innerHTML = '<div class="empty">بيحسب…</div>';
+    try {
+      const d = await summaryData(m);
+      state.summary = d;
+      if (body) {
+        body.innerHTML = (d.hasData ? summaryHTML(d) : '<div class="sheet"><h3>ملخص ' + esc(tsMonthName(m)) + '</h3><div class="hint">مفيش بيانات للشهر ده.</div></div>') +
+          '<div class="row" style="gap:8px;margin-top:10px">' +
+          '<button class="btn btn-primary" id="smShare" style="flex:1">شير كصورة</button>' +
+          '<button class="btn btn-soft" id="smEmail" style="flex:1">ابعت على الإيميل</button>' +
+          '</div>' +
+          '<div class="row" style="gap:8px;margin-top:8px">' +
+          '<button class="btn btn-soft" id="smNow" style="flex:1">ملخص الشهر الحالي</button>' +
+          '</div>';
+        const sh = $('#smShare');
+        if (sh) sh.onclick = async () => {
+          try {
+            const cv = await summaryCanvas(d);
+            const blob = await canvasToBlob(cv);
+            await shareImage(blob, 'ملخص-' + d.month + '.png', 'ملخص ' + tsMonthName(d.month));
+          } catch (e) { toast('مش قادر أعمل الصورة'); }
+        };
+        const em = $('#smEmail');
+        if (em) em.onclick = () => summaryEmail(d);
+        const now = $('#smNow');
+        if (now) now.onclick = () => openSummary(todayISO().slice(0, 7));
+      }
+    } catch (e) {
+      if (body) body.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+    }
+  }
+  async function summaryEmail(d) {
+    if (!d.hasData) { toast('مفيش بيانات تتبعت للشهر ده'); return; }
+    try {
+      toast('بيبعت…');
+      const cv = await summaryCanvas(d);
+      const dataUrl = cv.toDataURL('image/png');
+      const b64 = dataUrl.split(',')[1];
+      const tok = await gToken(false);
+      const prof = await (await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', { headers: { Authorization: 'Bearer ' + tok } })).json();
+      const to = (prof && prof.emailAddress) || '';
+      if (!to) throw new Error('مش عارف بريد الحساب');
+      const bnd = 'sm' + Date.now();
+      const raw = [
+        'To: ' + to,
+        'Subject: =?UTF-8?B?' + btoa(unescape(encodeURIComponent('ملخص ' + tsMonthName(d.month)))) + '?=',
+        'MIME-Version: 1.0',
+        'Content-Type: multipart/mixed; boundary="' + bnd + '"',
+        '',
+        '--' + bnd,
+        'Content-Type: text/plain; charset="UTF-8"',
+        '',
+        summaryRows(d).map((r) => r[0] + ': ' + r[1]).join('\n'),
+        '',
+        '--' + bnd,
+        'Content-Type: image/png; name="summary.png"',
+        'Content-Disposition: attachment; filename="summary.png"',
+        'Content-Transfer-Encoding: base64',
+        '',
+        b64,
+        '',
+        '--' + bnd + '--',
+      ].join('\r\n');
+      const body = JSON.stringify({ raw: btoa(unescape(encodeURIComponent(raw))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') });
+      const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body,
+      });
+      if (!r.ok) throw new Error('gmail ' + r.status);
+      toast('الملخص اتبعت على ' + to);
+      try { localStorage.setItem('srv2:sumSent:' + d.month, '1'); } catch (e) { /* تجاهل */ }
+    } catch (e) { toast(e.message || 'مش قادر أبعت الملخص'); }
+  }
+  async function summaryAutoCheck() {
+    try {
+      if (!state.user) return;
+      if (!(state.user.sumEmail == null ? 1 : Number(state.user.sumEmail))) return;
+      const d = new Date();
+      if (d.getDate() !== 1) return;
+      const m = sumPrevMonth();
+      let sent = '';
+      try { sent = localStorage.getItem('srv2:sumSent:' + m) || ''; } catch (e) { sent = ''; }
+      if (sent) return;
+      const data = await summaryData(m);
+      if (!data.hasData) return;
+      try { await summaryEmail(data); } catch (e) { /* تجاهل */ }
+    } catch (e) { /* تجاهل */ }
+  }
+
   function bindBk() {
     const t = $('#bkToggle');
     if (t) t.onclick = async () => {
@@ -3703,6 +3898,16 @@ const CU_FORM_ITEMS = [
       if (v === null) return;
       saveSelf({ salary: v }, 'اتحفظ الراتب الأساسي');
     };
+    const seBtn = $('#stSumEmailBtn');
+    if (seBtn) seBtn.onclick = async () => {
+      const next = (state.user.sumEmail == null ? 1 : Number(state.user.sumEmail)) ? 0 : 1;
+      try {
+        const d = await api('/api/me', { method: 'PATCH', body: { empno: state.user.empno || '', sumEmail: next } });
+        if (d && d.user) state.user.sumEmail = d.user.sumEmail;
+        openSettings();
+        toast(next ? 'الملخص الشهري هيتابع على الإيميل' : 'إرسال الملخص اتوقف');
+      } catch (e) { toast(e.message || 'مش قادر أحفظ'); }
+    };
     const pushBtn = $('#stPushBtn');
     if (pushBtn) pushBtn.onclick = pushEnable;
     const iaBtn = $('#stImgAutoBtn');
@@ -3733,6 +3938,8 @@ const CU_FORM_ITEMS = [
       else toast('مش قادر أتأكد من التحديث دلوقتي');
     };
     $('#rcBack').addEventListener('click', goHome);
+    const smBack = $('#smBack');
+    if (smBack) smBack.addEventListener('click', goHome);
     $('#adBack').addEventListener('click', goHome);
     bindBk();
   }
@@ -3786,6 +3993,7 @@ const CU_FORM_ITEMS = [
         try { offCount(); offFlush(); } catch (e) { /* تجاهل */ }
         try { setTimeout(() => { pushRefresh(); }, 1200); } catch (e) { /* تجاهل */ }
         try { setTimeout(() => { pushMaybePrompt(); }, 2400); } catch (e) { /* تجاهل */ }
+        try { setTimeout(() => { summaryAutoCheck(); }, 6000); } catch (e) { /* تجاهل */ }
         try { setTimeout(() => { locCapture(true); }, 900); } catch (e) { /* تجاهل */ }
         return;
       } catch (e) {
@@ -3818,7 +4026,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '36';
+  const APP_VERSION = '37';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
