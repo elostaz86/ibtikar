@@ -1,15 +1,15 @@
 /* ابتكار — سيرفس وركر
    القاعدة: أي تحديث للواجهة لازم يغيّر SW_VERSION، وده بيغيّر اسم الكاش
    فالمتصفح مايستخدمش نسخة قديمة من الملفات. */
-const SW_VERSION = 'v2-33';
+const SW_VERSION = 'v2-34';
 const CACHE = 'servefy-' + SW_VERSION;
 const ASSETS = [
   './',
-  './index.html?v=33',
-  './app.js?v=33',
-  './editor.js?v=33',
-  './styles.css?v=33',
-  './webauthn.js?v=33',
+  './index.html?v=34',
+  './app.js?v=34',
+  './editor.js?v=34',
+  './styles.css?v=34',
+  './webauthn.js?v=34',
   './manifest.json'
 ];
 
@@ -44,7 +44,7 @@ self.addEventListener('fetch', (e) => {
         })
         .catch(() => caches.match(req).then((r) => {
           if (r) return r;
-          return caches.match('./index.html?v=33').then((x) => x || caches.match('./index.html'));
+          return caches.match('./index.html?v=34').then((x) => x || caches.match('./index.html'));
         }))
     );
     return;
@@ -62,4 +62,36 @@ self.addEventListener('fetch', (e) => {
       })
       .catch(() => caches.match(req))
   );
+});
+
+/* ---------- إشعارات Firebase (لو الإعدادات جاية في الرابط) ---------- */
+try {
+  const q = new URL(location.href).searchParams;
+  const cfg = {
+    apiKey: q.get('apiKey'), authDomain: q.get('authDomain'), projectId: q.get('projectId'),
+    messagingSenderId: q.get('messagingSenderId'), appId: q.get('appId'),
+  };
+  if (cfg.apiKey && cfg.projectId && cfg.messagingSenderId && cfg.appId) {
+    importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+    importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
+    if (firebase.apps && !firebase.apps.length) firebase.initializeApp(cfg);
+    const messaging = firebase.messaging();
+    messaging.onBackgroundMessage((payload) => {
+      const n = (payload && (payload.notification || {})) || {};
+      const d = (payload && payload.data) || {};
+      const title = n.title || d.title || 'ابتكار';
+      const body = n.body || d.body || '';
+      self.registration.showNotification(title, { body, icon: './icon-192.png', badge: './icon-192.png', data: d });
+    });
+  }
+} catch (e) { /* مفيش نت أو Firebase مش متاح — نتجاهل */ }
+
+self.addEventListener('notificationclick', (event) => {
+  try {
+    event.notification.close();
+    event.waitUntil(clients.matchAll({ type: 'window' }).then((list) => {
+      for (const c of list) { if (c.url.indexOf('/ibtikar/') >= 0 && 'focus' in c) return c.focus(); }
+      if (clients.openWindow) return clients.openWindow('./');
+    }));
+  } catch (e) { /* تجاهل */ }
 });

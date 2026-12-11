@@ -447,6 +447,7 @@
     const ver = $('#stVer');
     if (ver) ver.textContent = APP_VERSION;
     try { paintBk(); } catch (e) { /* تجاهل */ }
+    try { pushPaint(); } catch (e) { /* تجاهل */ }
     show('scr-settings');
   }
 
@@ -3361,6 +3362,99 @@ const CU_FORM_ITEMS = [
       return true;
     } catch (e) { return false; }
   }
+
+  /* ---------- إشعارات (Firebase Cloud Messaging) ---------- */
+  const FCM_CONFIG = {
+    apiKey: 'AIzaSyBiqtAZs-rGDJGObVSiXxlRKLyj_cVIaX0',
+    authDomain: 'servefy-push.firebaseapp.com',
+    projectId: 'servefy-push',
+    messagingSenderId: '240578502816',
+    appId: '1:240578502816:web:21825e2d8c91dc5384a9c5',
+    vapidKey: 'BGKTALvtTgm9974wFZGlYu4kj5RZJuSeiQDR-kiJIcYo3ekVjDvN3Djivn7g1rjjyXaUPnuXabhN5uuc-vSOoIg',
+  };
+  const PUSH_ENDPOINT = 'https://script.google.com/macros/s/AKfycbyuCcaON5fcyaICDfGHsXjp22qIwlGaufOYkxt9UlyDsGtGxo9EbCEJcNRYRf9AhyiXqg/exec';
+  const FCM_TOKEN_KEY = 'srv2:fcmToken';
+  function pushSupported() { return typeof Notification !== 'undefined' && 'serviceWorker' in navigator; }
+  function pushTokenLocal() { try { return localStorage.getItem(FCM_TOKEN_KEY) || ''; } catch (e) { return ''; } }
+  function pushLoadScript(src) {
+    return new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = src; s.async = true;
+      s.onload = () => res();
+      s.onerror = () => rej(new Error('script'));
+      document.head.appendChild(s);
+    });
+  }
+  function pushSwUrl() {
+    const q = new URLSearchParams();
+    ['apiKey', 'authDomain', 'projectId', 'messagingSenderId', 'appId'].forEach((k) => q.set(k, FCM_CONFIG[k]));
+    q.set('v', APP_VERSION);
+    return 'sw.js?' + q.toString();
+  }
+  async function pushGetToken() {
+    if (!pushSupported() || Notification.permission !== 'granted') return '';
+    if (!window.firebase) {
+      await pushLoadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+      await pushLoadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
+    }
+    if (!window.firebase) throw new Error('no-firebase');
+    const reg = (await navigator.serviceWorker.getRegistration())
+      || (await navigator.serviceWorker.register(pushSwUrl(), { scope: './' }));
+    try { if (firebase.apps && !firebase.apps.length) firebase.initializeApp(FCM_CONFIG); } catch (e) { /* تجاهل */ }
+    const msg = firebase.messaging();
+    try { msg.useServiceWorker(reg); } catch (e) { /* تجاهل */ }
+    return (await msg.getToken({ vapidKey: FCM_CONFIG.vapidKey, serviceWorkerRegistration: reg })) || '';
+  }
+  async function pushSendToken(token) {
+    if (!token) return;
+    try {
+      await fetch(PUSH_ENDPOINT, {
+        method: 'POST', mode: 'no-cors',
+        headers: { 'content-type': 'text/plain' },
+        body: JSON.stringify({ token }),
+      });
+    } catch (e) { /* تجاهل */ }
+    try { await api('/api/push/token', { method: 'POST', body: { token } }); } catch (e) { /* تجاهل */ }
+  }
+  /* بيتنفذ لوحده كل مرة التطبيق يفتح أو الـSW يتحدث — من غير أي تدخل */
+  async function pushRefresh() {
+    if (!pushSupported()) return;
+    if (Notification.permission !== 'granted') { pushPaint(); return; }
+    try {
+      const token = await pushGetToken();
+      if (!token) return;
+      const old = pushTokenLocal();
+      try { localStorage.setItem(FCM_TOKEN_KEY, token); } catch (e) { /* تجاهل */ }
+      if (token !== old) await pushSendToken(token);
+      else {
+        /* حتى لو نفس التوكن، نتأكد إنه متسجل على السيرفر بعد أي تحديث */
+        try { await api('/api/push/token', { method: 'POST', body: { token } }); } catch (e) { /* تجاهل */ }
+      }
+    } catch (e) { /* مفيش إزعاج */ }
+    pushPaint();
+  }
+  async function pushEnable() {
+    if (!pushSupported()) { toast('التليفون أو المتصفح ده مش بيدعم الإشعارات'); return; }
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { toast('الإشعارات مقفولة — تشغلها من إعدادات المتصفح لو حبيت'); pushPaint(); return; }
+      toast('بيجهّز الإشعارات…');
+      const token = await pushGetToken();
+      if (!token) { toast('مقدرتش أجيب توكن الإشعارات'); return; }
+      try { localStorage.setItem(FCM_TOKEN_KEY, token); } catch (e) { /* تجاهل */ }
+      await pushSendToken(token);
+      toast('الإشعارات اتشغلت');
+      pushPaint();
+    } catch (e) { toast('مش قادر أشغل الإشعارات دلوقتي'); }
+  }
+  function pushPaint() {
+    const el = $('#stPush');
+    if (!el) return;
+    if (!pushSupported()) { el.textContent = 'مش مدعوم على الجهاز ده'; return; }
+    const perm = Notification.permission;
+    el.textContent = perm === 'granted' ? (pushTokenLocal() ? 'شغالة' : 'مسموح — بيجهّز') : (perm === 'denied' ? 'مقفولة من المتصفح' : 'مقفولة');
+  }
+
   function bindBk() {
     const t = $('#bkToggle');
     if (t) t.onclick = async () => {
@@ -3437,6 +3531,8 @@ const CU_FORM_ITEMS = [
       if (v === null) return;
       saveSelf({ salary: v }, 'اتحفظ الراتب الأساسي');
     };
+    const pushBtn = $('#stPushBtn');
+    if (pushBtn) pushBtn.onclick = pushEnable;
     const iaBtn = $('#stImgAutoBtn');
     if (iaBtn) iaBtn.onclick = async () => {
       const next = phAutoOn() ? 0 : 1;
@@ -3516,6 +3612,7 @@ const CU_FORM_ITEMS = [
         restoreRoute();
         try { bkAuto(); } catch (e) { /* تجاهل */ }
         try { offCount(); offFlush(); } catch (e) { /* تجاهل */ }
+        try { setTimeout(() => { pushRefresh(); }, 1200); } catch (e) { /* تجاهل */ }
         return;
       } catch (e) {
         setToken('');
@@ -3547,7 +3644,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '33';
+  const APP_VERSION = '34';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
@@ -3612,7 +3709,7 @@ const CU_FORM_ITEMS = [
   /* سيرفس وركر خاص بالنسخة دي — كاش بنسخة، والشبكة الأول للصفحات */
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js', { scope: './', updateViaCache: 'none' })
+      navigator.serviceWorker.register(pushSwUrl(), { scope: './', updateViaCache: 'none' })
         .then((reg) => reg.update().catch(() => {}))
         .catch(() => {});
     });
