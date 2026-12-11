@@ -251,6 +251,7 @@ h1,h2,h3,p{margin:0}
 
 .lock-bio{margin-top:14px;background:#fff;color:#0d2c56;border-radius:14px;padding:12px 20px;font-weight:900;font-size:14px;display:flex;align-items:center;gap:8px}
 .lock-bio:active{transform:scale(.98)}
+.lock-hint{margin-top:10px;max-width:280px;text-align:center;font-size:12px;line-height:1.7;color:rgba(255,255,255,.72)}
 
 /* ---------- ملخص الفلوس المتوقعة ---------- */
 .pay-card{margin:0 12px 10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
@@ -519,6 +520,8 @@ body.me-on .topbar{padding-top:8px}
         <div class="note-sm" id="bioMsg">تقدر تدخل بالبصمة أو الوجه بدل ما تكتب الرقم السري كل مرة.</div>
         <button class="btn btn-primary btn-wide" id="btnBioSet" style="margin-top:10px"><span class="ic" data-i="check"></span>تشغيل البصمة أو الوجه</button>
         <button class="btn btn-soft btn-wide hidden" id="btnBioOff" style="margin-top:8px"><span class="ic" data-i="trash"></span>إيقاف البصمة</button>
+        <button class="btn btn-ghost btn-wide hidden" id="btnBioChrome" style="margin-top:8px"><span class="ic" data-i="share"></span>افتح في كروم</button>
+        <div class="note-sm" id="bioDiag" style="opacity:.8;margin-top:8px"></div>
       </div>
     </div>
     <div class="section">
@@ -968,6 +971,7 @@ body.me-on .topbar{padding-top:8px}
     <div class="keypad" id="keypad"></div>
     <button class="lock-link hidden" id="lockForgotBtn">نسيت الرقم؟</button>
     <button class="lock-bio hidden" id="btnBioLogin"><span class="ic" data-i="check"></span>دخول بالبصمة أو الوجه</button>
+    <div class="lock-hint hidden" id="lockBioHint">البصمة مش بتشتغل جوه متصفح التطبيقات — افتح من كروم أو من الأيقونة، أو اكتب الرقم السري.</div>
   </div>
   <div class="panel hidden" id="lockPanel"></div>
 </div>
@@ -2756,7 +2760,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "4.1.0";
+const APP_VERSION = "4.1.3";
 const UPD_TRY_KEY = "servefy:updTry";
 let updReady = false, updNoNew = false;
 
@@ -5005,6 +5009,8 @@ function pushInit(){
   const b = $("btnPush");
   if(b) b.addEventListener("click", () => { pushEnable(); });
   pushPaint();
+  /* أي توكن متخزن قبل ما رابط التسجيل يتحدد بيتبعت هنا كل مرة */
+  try { if(pushToken()) pushSendToken(pushToken()); } catch(e){}
 }
 /* =====================  الدخول بالبصمة أو الوجه (WebAuthn)  ===================== */
 const BIO_KEY = "servefy:bio";
@@ -5053,6 +5059,39 @@ function bioRand(n){
   crypto.getRandomValues(a);
   return a;
 }
+/* متصفحات جوه تطبيقات تانية (واتساب/فيسبوك/انستجرام) — WebAuthn مش بيشتغل فيها */
+const APP_URL = "https://elostaz86.github.io/ibtikar/";
+function inAppName(){
+  const ua = (navigator.userAgent || "");
+  if(/WhatsApp/i.test(ua)) return "واتساب";
+  if(/FBAN|FBAV|FB_IAB/i.test(ua)) return "فيسبوك";
+  if(/Instagram/i.test(ua)) return "انستجرام";
+  if(/Line\//i.test(ua)) return "لاين";
+  if(/Twitter/i.test(ua)) return "تويتر";
+  if(/MicroMessenger/i.test(ua)) return "وي شات";
+  return "";
+}
+function chromeIntent(){
+  return "intent://elostaz86.github.io/ibtikar/#Intent;scheme=https;package=com.android.chrome;end";
+}
+function bioErrName(e){
+  if(!e) return "UnknownError";
+  return String(e.name || "Error");
+}
+function bioErrText(e){
+  const n = bioErrName(e);
+  const map = {
+    NotAllowedError: "المتصفح رفض العملية. أشهر سببين: الجهاز مفيهوش قفل شاشة (بصمة أو نمط أو رقم)، أو إنك لغيت النافذة. اتأكد إن التليفون فيه قفل شاشة مفعّل وجرّب تاني.",
+    InvalidStateError: "البصمة متسجلة قبل كده على الجهاز ده. لو مش شغالة عندك، اضغط «إيقاف البصمة» الأول وبعدين شغّلها من جديد.",
+    NotSupportedError: "الجهاز أو المتصفح مش بيدعم النوع ده من البصمة.",
+    SecurityError: "المتصفح رفض الطلب لأسباب أمان — التطبيق لازم يتفتح من https://elostaz86.github.io بالظبط.",
+    AbortError: "العملية اتلغت.",
+    ConstraintError: "مفيش بصمة أو وش متاح على الجهاز ده.",
+    TimeoutError: "الوقت خلص قبل ما تتأكد البصمة. جرّب تاني.",
+    UnknownError: "المتصفح رفض العملية (ممكن يكون الجهاز مش فيه قفل شاشة أو البصمة مش متاحة للمتصفح)."
+  };
+  return (map[n] || "حصل خطأ في البصمة.") + " (" + n + ")";
+}
 function bioMsg(t, bad){
   const el = $("bioMsg");
   if(!el) return;
@@ -5060,9 +5099,21 @@ function bioMsg(t, bad){
   el.style.color = bad ? "#d33a3a" : "#6b7789";
 }
 async function bioEnroll(){
-  if(!bioSupported()){ bioMsg("المتصفح ده مش بيدعم البصمة — استخدم الرقم السري.", true); return; }
+  const app = inAppName();
+  if(app){
+    bioMsg("انت فاتح التطبيق جوه " + app + ". البصمة مش بتشتغل جوه متصفح " + app + ". افتح الأبلكيشن من كروم أو من الأيقونة على الشاشة.", true);
+    return;
+  }
+  if(!bioSupported()){ bioMsg("المتصفح ده مش بيدعم البصمة — استخدم الرقم السري. (NotSupported)", true); return; }
+  if(!location.hostname || /^[0-9.]+$/.test(location.hostname)){
+    bioMsg("التطبيق لازم يتفتح من النطاق بتاعه (https://elostaz86.github.io) عشان البصمة تشتغل.", true);
+    return;
+  }
   const ok = await bioPlatformOK();
-  if(!ok){ bioMsg("الجهاز ده مش فيه بصمة أو وش متاح للمتصفح — استخدم الرقم السري.", true); return; }
+  if(!ok){
+    bioMsg("الجهاز ده مش فيه بصمة أو وش متاح للمتصفح. اتأكد إن فيه قفل شاشة مفعّل (بصمة/نمط/رقم) وجرّب تاني — أو استخدم الرقم السري.", true);
+    return;
+  }
   try {
     const p = PROFILE.get();
     const cred = await navigator.credentials.create({
@@ -5075,19 +5126,19 @@ async function bioEnroll(){
           displayName: p.name || "سيرفي"
         },
         pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
-        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
+        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "preferred", residentKey: "preferred" },
         timeout: 60000,
         attestation: "none"
       }
     });
-    if(!cred || !cred.rawId){ bioMsg("مقدرتش أسجل البصمة — جرّب تاني.", true); return; }
+    if(!cred || !cred.rawId){ bioMsg("المتصفح مارجعش مفتاح بصمة. جرّب تاني. (EmptyCredential)", true); return; }
     const okSet = bioSet({ id: bioB64(cred.rawId), ts: Date.now() });
     if(!okSet){ bioMsg("المتصفح مش بيسمح بالحفظ.", true); return; }
     try { localStorage.setItem(BIO_ASK_KEY, "1"); } catch(e){}
     bioPaint();
     toast("البصمة اتشغلت");
   } catch(e){
-    bioMsg("مقدرتش أسجل البصمة — ممكن تكون لغيت العملية.", true);
+    bioMsg(bioErrText(e), true);
   }
 }
 async function bioLogin(){
@@ -5099,26 +5150,42 @@ async function bioLogin(){
         challenge: bioRand(32),
         rpId: location.hostname,
         allowCredentials: [{ type: "public-key", id: bioUnb64(rec.id) }],
-        userVerification: "required",
+        userVerification: "preferred",
         timeout: 60000
       }
     });
     if(res && res.id){ unlockApp(); }
     else { toast("مقدرتش أتحقق — استخدم الرقم السري"); }
   } catch(e){
-    toast("مقدرتش أتحقق — استخدم الرقم السري");
+    toast("مقدرتش أتحقق (" + bioErrName(e) + ") — اكتب الرقم السري");
   }
+}
+async function bioDiag(){
+  const el = $("bioDiag");
+  if(!el) return;
+  const sup = bioSupported() ? "متاح" : "مش متاح";
+  let plat = "؟";
+  try { plat = (await bioPlatformOK()) ? "متاح" : "مش متاح"; } catch(e){ plat = "خطأ"; }
+  const app = inAppName();
+  el.textContent = "فحص سريع: WebAuthn " + sup + " · بصمة/وش الجهاز " + plat + " · النطاق " + (location.hostname || "—")
+    + (app ? (" · متصفح " + app + " (مش بيدعم البصمة)") : "");
 }
 function bioPaint(){
   const rec = bioGet();
   const on = !!rec;
+  const app = inAppName();
   const sb = $("btnBioSet"), so = $("btnBioOff"), lb = $("btnBioLogin");
-  if(sb) sb.classList.toggle("hidden", on);
+  if(sb) sb.classList.toggle("hidden", on || !!app);
   if(so) so.classList.toggle("hidden", !on);
-  if(lb) lb.classList.toggle("hidden", !on);
+  if(lb) lb.classList.toggle("hidden", !on || !!app);
+  const hint = $("lockBioHint");
+  if(hint) hint.classList.toggle("hidden", !(on && app));
+  const ch = $("btnBioChrome");
+  if(ch) ch.classList.toggle("hidden", !app);
   const m = $("bioMsg");
   if(m){
-    if(on) bioMsg("البصمة أو الوجه شغالة على الجهاز ده. الرقم السري لسه شغال كخطة بديلة.");
+    if(app) bioMsg("انت فاتح التطبيق جوه " + app + ". البصمة مش بتشتغل جوه متصفح " + app + " — افتح الأبلكيشن من كروم أو من الأيقونة على الشاشة، وبعدها شغّل البصمة من هنا.", true);
+    else if(on) bioMsg("البصمة أو الوجه شغالة على الجهاز ده. الرقم السري لسه شغال كخطة بديلة.");
     else if(!bioSupported()) bioMsg("المتصفح ده مش بيدعم البصمة — استخدم الرقم السري.", true);
   }
 }
@@ -5135,6 +5202,9 @@ async function bioInit(){
   });
   const lb = $("btnBioLogin");
   if(lb) lb.addEventListener("click", () => { bioLogin(); });
+  const ch = $("btnBioChrome");
+  if(ch) ch.addEventListener("click", () => { try { location.href = chromeIntent(); } catch(e){} });
+  try { bioDiag(); } catch(e){}
   const askGo = $("bioAskGo");
   if(askGo) askGo.addEventListener("click", () => {
     $("bioAskSheet").classList.add("hidden");
