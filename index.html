@@ -2678,6 +2678,34 @@ function tsInit(){
   });
 }
 
+/* =====================  كوردينيتور تصفية العهدة  ===================== */
+/* المصدر الوحيد لقايمة الكوردينيتور. العهدة نفسها لسه «متاح قريباً»،
+   والقايمة جاهزة هنا عشان أول ما الشاشة تفتح تاخد منها على طول.
+   الترتيب أبجدي بالإنجليزي، وكل اختيار فيه العربي والإنجليزي مع بعض. */
+const HANDOVER_COORDINATORS = [
+  { id: "ahmed_ismail",      en: "Ahmed Ismail",       ar: "أحمد إسماعيل" },
+  { id: "ahmed_mahmoud",     en: "Ahmed Mahmoud",      ar: "أحمد محمود" },
+  { id: "mahmoud_ghazy",     en: "Mahmoud Ghazy",      ar: "محمود غازي" },
+  { id: "mohamed_gehad",     en: "Mohamed Gehad",      ar: "محمد جهاد" },
+  { id: "mohamed_hussein",   en: "Mohamed Hussein",    ar: "محمد حسين" },
+  { id: "mostafa_abdelsalam",en: "Mostafa Abdelsalam", ar: "مصطفى عبد السلام" },
+  { id: "osama_kamel",       en: "Osama Kamel",        ar: "أسامة كامل" },
+  { id: "youssef_gad",       en: "Youssef Gad",        ar: "يوسف جاد" }
+].sort((a, b) => a.en.localeCompare(b.en, "en"));
+
+function coordinatorLabel(c){ return c.ar + " — " + c.en; }
+function coordinatorById(id){
+  for(let i = 0; i < HANDOVER_COORDINATORS.length; i++)
+    if(HANDOVER_COORDINATORS[i].id === id) return HANDOVER_COORDINATORS[i];
+  return null;
+}
+function coordinatorOptions(selected){
+  return HANDOVER_COORDINATORS.map(c =>
+    '<option value="' + c.id + '"' + (c.id === selected ? " selected" : "") + '>' + esc(coordinatorLabel(c)) + "</option>"
+  ).join("");
+}
+try { window.SERVEY_COORDINATORS = HANDOVER_COORDINATORS; } catch(e){}
+
 /* =====================  التقرير والتصدير  ===================== */
 const REPORT_CSS = ''
 + '.report{font-family:"Cairo","Tajawal","Noto Naskh Arabic","Segoe UI",Roboto,sans-serif;color:#101a2b;direction:rtl;background:#fff;max-width:820px;margin:0 auto;padding:4px 0}'
