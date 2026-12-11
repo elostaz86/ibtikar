@@ -107,7 +107,8 @@
     window.scrollTo(0, 0);
   }
 
-  async function api(path, opts) {
+  /* ---------- الشبكة ---------- */
+  async function net(path, opts) {
     opts = opts || {};
     const headers = {};
     if (opts.body) headers['content-type'] = 'application/json';
@@ -127,6 +128,229 @@
     }
     return data;
   }
+
+  /* ---------- أوفلاين: مخزن محلي + طابور مزامنة ---------- */
+  const ODB_NAME = 'srv2-offline';
+  const ODB_VER = 1;
+  let _odb = null;
+  function odbOpen() {
+    if (_odb) return Promise.resolve(_odb);
+    return new Promise((res, rej) => {
+      let r;
+      try { r = indexedDB.open(ODB_NAME, ODB_VER); } catch (e) { return rej(e); }
+      r.onupgradeneeded = () => {
+        const db = r.result;
+        if (!db.objectStoreNames.contains('records')) db.createObjectStore('records', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('queue')) db.createObjectStore('queue', { keyPath: 'id' });
+      };
+      r.onsuccess = () => { _odb = r.result; res(_odb); };
+      r.onerror = () => rej(r.error);
+    });
+  }
+  async function idbPut(store, val) {
+    const db = await odbOpen();
+    return new Promise((res, rej) => {
+      const tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).put(val);
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => rej(tx.error);
+    });
+  }
+  async function idbAll(store) {
+    const db = await odbOpen();
+    return new Promise((res, rej) => {
+      const tx = db.transaction(store, 'readonly');
+      const rq = tx.objectStore(store).getAll();
+      rq.onsuccess = () => res(rq.result || []);
+      rq.onerror = () => rej(rq.error);
+    });
+  }
+  async function idbDel(store, key) {
+    const db = await odbOpen();
+    return new Promise((res, rej) => {
+      const tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).delete(key);
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => rej(tx.error);
+    });
+  }
+  const offState = { busy: false, queue: 0, online: (typeof navigator === 'undefined' ? true : navigator.onLine) };
+
+  function offPaint() {
+    let el = $('#offBar');
+    const n = offState.queue;
+    const show = !offState.online || n > 0;
+    if (!show) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'offBar';
+      el.className = 'off-bar';
+      document.body.appendChild(el);
+    }
+    el.textContent = !offState.online
+      ? ('أوفلاين — ' + toAr(n) + ' سجل مستني المزامنة')
+      : ('بيزامن ' + toAr(n) + ' سجل…');
+    el.classList.toggle('syncing', !!offState.online);
+  }
+  async function offCount() {
+    try { const q = await idbAll('queue'); offState.queue = q.length; } catch (e) { offState.queue = 0; }
+    offPaint();
+    return offState.queue;
+  }
+  function offRecordShape(kind, id, body) {
+    const now = Date.now();
+    return {
+      id: id,
+      kind: kind,
+      ref: String(body.ref || ''),
+      title: String(body.title || ''),
+      date: String(body.date || ''),
+      payload: body.payload || {},
+      updated_at: now,
+      created_at: now,
+      owner_id: (state.user && state.user.id) || null,
+      by_name: (state.user && state.user.name) || '',
+      can_edit: 1,
+      _local: 1,
+    };
+  }
+  async function offSaveRecord(kind, id, body) {
+    const rec = offRecordShape(kind, id, body);
+    const prev = (await idbAll('records')).find((r) => r.id === id);
+    if (prev && prev.created_at) rec.created_at = prev.created_at;
+    rec.pending = 1;
+    await idbPut('records', rec);
+    await idbPut('queue', { id: rec.id, op: 'save', kind, body: { kind, id, date: rec.date, ref: rec.ref, title: rec.title, payload: rec.payload }, ts: Date.now() });
+    await offCount();
+    return rec;
+  }
+  async function offDeleteRecord(id) {
+    await idbDel('records', id);
+    await idbPut('queue', { id, op: 'del', ts: Date.now() });
+    await offCount();
+  }
+  async function offMirrorFromServer(recs) {
+    try {
+      const q = await idbAll('queue');
+      const busy = new Set(q.map((x) => x.id));
+      for (const r of recs) {
+        if (busy.has(r.id)) continue;
+        await idbPut('records', Object.assign({}, r, { _local: 0 }));
+      }
+    } catch (e) { /* تجاهل */ }
+  }
+  async function offLocalRecords(kind) {
+    const all = await idbAll('records');
+    return kind ? all.filter((r) => r.kind === kind) : all;
+  }
+  async function offMarkSynced(id) {
+    try {
+      const all = await idbAll('records');
+      const rec = all.find((r) => r.id === id);
+      if (rec) { rec.pending = 0; rec.synced = 1; await idbPut('records', rec); }
+    } catch (e) { /* تجاهل */ }
+  }
+  async function offFlush() {
+    if (offState.busy) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) { await offCount(); return; }
+    offState.busy = true;
+    try {
+      const q = await idbAll('queue');
+      q.sort((a, b) => a.ts - b.ts);
+      for (const op of q) {
+        try {
+          if (op.op === 'del') {
+            try { await net('/api/records/' + encodeURIComponent(op.id), { method: 'DELETE' }); } catch (e) { if (!e.status || e.status >= 500) throw e; }
+          } else {
+            let srv = null;
+            try { srv = await net('/api/records/' + encodeURIComponent(op.id)); } catch (e) { srv = null; }
+            if (srv && srv.record && Number(srv.record.updated_at || 0) > Number(op.ts || 0)) {
+              await idbDel('queue', op.id);
+              await idbPut('records', Object.assign({}, srv.record, { _local: 0, pending: 0, synced: 1 }));
+              continue;
+            }
+            const local = (await idbAll('records')).find((r) => r.id === op.id);
+            const body = local
+              ? { kind: local.kind, id: local.id, date: local.date, ref: local.ref, title: local.title, payload: local.payload || {} }
+              : op.body;
+            try { (window.__flushLog = window.__flushLog || []).push(JSON.stringify(body).slice(0, 160)); } catch (e0) { /* تجاهل */ }
+            await net('/api/records', { method: 'POST', body });
+          }
+          await idbDel('queue', op.id);
+          if (op.op !== 'del') await offMarkSynced(op.id);
+        } catch (e) {
+          if (e && e.status === 401) break;
+        }
+      }
+    } finally {
+      offState.busy = false;
+      await offCount();
+    }
+  }
+  try { window.__offQueue = () => idbAll('queue'); window.__offRecords = () => idbAll('records'); } catch (e) { /* تجاهل */ }
+  async function offlineFallback(path, opts) {
+    const method = (opts && opts.method) || 'GET';
+    const m1 = path.match(/^\/api\/records\?kind=([^&]+)/);
+    if (method === 'GET' && /^\/api\/records(\?|$)/.test(path)) {
+      const kind = m1 ? decodeURIComponent(m1[1]) : '';
+      const recs = await offLocalRecords(kind);
+      const counts = {};
+      const all = await offLocalRecords('');
+      all.forEach((r) => { counts[r.kind] = (counts[r.kind] || 0) + 1; });
+      return { ok: true, records: recs, counts, byKind: counts, grants: state.grants || [], offline: true };
+    }
+    if (method === 'GET') {
+      const m2 = path.match(/^\/api\/records\/(.+)$/);
+      if (m2) {
+        const id = decodeURIComponent(m2[1]);
+        const rec = (await offLocalRecords('')).find((r) => r.id === id);
+        if (!rec) { const e = new Error('السجل مش موجود محليًا'); e.status = 404; throw e; }
+        return { ok: true, record: rec, offline: true };
+      }
+    }
+    if (method === 'POST' && /^\/api\/records$/.test(path)) {
+      const b = opts.body || {};
+      const rec = await offSaveRecord(b.kind, b.id || (b.kind + '-' + Date.now().toString(36)), b);
+      return { ok: true, id: rec.id, record: rec, offline: true };
+    }
+    if ((method === 'PATCH' || method === 'DELETE') && /^\/api\/records\//.test(path)) {
+      const id = decodeURIComponent(path.replace('/api/records/', ''));
+      if (method === 'DELETE') { await offDeleteRecord(id); return { ok: true, offline: true }; }
+      const b = opts.body || {};
+      const rec = await offSaveRecord(b.kind || 'survey', id, b);
+      return { ok: true, id: rec.id, record: rec, offline: true };
+    }
+    return null;
+  }
+
+  async function api(path, opts) {
+    opts = opts || {};
+    try {
+      const data = await net(path, opts);
+      const method = opts.method || 'GET';
+      if (method === 'GET' && /^\/api\/records(\?|$)/.test(path) && data && data.records) {
+        offMirrorFromServer(data.records);
+      } else if (method !== 'GET' && data && data.record) {
+        try { await idbPut('records', Object.assign({}, data.record, { _local: 0, pending: 0 })); } catch (e) { /* تجاهل */ }
+      }
+      return data;
+    } catch (e) {
+      const offlineish = (!e.status) || e.status >= 500 || !navigator.onLine;
+      if (offlineish) {
+        try {
+          const fb = await offlineFallback(path, opts);
+          if (fb) { offState.online = false; offCount(); return fb; }
+        } catch (e2) { throw e2; }
+      }
+      throw e;
+    }
+  }
+
+  try {
+    window.addEventListener('online', () => { offState.online = true; offPaint(); offFlush(); });
+    window.addEventListener('offline', () => { offState.online = false; offCount(); });
+    setInterval(() => { if (navigator.onLine) offFlush(); else offCount(); }, 20000);
+  } catch (e) { /* تجاهل */ }
 
   function setToken(t) {
     state.token = t || '';
@@ -504,7 +728,8 @@
     return '<div class="rec-card">' +
       '<button class="item" data-open="' + esc(r.id) + '">' +
         '<span class="ico">' + esc(KIND_ICON[r.kind] || '•') + '</span>' +
-        '<span class="txt"><b>' + esc(r.title || r.id) + '</b>' +
+        '<span class="txt"><b>' + esc(r.title || r.id) +
+          (r.pending ? ' <span class="chip-synced" style="color:#92400e;background:#fef3c7">مستني المزامنة</span>' : (r.synced ? ' <span class="chip-synced">اتزامن</span>' : '')) + '</b>' +
         '<span>' + esc(fmtDate(r.date)) + (r.ref ? ' · ' + esc(r.ref) : '') + '</span></span>' +
         '<span class="go">‹</span></button>' +
       '<div class="ops-acts">' +
@@ -3290,6 +3515,7 @@ const CU_FORM_ITEMS = [
         state.byKind = d.byKind || {};
         restoreRoute();
         try { bkAuto(); } catch (e) { /* تجاهل */ }
+        try { offCount(); offFlush(); } catch (e) { /* تجاهل */ }
         return;
       } catch (e) {
         setToken('');
@@ -3321,7 +3547,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '32';
+  const APP_VERSION = '33';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');

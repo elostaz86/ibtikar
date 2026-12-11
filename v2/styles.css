@@ -203,3 +203,8 @@ body,.screen,.list,.hub,.tabs{background:#ffffff}
 
 
 .ph-num{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;border-radius:11px;background:var(--blue);color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+
+/* شريط الأوفلاين */
+.off-bar{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:70;background:#b45309;color:#fff;font-size:13px;font-weight:800;text-align:center;padding:10px 14px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.off-bar.syncing{background:#1c56a8}
+.chip-synced{display:inline-block;margin-inline-start:6px;font-size:11px;font-weight:800;color:#0f766e;background:#ccfbf1;border-radius:8px;padding:1px 6px}
