@@ -425,17 +425,126 @@
         list.innerHTML = '<div class="empty">مفيش سجلات هنا لسه.<br>' + hint + '</div>';
         return;
       }
-      list.innerHTML = state.records.map((r) => (
-        '<button class="item" data-id="' + esc(r.id) + '">' +
-        '<span class="ico">' + esc(KIND_ICON[r.kind] || '•') + '</span>' +
-        '<span class="txt"><b>' + esc(r.title || r.id) + '</b>' +
-        '<span>' + esc(fmtDate(r.date)) + (r.ref ? ' · ' + esc(r.ref) : '') + (r.can_edit ? ' · تعديل' : '') + '</span></span>' +
-        '<span class="go">‹</span></button>'
-      )).join('');
-      $$('#hmList .item').forEach((b) => b.addEventListener('click', () => openRecord(b.getAttribute('data-id'))));
+      list.innerHTML = state.records.map((r) => {
+        const mine = !!r.can_edit;
+        return '<div class="rec-card">' +
+          '<button class="item" data-open="' + esc(r.id) + '">' +
+            '<span class="ico">' + esc(KIND_ICON[r.kind] || '•') + '</span>' +
+            '<span class="txt"><b>' + esc(r.title || r.id) + '</b>' +
+            '<span>' + esc(fmtDate(r.date)) + (r.ref ? ' · ' + esc(r.ref) : '') + '</span></span>' +
+            '<span class="go">‹</span></button>' +
+          '<div class="ops-acts">' +
+            (mine ? '<button class="ops-btn" data-act="edit" data-id="' + esc(r.id) + '"><span class="ic">✎</span>تعديل</button>' : '') +
+            (mine ? '<button class="ops-btn del" data-act="del" data-id="' + esc(r.id) + '"><span class="ic">🗑</span>مسح</button>' : '') +
+            '<button class="ops-btn wa" data-act="share" data-id="' + esc(r.id) + '"><span class="ic">↗</span>شير</button>' +
+          '</div></div>';
+      }).join('');
+      $$('#hmList [data-open]').forEach((b) => b.addEventListener('click', () => openRecord(b.getAttribute('data-open'))));
+      $$('#hmList .ops-btn').forEach((b) => {
+        b.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const act = b.getAttribute('data-act');
+          const id = b.getAttribute('data-id');
+          if (act === 'edit') editRecord(id);
+          else if (act === 'del') deleteRecordUI(id);
+          else if (act === 'share') shareRecord(id);
+        });
+      });
     } catch (e) {
       list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
     }
+  }
+
+  /* ---------- تعديل / مسح / مشاركة ---------- */
+  async function editRecord(id) {
+    try {
+      const d = await api('/api/records/' + encodeURIComponent(id));
+      const r = d.record;
+      state.editId = r.id;
+      state.editRec = r;
+      state.newKind = r.kind;
+      state.newPhotos = [];
+      setRoute('new/' + r.kind);
+      show('scr-new');
+      renderNew();
+    } catch (e) { toast(e.message || 'مش قادر أفتح السجل'); }
+  }
+
+  async function deleteRecordUI(id) {
+    const rec = (state.records || []).find((x) => x.id === id);
+    const name = rec ? (rec.title || id) : id;
+    if (!confirm('هيتشال «' + name + '» نهائي. متأكد؟')) return;
+    try {
+      await api('/api/records/' + encodeURIComponent(id), { method: 'DELETE' });
+      toast('اتمسح');
+      state.editId = null;
+      state.editRec = null;
+      await refreshMeta();
+      await loadRecords();
+    } catch (e) { toast(e.message || 'مش قادر أمسح السجل'); }
+  }
+
+  function recordShareText(r) {
+    const p = r.payload || {};
+    const lines = ['ابتكار — ' + (KIND_LABEL[r.kind] || ''), r.title || ''];
+    if (r.date) lines.push('التاريخ: ' + fmtDate(r.date));
+    if (r.kind === 'survey') {
+      const f = p.f || {};
+      GROUPS.forEach((g) => {
+        g[1].forEach((k) => {
+          const v = f[k];
+          if (v === undefined || v === null || String(v).trim() === '') return;
+          const lab = (FIELDS.find((x) => x[0] === k) || [k, k])[1];
+          lines.push(lab + ': ' + v);
+        });
+      });
+    } else if (r.kind === 'timesheet') {
+      if (p.days) {
+        const nums = Object.keys(p.days).map(Number).sort((a, b) => a - b);
+        nums.forEach((n) => {
+          const d = p.days[n] || {};
+          lines.push(n + ': ' + (TS_KINDS[d.kind] || '') + (d.site ? ' — ' + d.site : ''));
+        });
+      } else {
+        lines.push('نوع اليوم: ' + (TS_KINDS[p.kind] || ''));
+        if (p.site) lines.push('الموقع: ' + p.site);
+        if (p.gov) lines.push('المدينة: ' + p.gov);
+        if (p.from && p.to) lines.push('الساعات: ' + p.from + ' - ' + p.to);
+        if (p.course) lines.push('الكورس: ' + p.course);
+        if (p.bonus === 'yes') lines.push('حافز إنتاج: ' + toAr(p.bonusNum || ''));
+        if (p.travel === 'yes') lines.push('بدل سفر: ' + toAr(p.travelNum || ''));
+        if (p.extra === 'yes') lines.push('يوم إضافي: ' + toAr(p.extraNum || '') + (p.extraWhy ? ' · ' + p.extraWhy : ''));
+      }
+    } else if (r.kind === 'custody') {
+      if (p.ibt) lines.push('IBT-Code: ' + p.ibt);
+      if (p.site) lines.push('Site ID: ' + p.site);
+      if (p.coord) lines.push('الكوردينيتور: ' + p.coord);
+      (Array.isArray(p.items) ? p.items : []).forEach((it) => {
+        if (it && (Number(it.amount) || it.note)) lines.push('• ' + it.name + ': ' + money(it.amount) + (it.note ? ' — ' + it.note : ''));
+      });
+      lines.push('الإجمالي: ' + money(p.total));
+    }
+    if (p.notes) lines.push('ملاحظات: ' + p.notes);
+    lines.push('by Mohamed Farag — 01027754700');
+    return lines.filter((x) => String(x).trim() !== '').join('\n');
+  }
+
+  async function shareRecord(id) {
+    try {
+      const d = await api('/api/records/' + encodeURIComponent(id));
+      const text = recordShareText(d.record);
+      if (navigator.share) {
+        try { await navigator.share({ title: d.record.title || 'ابتكار', text }); return; }
+        catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        toast('اتنسخ السجل — الصقه في واتساب أو أي مكان');
+        return;
+      }
+      toast('المتصفح مش بيدعم المشاركة');
+    } catch (e) { toast(e.message || 'مش قادر أشارك السجل'); }
   }
 
   /* ---------- سجل جديد ---------- */
@@ -487,6 +596,8 @@
     const kinds = allowedKinds();
     state.newKind = kinds.includes(kind) ? kind : kinds[0];
     state.newPhotos = [];
+    state.editId = null;
+    state.editRec = null;
     setRoute('new/' + state.newKind);
     show('scr-new');
     renderNew();
@@ -496,7 +607,7 @@
 
   function renderNew() {
     const k = state.newKind;
-    $('#nwSub').textContent = KIND_LABEL[k] || '';
+    $('#nwSub').textContent = (state.editRec ? 'تعديل · ' : '') + (KIND_LABEL[k] || '');
     let html = '';
     if (k === 'survey') html = surveyFormHTML();
     else if (k === 'timesheet') html = tsFormHTML();
@@ -513,6 +624,49 @@
     $('#nwSave').onclick = saveNew;
     const ex = $('#nwExport');
     if (ex) ex.onclick = exportSurveyFile;
+    if (state.editRec) fillForm(state.editRec);
+  }
+
+  function fillForm(r) {
+    const p = r.payload || {};
+    const set = (sel, v) => { const el = $(sel); if (el && v !== undefined && v !== null) el.value = String(v); };
+    set('#nwDate', p.date || r.date);
+    set('#nwNotes', p.notes || '');
+    if (r.kind === 'survey') {
+      const f = p.f || {};
+      $$('#nwBody [data-f]').forEach((inp) => { const k = inp.getAttribute('data-f'); if (f[k] !== undefined && f[k] !== null) inp.value = f[k]; });
+      state.newPhotos = (Array.isArray(p.photos) ? p.photos : []).map((ph) => ({ src: typeof ph === 'string' ? ph : (ph && ph.src) || '' })).filter((x) => x.src);
+      paintPhotos();
+    } else if (r.kind === 'timesheet') {
+      set('#nwKind', p.kind || 'work');
+      set('#nwSite', p.site); set('#nwGov', p.gov);
+      set('#nwFrom', p.from || '09:00'); set('#nwTo', p.to || '17:00');
+      set('#nwCourse', p.course);
+      set('#nwBonus', p.bonus === 'yes' ? 'yes' : '');
+      set('#nwBonusNum', p.bonusNum || '1');
+      set('#nwTravel', p.travel === 'yes' ? 'yes' : '');
+      set('#nwTravelNum', p.travelNum || '1');
+      set('#nwExtra', p.extra === 'yes' ? 'yes' : '');
+      set('#nwExtraNum', p.extraNum || '1');
+      set('#nwExtraWhy', p.extraWhy || 'تطبيق');
+      ['#nwKind', '#nwBonus', '#nwTravel', '#nwExtra'].forEach((sel) => {
+        const el = $(sel);
+        if (el) el.dispatchEvent(new Event('change'));
+      });
+    } else if (r.kind === 'custody') {
+      set('#nwIbt', p.ibt); set('#nwSite', p.site);
+      const items = Array.isArray(p.items) ? p.items : [];
+      $$('#nwItems .cu-row').forEach((row) => {
+        const i = parseInt(row.getAttribute('data-i'), 10);
+        const it = items[i] || {};
+        const amt = row.querySelector('.cu-amt');
+        const note = row.querySelector('.cu-note');
+        if (amt) amt.value = (it.amount || it.amount === 0) && it.amount ? String(it.amount) : '';
+        if (note) note.value = it.note || '';
+      });
+      const first = $('#nwItems .cu-amt');
+      if (first) first.dispatchEvent(new Event('input'));
+    }
   }
 
   /* ---------- سيرفي ---------- */
@@ -704,7 +858,9 @@
       if (!sel) return;
       const list = Array.isArray(d.coordinators) ? d.coordinators : [];
       sel.innerHTML = '<option value="">—</option>' + list.map((u) => '<option value="' + esc(u.name || u.username) + '">' + esc(u.name || u.username) + '</option>').join('');
-      if (state.user && state.user.role === 'coordinator') sel.value = state.user.name || '';
+      const wanted = (state.editRec && state.editRec.payload && state.editRec.payload.coord) || '';
+      if (wanted) sel.value = wanted;
+      else if (state.user && state.user.role === 'coordinator') sel.value = state.user.name || '';
     }).catch(() => {});
   }
 
@@ -816,10 +972,14 @@
       recDate = date;
     }
 
+    const editId = state.editId || null;
+    if (editId) { try { payload.id = (state.editRec && state.editRec.payload && state.editRec.payload.id) || payload.id; } catch (e) {} }
     btn.disabled = true;
     try {
-      const d = await api('/api/records', { method: 'POST', body: { kind: k, id: payload.id, date: recDate, ref, title, payload } });
-      toast(k === 'timesheet' ? 'اليوم اتحفظ' : (k === 'custody' ? 'التصفية اتحفظت' : 'اتحفظ السجل'));
+      const d = await api('/api/records', { method: 'POST', body: { kind: k, id: editId || payload.id, date: recDate, ref, title, payload } });
+      state.editId = null;
+      state.editRec = null;
+      toast(editId ? 'اتحدّث السجل' : (k === 'timesheet' ? 'اليوم اتحفظ' : (k === 'custody' ? 'التصفية اتحفظت' : 'اتحفظ السجل')));
       state.kind = k;
       state.section = k;
       state.mode = 'list';

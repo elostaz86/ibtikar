@@ -173,3 +173,14 @@ html,body{overflow-x:hidden;max-width:100%}
 /* خلفية موحدة بيضاء */
 body,.screen,.list,.hub,.tabs{background:#ffffff}
 .card,.sheet{background:#ffffff}
+
+/* ---------- كارت السجل + أزرار تعديل / مسح / شير ---------- */
+.rec-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 10px 12px;margin-bottom:10px}
+.rec-card .item{border:0;background:transparent;padding:2px}
+.ops-acts{display:flex;gap:6px;margin-top:8px}
+.ops-btn{flex:1;min-height:40px;border:1px solid var(--line);border-radius:10px;background:#eef2f8;color:#33415c;
+  font-family:inherit;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.ops-btn:active{transform:scale(.98)}
+.ops-btn .ic{font-size:14px;line-height:1}
+.ops-btn.del{background:#fdecec;color:#c02b2b;border-color:#f6d6d6}
+.ops-btn.wa{background:#e7f8ee;color:#128a4a;border-color:#cfeadd}
