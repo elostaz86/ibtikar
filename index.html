@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#123c78">
+<meta name="theme-color" content="#0d2c56">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>سيرفي — IBTIKAR</title>
@@ -247,12 +247,42 @@ h1,h2,h3,p{margin:0}
   padding:0 12px;font-size:15px;font-weight:700;color:#1c2b45;outline:none;
 }
 .field select:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(28,86,168,.10)}
+.date-hint{font-size:11.5px;color:#6b7789;margin-top:6px;text-align:right;direction:rtl}
+
+/* ---------- زرار التحديث في شاشة القفل ---------- */
+.upd{
+  position:fixed;top:calc(12px + env(safe-area-inset-top));left:12px;z-index:110;
+  background:#12a150;color:#fff;border-radius:999px;padding:11px 20px;
+  font-size:14px;font-weight:900;letter-spacing:.2px;box-shadow:0 8px 20px rgba(0,0,0,.28);
+  display:flex;align-items:center;gap:7px;
+}
+.upd:active{transform:scale(.97)}
+.upd .dot{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.85);display:none}
+.upd.ready{background:#0b7a3b;animation:updpulse 1.5s ease-in-out infinite}
+.upd.ready .dot{display:block;background:#ffe07a}
+@keyframes updpulse{
+  0%,100%{box-shadow:0 8px 20px rgba(0,0,0,.28),0 0 0 0 rgba(18,161,80,.55)}
+  50%{box-shadow:0 8px 20px rgba(0,0,0,.28),0 0 0 12px rgba(18,161,80,0)}
+}
+.ts-hint{font-size:11.5px;color:#6b7789;margin:0 4px 8px;text-align:right}
+/* ---------- تصفية العهدة ---------- */
+.cu-who{font-size:13.5px;font-weight:800;color:#123c78;background:#f4f8ff;border:1.5px solid #e3ecf9;border-radius:12px;padding:11px 12px;line-height:1.5}
+.cu-row{display:grid;grid-template-columns:1fr 92px;gap:6px;padding:8px 0;border-bottom:1px solid #eef2f8}
+.cu-row:last-child{border-bottom:0}
+.cu-nm{font-size:13px;font-weight:700;color:#33415c;align-self:center}
+.cu-nm b{color:#8794a8;font-weight:800;margin-inline-end:5px}
+.cu-amt{height:40px;border:1.5px solid #dbe3ef;border-radius:10px;padding:0 6px;text-align:center;font-weight:800;font-size:14px;width:100%;background:#fff}
+.cu-amt:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 3px rgba(28,86,168,.10)}
+.cu-note{grid-column:1/-1;height:36px;border:1px solid #e6ecf5;border-radius:10px;padding:0 10px;font-size:12.5px;width:100%;background:#fff}
+.cu-note:focus{border-color:var(--blue);outline:none}
+.cu-total{display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:15px;color:#0d2c56;border-top:2px solid #dbe3ef;margin-top:8px;padding-top:10px}
+.cu-total span:last-child{font-variant-numeric:tabular-nums;font-size:17px}
 /* ---------- تايم شيت ---------- */
 .ts-months{display:flex;gap:8px;overflow-x:auto;padding:10px 12px;background:#fff;border-bottom:1px solid var(--line);flex:0 0 auto}
 .ts-month{white-space:nowrap;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:800;background:#eef2f8;color:#33415c;border:1px solid var(--line)}
 .ts-month.on{background:var(--blue);color:#fff;border-color:var(--blue)}
-.ts-wrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:12px}
-.ts-table{width:100%;border-collapse:collapse;font-size:12px;min-width:720px}
+.ts-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;background:#fff;border:1px solid var(--line);border-radius:12px}
+.ts-table{width:100%;border-collapse:collapse;font-size:11.5px;min-width:620px}
 .ts-table th,.ts-table td{border:1px solid #e3e9f3;padding:7px 6px;text-align:right;vertical-align:top;line-height:1.5}
 .ts-table th{background:#eef2f8;font-weight:800;font-size:11.5px;color:#33415c;white-space:nowrap}
 .ts-table td.d{font-weight:800;color:#123c78;text-align:center;white-space:nowrap}
@@ -282,6 +312,13 @@ body.me-on .topbar{padding-top:8px}
 .panel input.txt{letter-spacing:0;text-align:right;font-size:16.5px;font-weight:700;direction:rtl}
 .note-sm{font-size:12px;color:#6b7789;line-height:1.7;margin:8px 2px 4px}
 </style>
+<link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ابتكار">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 </head>
 <body>
 
@@ -344,6 +381,7 @@ body.me-on .topbar{padding-top:8px}
             <input type="date" id="fDate" inputmode="none">
             <button class="mini-btn" id="btnToday">اليوم</button>
           </div>
+          <div class="date-hint" id="fDateHint"></div>
         </div>
       </div>
     </div>
@@ -437,6 +475,7 @@ body.me-on .topbar{padding-top:8px}
             <input type="date" id="hoDate" inputmode="none">
             <button class="mini-btn" id="hoToday">اليوم</button>
           </div>
+          <div class="date-hint" id="hoDateHint"></div>
         </div>
         <div class="field">
           <label for="hoSite">رقم الموقع</label>
@@ -476,22 +515,47 @@ body.me-on .topbar{padding-top:8px}
             <input type="date" id="cuDate" inputmode="none">
             <button class="mini-btn" id="cuToday">اليوم</button>
           </div>
+          <div class="date-hint" id="cuDateHint"></div>
+        </div>
+        <div class="field">
+          <label for="cuIbt">IBT-Code</label>
+          <input id="cuIbt" maxlength="30" placeholder="IBT-Code">
+        </div>
+        <div class="field">
+          <label for="cuSite">Site ID</label>
+          <input id="cuSite" maxlength="30" placeholder="رقم الموقع">
+        </div>
+        <div class="field">
+          <label>الاسم والرقم الوظيفي</label>
+          <div class="cu-who" id="cuWho">—</div>
         </div>
         <div class="field">
           <label for="cuCoord">الكوردينيتور</label>
           <select id="cuCoord"></select>
         </div>
-        <div class="field">
-          <label for="cuItems">بنود العهدة</label>
-          <textarea id="cuItems" placeholder="كل بند في سطر — مثال: ٢ سلم ٦ متر"></textarea>
-        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">البنود</div>
+      <div class="card" style="padding:2px 12px 8px">
+        <div id="cuItemsBox"></div>
+        <div class="cu-total"><span>إجمالي المبلغ</span><span id="cuTotal">0.00</span></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">ملاحظات عامة</div>
+      <div class="card">
         <div class="field">
           <label for="cuNotes">ملاحظات</label>
           <textarea id="cuNotes" placeholder="أي ملاحظات على التصفية"></textarea>
         </div>
       </div>
     </div>
+
     <button class="btn btn-primary btn-wide" id="btnCuSave"><span class="ic" data-i="save"></span>حفظ التصفية</button>
+
     <div class="section" style="margin-top:16px">
       <div class="section-head">التصفيات المحفوظة</div>
       <div id="cuList"></div>
@@ -530,6 +594,7 @@ body.me-on .topbar{padding-top:8px}
             <input type="date" id="tsDate" inputmode="none">
             <button class="mini-btn" id="tsToday">اليوم</button>
           </div>
+          <div class="date-hint" id="tsDateHint"></div>
         </div>
         <div class="field">
           <label for="tsKind">نوع اليوم</label>
@@ -645,6 +710,7 @@ body.me-on .topbar{padding-top:8px}
     <span style="width:42px"></span>
   </div>
   <div class="ts-months" id="tsMonths"></div>
+  <div class="ts-hint" id="tsScrollHint">اسحب الجدول يمين/شمال تشوف باقي الأعمدة</div>
   <div class="scroll" id="tsBody"></div>
   <div class="bottombar">
     <button class="btn btn-ghost" id="btnTsImg"><span class="ic" data-i="image"></span>صورة</button>
@@ -722,6 +788,7 @@ body.me-on .topbar{padding-top:8px}
 
 <!-- ============ LOCK ============ -->
 <div class="lock hidden" id="lock">
+  <button class="upd" id="btnUpdate" type="button"><span class="dot"></span><span id="updLbl">تحديث</span></button>
   <div class="lock-inner" id="lockInner">
     <img class="lock-logo" id="lockLogo" alt="IBTIKAR">
     <div class="lock-title" id="lockTitle">اختار رقم سري</div>
@@ -844,6 +911,19 @@ function fmtDate(iso){
   if(!d || !m) return iso;
   return toAr(d) + " " + AR_MONTHS[m-1] + " " + toAr(y);
 }
+function dmy(iso){
+  const p = String(iso || "").split("-");
+  if(p.length !== 3) return "";
+  return p[2] + "/" + p[1] + "/" + p[0];
+}
+function paintDateHints(){
+  [["fDate","fDateHint"],["tsDate","tsDateHint"],["hoDate","hoDateHint"],["cuDate","cuDateHint"]].forEach(pair => {
+    const el = $(pair[0]), hint = $(pair[1]);
+    if(!el || !hint) return;
+    const v = dmy(el.value);
+    hint.textContent = v ? (v + " — يوم/شهر/سنة") : "";
+  });
+}
 function todayISO(){
   const d = new Date();
   const p = (n) => String(n).padStart(2,"0");
@@ -944,6 +1024,9 @@ function surveyTitle(sv){
 
 /* =====================  التنقل  ===================== */
 function show(id){
+  const t = $("toast");
+  if(t){ t.classList.remove("show"); t.textContent = ""; clearTimeout(toastT); }
+  try { paintDateHints(); } catch(e){}
   ["screen-home","screen-site","screen-form","screen-saved","screen-me","screen-ts","screen-tsday","screen-tsview","screen-ho","screen-cu"].forEach(s => {
     $(s).classList.toggle("active", s === id);
   });
@@ -2408,6 +2491,51 @@ function initMe(){
   paintMeBar();
 }
 
+
+/* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
+const APP_VERSION = "2.5.0";
+let updReady = false;
+
+function updSetReady(on){
+  updReady = !!on;
+  const b = $("btnUpdate");
+  if(!b) return;
+  b.classList.toggle("ready", updReady);
+  const l = $("updLbl");
+  if(l) l.textContent = updReady ? "تحديث متاح" : "تحديث";
+}
+async function updCheck(){
+  try {
+    const r = await fetch("version.json?ts=" + Date.now(), { cache: "no-store" });
+    if(!r || !r.ok) return;
+    const j = await r.json();
+    if(j && j.version && String(j.version) !== APP_VERSION) updSetReady(true);
+  } catch(e){ /* السيرفر مش موجود أو النت واقف — مفيش أي إزعاج */ }
+}
+async function updReload(){
+  const b = $("btnUpdate");
+  if(b){ b.disabled = true; const l = $("updLbl"); if(l) l.textContent = "بيحدّث…"; }
+  try {
+    if(navigator.serviceWorker){
+      const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+      if(reg){
+        try { if(reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" }); } catch(e){}
+        try { if(reg.active) reg.active.postMessage({ type: "CLEAR_CACHE" }); } catch(e){}
+        try { await reg.update(); } catch(e){}
+      }
+    }
+  } catch(e){}
+  setTimeout(() => {
+    try { location.reload(); }
+    catch(e){ location.href = location.href; }
+  }, 450);
+}
+function updInit(){
+  const b = $("btnUpdate");
+  if(!b) return;
+  b.addEventListener("click", updReload);
+}
+
 function unlockApp(){
   if(!PROFILE.ready()){ showTechPanel(); return; }
   $("lock").classList.add("hidden");
@@ -2433,6 +2561,8 @@ function lockInit(){
     setLockMode("enter");
   }
   $("lock").classList.remove("hidden");
+  try { updInit(); } catch(e){}
+  try { updCheck(); } catch(e){}
 }
 
 /* =====================  تايم شيت  ===================== */
@@ -2609,7 +2739,7 @@ function tsRenderTable(){
     return;
   }
   const rows = tsRows(tsMonthCur);
-  const cols = ["نوع اليوم","الموقع","من","إلى","حافز إنتاج","بدل سفر","المحافظة","يوم إضافي","السبب","ملاحظات"];
+  const cols = ["النوع","الموقع","من","إلى","حافز","بدل","محافظة","إضافي","السبب","ملاحظات"];
   let h = '<div class="ts-wrap"><table class="ts-table"><thead><tr><th>اليوم</th>';
   cols.forEach(c => { h += "<th>" + c + "</th>"; });
   h += "</tr></thead><tbody>";
@@ -2865,7 +2995,7 @@ function hoRender(){
     const c = coordinatorById(h.coord);
     return opsRow((h.site ? ("موقع " + h.site) : "تسليم"),
       h.notes || "",
-      (h.date || "") + (c ? (" · " + coordinatorLabel(c)) : ""));
+      (dmy(h.date) || h.date || "") + (c ? (" · " + coordinatorLabel(c)) : ""));
   }).join("");
 }
 function hoOpen(){
@@ -2890,32 +3020,86 @@ function hoSave(){
 }
 
 /* ---------- تصفية العهدة ---------- */
+const CU_ITEMS = [
+  "انتقالات","سفر وإقامة","بنزين وزيت","رسوم حكومية","كورسات","تحليل وكشوفات",
+  "إكراميات","مصاريف نثرية","نت + موبايل","نقل واتوبيس","صيانة","نظافة ومحلفات",
+  "بوفيه وصباغة","غاز + كهرباء + مياه","ض.ق.م","ض.الجدول","حامات","عدد وأدوات",
+  "إيجارات","مزايا عينية","أدوات مكتبية","تأمينات","جراج"
+];
+
+function cuBuildRows(data){
+  const box = $("cuItemsBox");
+  const src = Array.isArray(data) ? data : [];
+  box.innerHTML = CU_ITEMS.map((name, i) => {
+    const it = src[i] || {};
+    const amt = (it.amount === 0 || it.amount) ? String(it.amount) : "";
+    return '<div class="cu-row" data-i="' + i + '">'
+      + '<div class="cu-nm"><b>' + (i + 1) + "</b>" + esc(name) + "</div>"
+      + '<input class="cu-amt" inputmode="decimal" placeholder="0" value="' + esc(amt) + '">'
+      + '<input class="cu-note" maxlength="80" placeholder="ملاحظات" value="' + esc(it.note || "") + '">'
+      + "</div>";
+  }).join("");
+  box.querySelectorAll(".cu-amt").forEach(inp => {
+    inp.addEventListener("input", cuTotal);
+    inp.addEventListener("focus", () => { try { inp.select(); } catch(e){} });
+  });
+  cuTotal();
+}
+function cuTotal(){
+  let sum = 0;
+  document.querySelectorAll("#cuItemsBox .cu-row").forEach(row => {
+    const v = parseFloat((row.querySelector(".cu-amt").value || "").replace(/[^0-9.\-]/g, ""));
+    if(isFinite(v)) sum += v;
+  });
+  $("cuTotal").textContent = sum.toFixed(2);
+  return sum;
+}
+function cuReadItems(){
+  const out = [];
+  document.querySelectorAll("#cuItemsBox .cu-row").forEach(row => {
+    const i = parseInt(row.getAttribute("data-i"), 10);
+    const raw = (row.querySelector(".cu-amt").value || "").trim();
+    const v = parseFloat(raw.replace(/[^0-9.\-]/g, ""));
+    out.push({ name: CU_ITEMS[i], amount: isFinite(v) ? v : 0, note: (row.querySelector(".cu-note").value || "").trim() });
+  });
+  return out;
+}
 function cuRender(){
   const list = opsRead(CU_KEY).slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
   const box = $("cuList");
   if(!list.length){ box.innerHTML = opsEmpty("مفيش تصفيات محفوظة لسه."); return; }
   box.innerHTML = list.map(c => {
     const co = coordinatorById(c.coord);
-    return opsRow(c.date || "تصفية", c.items || "", co ? coordinatorLabel(co) : "");
+    const sub = (c.site ? ("Site ID: " + c.site) : "") + (c.ibt ? (" · IBT-Code: " + c.ibt) : "");
+    const meta = (dmy(c.date) || c.date || "") + " · إجمالي " + (Number(c.total || 0)).toFixed(2) + (co ? (" · " + coordinatorLabel(co)) : "");
+    return opsRow(sub || "تصفية عهدة", c.notes || "", meta);
   }).join("");
 }
 function cuOpen(){
   const sel = $("cuCoord");
   if(!sel.options.length) sel.innerHTML = coordinatorOptions("");
   if(!$("cuDate").value) $("cuDate").value = tsToday();
+  const p = PROFILE.get();
+  $("cuWho").textContent = p.name + (p.empno ? (" — " + p.empno) : "") + (p.phone ? ("  ·  " + p.phone) : "");
+  cuBuildRows(null);
   cuRender();
   show("screen-cu");
 }
 function cuSave(){
   const date = $("cuDate").value || tsToday();
+  const ibt = ($("cuIbt").value || "").trim();
+  const site = ($("cuSite").value || "").trim();
   const coord = $("cuCoord").value || "";
-  const items = ($("cuItems").value || "").trim();
   const notes = ($("cuNotes").value || "").trim();
-  if(!items && !notes){ toast("اكتب بنود العهدة الأول"); return; }
+  const items = cuReadItems();
+  const total = cuTotal();
+  const any = items.some(it => it.amount > 0 || it.note) || notes || site || ibt;
+  if(!any){ toast("مفيش أي مبلغ أو ملاحظة — اكتب حاجة الأول"); return; }
   const arr = opsRead(CU_KEY);
-  arr.push({ id: uid("cu"), date: date, coord: coord, items: items, notes: notes, ts: Date.now() });
+  arr.push({ id: uid("cu"), date: date, ibt: ibt, site: site, coord: coord, items: items, total: total, notes: notes, ts: Date.now() });
   if(!opsWrite(CU_KEY, arr)){ toast("المتصفح مش بيسمح بالحفظ"); return; }
-  $("cuItems").value = ""; $("cuNotes").value = "";
+  $("cuIbt").value = ""; $("cuSite").value = ""; $("cuNotes").value = "";
+  cuBuildRows(null);
   cuRender();
   toast("التصفية اتحفظت");
 }
@@ -2929,6 +3113,7 @@ function opsInit(){
   $("btnCuBack").addEventListener("click", goHome);
   $("cuToday").addEventListener("click", () => { $("cuDate").value = tsToday(); });
   $("btnCuSave").addEventListener("click", cuSave);
+  $("cuDate").addEventListener("change", paintDateHints);
 }
 
 /* =====================  التقرير والتصدير  ===================== */
@@ -3110,6 +3295,20 @@ function init(){
   try { initMe(); } catch(e){ console.warn("me", e); }
   try { tsInit(); } catch(e){ console.warn("ts", e); }
   try { opsInit(); } catch(e){ console.warn("ops", e); }
+  ["fDate","tsDate","hoDate","cuDate"].forEach(id => {
+    const el = $(id);
+    if(!el) return;
+    el.addEventListener("change", paintDateHints);
+    el.addEventListener("input", paintDateHints);
+  });
+  paintDateHints();
+  try {
+    if("serviceWorker" in navigator && /^https?:/.test(location.protocol)){
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("sw.js").catch(() => {});
+      });
+    }
+  } catch(e){}
   window.addEventListener("beforeunload", (e) => {
     if(storageOK || !cur) return;
     const has = (cur.photos && cur.photos.length) || Object.keys(cur.f || {}).some(k => String(cur.f[k] || "").trim()) || String(cur.notes || "").trim();
