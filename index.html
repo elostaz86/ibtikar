@@ -2515,7 +2515,7 @@ function initMe(){
 
 
 /* =====================  زرار التحديث (شاشة القفل بس)  ===================== */
-const APP_VERSION = "2.7.0";
+const APP_VERSION = "2.8.0";
 let updReady = false;
 
 function updSetReady(on){
@@ -3118,6 +3118,16 @@ function cuFormCanvas(rec){
       const lh = x(14), lw = lh * (logo.width / logo.height);
       g.drawImage(logo, x(20), x(8), lw, lh);
     }
+    /* سطر الكوردينيتور فوق الورقة */
+    const co = coordinatorById(rec.coord);
+    if(co){
+      g.save();
+      g.direction = "rtl"; g.textAlign = "right";
+      g.fillStyle = "#111"; g.font = "800 " + (8 * PT) + "px " + FONT;
+      g.fillText("الكوردينيتور: " + coordinatorLabel(co), x(190), x(5.2), x(120));
+      g.restore();
+    }
+
     line(20, 23, 56, 23);
     line(42, 27, 190, 27);
     txt("Custody Clearance Form", 116, 30.6, 7.5, "center", 148);
