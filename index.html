@@ -624,7 +624,7 @@ function refreshThumbs(){
     if(!cur) return;
     for(const p of cur.photos){
       if(p._thumb || !(p.marks && p.marks.length)) continue;
-      p._thumb = await makeThumb(p);
+      p._thumb = await makeThumb(p, cur.photos.indexOf(p) + 1);
     }
     if(cur) renderPhotos();
   }, 250);
@@ -1012,6 +1012,30 @@ function drawIcon(ctx, k, h, lw){
     strokeSilver(ctx, () => { ctx.beginPath(); ctx.arc(w * 0.26, h * 0.12, h * 0.1, 0, Math.PI * 2); }, Math.max(1.5, h * 0.018), lw);
   }
 }
+function drawPhotoNumber(ctx, n, imgW, imgH, scale, dx, dy){
+  const fs = Math.max(13, imgH * scale * 0.048);
+  const pad = fs * 0.38, w = fs * 1.5 + pad, h = fs * 1.5;
+  const m = imgW * scale * 0.025;
+  const x0 = dx + imgW * scale - w - m, y0 = dy + m, r = h * 0.28;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x0 + r, y0); ctx.lineTo(x0 + w - r, y0);
+  ctx.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r);
+  ctx.lineTo(x0 + w, y0 + h - r);
+  ctx.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h);
+  ctx.lineTo(x0 + r, y0 + h);
+  ctx.quadraticCurveTo(x0, y0 + h, x0, y0 + h - r);
+  ctx.lineTo(x0, y0 + r);
+  ctx.quadraticCurveTo(x0, y0, x0 + r, y0);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(16,26,43,0.78)"; ctx.fill();
+  ctx.lineWidth = Math.max(1.5, fs * 0.09); ctx.strokeStyle = "rgba(255,255,255,0.92)"; ctx.stroke();
+  ctx.fillStyle = "#fff";
+  ctx.font = "900 " + fs + "px Cairo, Tajawal, 'Noto Naskh Arabic', system-ui, sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(toAr(n), x0 + w / 2, y0 + h / 2 + fs * 0.04);
+  ctx.restore();
+}
 function drawMarks(ctx, marks, imgW, imgH, scale, dx, dy, opt){
   if(!marks || !marks.length) return;
   const lw = Math.max(2.6, Math.max(imgW, imgH) * scale * 0.0068);
@@ -1197,7 +1221,7 @@ function snapEnd(x1, y1, x2, y2){
   const r = target * Math.PI / 180;
   return {x:x1 + Math.cos(r) * len, y:y1 + Math.sin(r) * len};
 }
-async function makeThumb(p){
+async function makeThumb(p, idx){
   try {
     const img = await loadSrc(p.src);
     const w = p.w || img.width, h = p.h || img.height;
@@ -1208,6 +1232,7 @@ async function makeThumb(p){
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
     ctx.drawImage(img, 0, 0, c.width, c.height);
     drawMarks(ctx, p.marks || [], w, h, sc, 0, 0);
+    if(idx) drawPhotoNumber(ctx, idx, w, h, sc, 0, 0);
     return c.toDataURL("image/jpeg", 0.62);
   } catch(e){ return p.src; }
 }
@@ -1344,7 +1369,7 @@ async function saveEditor(){
   const p = cur.photos[ed.idx];
   if(!p) return closeEditor();
   p.marks = clone(ed.marks);
-  p._thumb = await makeThumb(p);
+  p._thumb = await makeThumb(p, ed.idx + 1);
   ed.dirty = false;
   const idx = ed.idx;
   renderPhotos(); closeEditor();
@@ -1883,7 +1908,7 @@ function reportHTML(sv){
   +     '<div><b>رقم الموقع:</b> ' + esc(f.site || "—") + '</div>'
   +     '<div><b>تاريخ السيرفي:</b> ' + esc(fmtDate(sv.date)) + '</div>'
   +     '<div><b>الفني:</b> ' + esc(getTech() || MAKER) + '</div>'
-  +     '<div><b>عدد الصور:</b> ' + toAr(nph) + '</div>'
+  +     '<div><b>عدد الصور:</b> ' + toAr(nph) + (nph ? ' (مرقّمة ' + toAr(1) + '–' + toAr(nph) + ')' : '') + '</div>'
   +     pipeSizesLine(sv) + '</div>'
   +   '<table>' + rows + '</table>'
   +   '<div class="notes"><h2>ملاحظات</h2><div class="box">' + (sv.notes ? esc(sv.notes) : "—") + '</div></div>'
@@ -1922,7 +1947,7 @@ async function shareFiles(files, title, text){
   }
   return false;
 }
-async function burnPhoto(p){
+async function burnPhoto(p, idx){
   const img = await loadSrc(p.src);
   const w = p.w || img.width, h = p.h || img.height;
   const c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -1930,6 +1955,7 @@ async function burnPhoto(p){
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
   drawMarks(ctx, p.marks || [], w, h, 1, 0, 0);
+  if(idx) drawPhotoNumber(ctx, idx, w, h, 1, 0, 0);
   const blob = await new Promise(res => c.toBlob(res, "image/jpeg", 0.8));
   return blob || new Blob([], {type:"image/jpeg"});
 }
@@ -1950,7 +1976,7 @@ async function sharePhotos(){
   toast("بنجهّز الصور...");
   const files = [];
   for(let i = 0; i < cur.photos.length; i++){
-    const blob = await burnPhoto(cur.photos[i]);
+    const blob = await burnPhoto(cur.photos[i], i + 1);
     const nm = baseName(cur) + "-" + String(i + 1).padStart(2, "0") + ".jpg";
     files.push(new File([blob], nm, {type:"image/jpeg"}));
   }
