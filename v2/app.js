@@ -2019,7 +2019,7 @@ const CU_FORM_ITEMS = [
   }
   function tsRemindCheck() {
     if (!state.user) return;
-    if (new Date().getHours() < 21) return;
+    if (new Date().getHours() < 14) return;
     const iso = todayISO();
     let seen = '';
     try { seen = localStorage.getItem(TS_REMIND_KEY) || ''; } catch (e) { seen = ''; }
@@ -2474,7 +2474,7 @@ const CU_FORM_ITEMS = [
   function bindSurveyForm() {
     bindToday();
     paintPhotos();
-    $('#nwAddPhoto').onclick = () => $('#nwFilePhotos').click();
+    $('#nwAddPhoto').onclick = () => { try { locCapture(true); } catch (e) { /* تجاهل */ } $('#nwFilePhotos').click(); };
     $('#nwFilePhotos').onchange = async (ev) => {
       const files = Array.from(ev.target.files || []);
       ev.target.value = '';
@@ -2938,6 +2938,7 @@ const CU_FORM_ITEMS = [
         (u.active ? '' : ' · <span style="color:#a52020">موقوف</span>') +
         (Number(u.perms) ? ' · ' + u.perms + ' قسم' : '') + '</div></div>' +
         '<div class="uacts">' +
+        '<button class="btn btn-sm btn-ghost" data-act="loc" data-id="' + esc(u.id) + '" data-name="' + esc(u.name) + '">الموقع</button>' +
         '<button class="btn btn-sm btn-ghost" data-act="pass" data-id="' + esc(u.id) + '">باسورد</button>' +
         '<button class="btn btn-sm btn-ghost" data-act="act" data-id="' + esc(u.id) + '">' + (u.active ? 'إيقاف' : 'تشغيل') + '</button>' +
         (state.user && u.id === state.user.id ? '' : '<button class="btn btn-sm btn-danger" data-act="del" data-id="' + esc(u.id) + '">حذف</button>') +
@@ -2980,6 +2981,7 @@ const CU_FORM_ITEMS = [
       b.onclick = async () => {
         const id = b.getAttribute('data-id');
         const act = b.getAttribute('data-act');
+        if (act === 'loc') { locShowUser(id, b.getAttribute('data-name') || ''); return; }
         const u = users.find((x) => x.id === id);
         try {
           if (act === 'pass') {
@@ -3455,6 +3457,90 @@ const CU_FORM_ITEMS = [
     el.textContent = perm === 'granted' ? (pushTokenLocal() ? 'شغالة' : 'مسموح — بيجهّز') : (perm === 'denied' ? 'مقفولة من المتصفح' : 'مقفولة');
   }
 
+
+  /* ---------- تسجيل الموقع ---------- */
+  let _locLast = 0;
+  function locRelTime(ts) {
+    const d = Date.now() - Number(ts || 0);
+    if (!ts) return 'مفيش تسجيل';
+    const m = Math.floor(d / 60000);
+    if (m < 1) return 'دلوقتي حالًا';
+    if (m < 60) return 'من ' + toAr(m) + (m === 1 ? ' دقيقة' : (m === 2 ? ' دقيقتين' : (m <= 10 ? ' دقايق' : ' دقيقة')));
+    const h = Math.floor(m / 60);
+    if (h < 24) return 'من ' + toAr(h) + (h === 1 ? ' ساعة' : (h === 2 ? ' ساعتين' : (h <= 10 ? ' ساعات' : ' ساعة')));
+    const dd = Math.floor(h / 24);
+    if (dd === 1) return 'امبارح';
+    if (dd === 2) return 'من يومين';
+    if (dd < 30) return 'من ' + toAr(dd) + ' يوم';
+    const mo = Math.floor(dd / 30);
+    return 'من ' + toAr(mo) + (mo === 1 ? ' شهر' : ' شهر');
+  }
+  function locFullTime(ts) {
+    try {
+      const d = new Date(Number(ts));
+      const p2 = (n) => String(n).padStart(2, '0');
+      return toAr(d.getDate()) + '/' + toAr(d.getMonth() + 1) + '/' + toAr(d.getFullYear()) + ' · ' +
+        toAr(p2(d.getHours())) + ':' + toAr(p2(d.getMinutes())) + ':' + toAr(p2(d.getSeconds()));
+    } catch (e) { return ''; }
+  }
+  async function locAreaName(lat, lon) {
+    try {
+      const r = await fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + lat + '&longitude=' + lon + '&localityLanguage=ar');
+      const d = await r.json();
+      const parts = [d.locality || d.city || d.principalSubdivision, d.principalSubdivision, d.countryName].filter(Boolean);
+      const uniq = [];
+      parts.forEach((x) => { if (uniq.indexOf(x) < 0) uniq.push(x); });
+      return uniq.join('، ').slice(0, 110);
+    } catch (e) { return ''; }
+  }
+  function locCapture(force) {
+    try {
+      if (!navigator.geolocation) return;
+      const now = Date.now();
+      if (!force && now - _locLast < 60000) return;
+      _locLast = now;
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        try {
+          const c = pos.coords;
+          const area = await locAreaName(c.latitude, c.longitude);
+          await api('/api/loc', {
+            method: 'POST',
+            body: { lat: c.latitude, lon: c.longitude, acc: c.accuracy, ts: Date.now(), area },
+          });
+        } catch (e) { /* مفيش إزعاج */ }
+      }, () => { /* الإذن مرفوض أو GPS مقفول — نتجاهل بهدوء */ }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+    } catch (e) { /* تجاهل */ }
+  }
+  async function locShowUser(userId, name) {
+    try {
+      const d = await api('/api/locations');
+      const row = (d.users || []).find((u) => u.user_id === userId);
+      const box = document.createElement('div');
+      box.className = 'picker';
+      box.id = 'locPick';
+      if (!row || !row.ts) {
+        box.innerHTML = '<div class="picker-box"><h3>موقع ' + esc(name) + '</h3><p class="hint">مفيش أي موقع متسجل للحساب ده.</p><button class="btn btn-ghost btn-wide" data-loc="">إغلاق</button></div>';
+      } else {
+        const mapUrl = 'https://maps.google.com/?q=' + row.lat + ',' + row.lon;
+        box.innerHTML = '<div class="picker-box"><h3>موقع ' + esc(name) + '</h3>' +
+          '<div class="kv"><span class="k">المكان</span><span class="v">' + esc(row.area || 'مش معروف') + '</span></div>' +
+          '<div class="kv"><span class="k">آخر تحديث</span><span class="v">' + esc(locRelTime(row.ts)) + '</span></div>' +
+          '<div class="kv"><span class="k">بالثانية</span><span class="v">' + esc(locFullTime(row.ts)) + '</span></div>' +
+          '<div class="kv"><span class="k">الإحداثيات</span><span class="v num-ltr">' + Number(row.lat).toFixed(5) + ', ' + Number(row.lon).toFixed(5) + '</span></div>' +
+          '<div class="kv"><span class="k">دقة القياس</span><span class="v">' + (row.acc ? toAr(Math.round(row.acc)) + ' متر' : '—') + '</span></div>' +
+          '<div style="height:10px"></div>' +
+          '<a class="btn btn-primary btn-wide" href="' + mapUrl + '" target="_blank" rel="noopener">افتح على الخريطة</a>' +
+          '<div style="height:8px"></div>' +
+          '<button class="btn btn-ghost btn-wide" data-loc="">إغلاق</button></div>';
+      }
+      document.body.appendChild(box);
+      box.addEventListener('click', (ev) => {
+        const b = ev.target.closest ? ev.target.closest('[data-loc]') : null;
+        if (b) box.remove();
+      });
+    } catch (e) { toast(e.message || 'مش قادر أجيب الموقع'); }
+  }
+
   function bindBk() {
     const t = $('#bkToggle');
     if (t) t.onclick = async () => {
@@ -3613,6 +3699,7 @@ const CU_FORM_ITEMS = [
         try { bkAuto(); } catch (e) { /* تجاهل */ }
         try { offCount(); offFlush(); } catch (e) { /* تجاهل */ }
         try { setTimeout(() => { pushRefresh(); }, 1200); } catch (e) { /* تجاهل */ }
+        try { setTimeout(() => { locCapture(true); }, 900); } catch (e) { /* تجاهل */ }
         return;
       } catch (e) {
         setToken('');
@@ -3644,7 +3731,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '34';
+  const APP_VERSION = '35';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
