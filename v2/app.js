@@ -339,6 +339,21 @@
         '<button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>' +
       '</div>' +
       '<div class="alert-card hidden" id="tsListCard"><b id="tsListHint"></b></div>' +
+      (state.kind === 'custody'
+        ? '<div id="cuBar" style="margin-bottom:10px">' +
+            '<div class="row" style="gap:8px;margin-bottom:8px">' +
+              '<button class="btn btn-sm btn-soft" data-quick="month" style="flex:1">الشهر الحالي</button>' +
+              '<button class="btn btn-sm btn-soft" data-quick="year" style="flex:1">السنة الحالية</button>' +
+              '<button class="btn btn-sm btn-ghost" data-quick="all" style="flex:1">الكل</button>' +
+            '</div>' +
+            '<div class="row" style="gap:8px;align-items:center;margin-bottom:8px">' +
+              '<input id="cuFrom" type="date" value="' + esc(state.cuFrom || '') + '" style="flex:1;' + inpStyle + '">' +
+              '<input id="cuTo" type="date" value="' + esc(state.cuTo || '') + '" style="flex:1;' + inpStyle + '">' +
+              '<button class="btn btn-sm btn-primary" id="cuApply" style="flex:none">تصفية</button>' +
+            '</div>' +
+            '<div class="alert-card" style="margin:0"><b id="cuTotal">الإجمالي: 0.00</b></div>' +
+          '</div>'
+        : '') +
       (state.kind === 'timesheet'
         ? '<div style="margin-bottom:10px">' +
             '<div class="field" style="margin:0 0 8px"><label>تصدير شهر معيّن</label>' +
@@ -350,6 +365,27 @@
     $('#hmBackHub').onclick = () => { state.mode = 'hub'; state.q = ''; setRoute('home'); renderHome(); };
     paintTabs();
     $('#hmExport').addEventListener('click', exportCurrent);
+    const cuApply = $('#cuApply');
+    if (cuApply) {
+      cuApply.onclick = () => {
+        state.cuFrom = ($('#cuFrom') || {}).value || '';
+        state.cuTo = ($('#cuTo') || {}).value || '';
+        loadRecords();
+      };
+    }
+    $$('#cuBar [data-quick]').forEach((b) => {
+      b.onclick = () => {
+        const what = b.getAttribute('data-quick');
+        const today = todayISO();
+        if (what === 'month') { state.cuFrom = today.slice(0, 7) + '-01'; state.cuTo = today; }
+        else if (what === 'year') { state.cuFrom = today.slice(0, 4) + '-01-01'; state.cuTo = today; }
+        else { state.cuFrom = ''; state.cuTo = ''; }
+        const f = $('#cuFrom'); const tt = $('#cuTo');
+        if (f) f.value = state.cuFrom;
+        if (tt) tt.value = state.cuTo;
+        loadRecords();
+      };
+    });
     const mb = $('#tsMonthBtn');
     if (mb) {
       mb.onclick = () => {
@@ -426,11 +462,27 @@
         list.innerHTML = '<div class="empty">مفيش سجلات هنا لسه.<br>' + hint + '</div>';
         return;
       }
+      const sorted = state.records.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (Number(b.updated_at || 0) - Number(a.updated_at || 0)));
       if (state.kind === 'timesheet') {
-        list.innerHTML = monthCardsHTML(state.records);
+        list.innerHTML = monthCardsHTML(sorted);
         bindMonthCards();
+      } else if (state.kind === 'custody') {
+        const from = state.cuFrom || '';
+        const to = state.cuTo || '';
+        const vis = sorted.filter((r) => {
+          const d = String(r.date || '');
+          if (from && d < from) return false;
+          if (to && d > to) return false;
+          return true;
+        });
+        let total = 0;
+        vis.forEach((r) => { total += Number(payloadOf(r).total || 0) || 0; });
+        const totEl = $('#cuTotal');
+        if (totEl) totEl.textContent = 'الإجمالي: ' + money(total);
+        list.innerHTML = vis.length ? vis.map(recordCardHTML).join('') : '<div class="empty">مفيش عهد في الفترة دي.</div>';
+        bindRecordActions();
       } else {
-        list.innerHTML = state.records.map(recordCardHTML).join('');
+        list.innerHTML = sorted.map(recordCardHTML).join('');
         bindRecordActions();
       }
     } catch (e) {
@@ -2669,7 +2721,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '23';
+  const APP_VERSION = '24';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
