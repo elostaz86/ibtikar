@@ -1093,7 +1093,8 @@ function tsFormCanvas(month, opt){
     const bonus = bAmt ? tsMoney(bAmt) : "";
     const travel = tAmt ? tsMoney(tAmt) : "";
     const exN = tsExtraCount(r);
-    const extra = exN ? tsCountLabel(exN) : (r.extraText ? String(r.extraText) : "");
+    /* خانة الإضافي على الورقة: الرقم + كلمة «إضافي» + السبب، عشان تبان مش رقم سايب */
+    const extra = exN ? (exN > 1 ? (tsCountLabel(exN) + ' × ') : '') + 'يوم إضافي' + (r.extraWhy ? ' · ' + String(r.extraWhy) : '') : (r.extraText ? String(r.extraText) : "");
     bonusSum += tsBonusCount(r); travelSum += tsTravelCount(r);
     if(exN) nExtra++;
     const vals = [hh(r.from) || "-", hh(r.to) || "-", extra || "-", bonus || "-", travel || "-", siteTxt || "-", cityTxt || "-"];
@@ -1858,7 +1859,7 @@ const CU_FORM_ITEMS = [
         if (p.course) lines.push('الكورس: ' + p.course);
         if (p.bonus === 'yes') lines.push('حافز إنتاج: ' + toAr(p.bonusNum || ''));
         if (p.travel === 'yes') lines.push('بدل سفر: ' + toAr(p.travelNum || ''));
-        if (p.extra === 'yes') lines.push('يوم إضافي: ' + toAr(p.extraNum || '') + (p.extraWhy ? ' · ' + p.extraWhy : ''));
+        if (p.extra === 'yes') lines.push('يوم إضافي: ' + (Number(p.extraNum || 0) > 1 ? toAr(p.extraNum) + ' أيام' : 'يوم') + (p.extraWhy ? ' · ' + p.extraWhy : ''));
       }
     } else if (r.kind === 'custody') {
       if (p.ibt) lines.push('IBT-Code: ' + p.ibt);
@@ -3162,7 +3163,7 @@ const CU_FORM_ITEMS = [
     const eN = p.extra === 'yes' ? Number(p.extraNum || 0) : 0;
     if (bN) out += kvRow('حافز إنتاج', toAr(bN) + ' = ' + money(bN * RATES.bonus) + ' جنيه');
     if (tN) out += kvRow('بدل سفر', toAr(tN) + ' = ' + money(tN * RATES.travel) + ' جنيه');
-    if (eN) out += kvRow('يوم إضافي', toAr(eN) + (p.extraWhy ? ' · ' + p.extraWhy : ''));
+    if (eN) out += kvRow('يوم إضافي', (eN > 1 ? toAr(eN) + ' أيام' : 'يوم') + (p.extraWhy ? ' · ' + p.extraWhy : ''));
     out += '</div>';
     if (p.notes) out += '<div class="sheet"><h3>ملاحظات</h3><div class="note">' + esc(p.notes) + '</div></div>';
     return out;
@@ -4183,7 +4184,7 @@ const CU_FORM_ITEMS = [
       ['أيام الحضور', toAr(d.workDays) + ' يوم'],
       ['حوافز الإنتاج', toAr(d.bonusCount) + ' × ' + money(Number(d.rates.bonus) || 0) + ' = ' + money((Number(d.bonusCount) || 0) * (Number(d.rates.bonus) || 0)) + ' جنيه'],
       ['أيام البدل', toAr(d.travelDays) + ' يوم × ' + money(Number(d.rates.travel) || 0) + ' = ' + money((Number(d.travelDays) || 0) * (Number(d.rates.travel) || 0)) + ' جنيه'],
-      ['أيام الإضافي', toAr(d.extraDays) + ' يوم (أيام مش فلوس)'],
+      ['أيام الإضافي', toAr(d.extraDays) + ' يوم (بتتدفع مع الحوافز يوم ٢٠)'],
       ['إجازات من الراتب', toAr(d.leaveDays) + ' يوم'],
       ['المتوقع يوم ٥', d.expected5 ? money(d.expected5) + ' جنيه' : 'حدد راتبك الأساسي'],
       ['المتوقع يوم ٢٠', money(d.expected20) + ' جنيه'],
@@ -4549,7 +4550,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '53';
+  const APP_VERSION = '54';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
