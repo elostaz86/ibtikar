@@ -3466,6 +3466,42 @@ const CU_FORM_ITEMS = [
     paintDriveNote();
     return driveState;
   }
+  /* ---------- مشاركة التطبيق (اللينك بس — مفيش أي سجلات) ---------- */
+  const APP_SHARE_URL = 'https://elostaz86.github.io/ibtikar/v2/';
+  async function shareApp() {
+    const payload = {
+      title: 'ابتكار',
+      text: 'ابتكار — تطبيق تقارير المعاينة الميدانية. افتح الرابط وسجّل دخول بحسابك.',
+      url: APP_SHARE_URL,
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(payload);
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return; /* المستخدم قفل نافذة المشاركة بنفسه */
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(APP_SHARE_URL);
+        toast('الرابط اتنسخ');
+        return;
+      }
+    } catch (e) { /* تجاهل — بنجرب الطريقة القديمة */ }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = APP_SHARE_URL;
+      ta.style.cssText = 'position:fixed;top:-1000px;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      toast('الرابط اتنسخ');
+    } catch (e) { toast('الرابط: ' + APP_SHARE_URL); }
+  }
+  try { window.__shareApp = shareApp; } catch (e) { /* تجاهل */ }
+
   function paintDriveNote() {
     const el = $('#bkDriveNote');
     if (!el) return;
@@ -3986,6 +4022,8 @@ const CU_FORM_ITEMS = [
     if (di) di.onclick = bkPickDrive;
     const em = $('#bkEmail');
     if (em) em.onclick = bkEmailNow;
+    const shApp = $('#stShareApp');
+    if (shApp) shApp.onclick = shareApp;
     const sn = $('#bkServerNow');
     if (sn) sn.onclick = bkServerNow;
     const box = $('#bkServerList');
@@ -4143,7 +4181,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '43';
+  const APP_VERSION = '44';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
