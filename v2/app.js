@@ -532,6 +532,8 @@
     if (bk) bk.onclick = () => { state.mode = 'hub'; state.q = ''; setRoute('home'); renderHome(); };
     $$('#hmTabs .tab[data-kind]').forEach((b) => b.addEventListener('click', () => {
       state.kind = b.getAttribute('data-kind');
+      /* الشاشة بتتبني من الأول عشان بلوكات القسم (إجمالي العهدة/تصدير الشهر) ما تفضلش من التاب اللي قبله */
+      renderList($('#hmBody'));
       loadRecords();
     }));
   }
@@ -814,8 +816,10 @@
     const groups = monthGroups(records);
     if (!groups.length) return '<div class="empty">مفيش شهور مسجلة لسه.<br>سجّل يوم من «سجل جديد» وهتلاقي الشهر هنا.</div>';
     return groups.map((g) => {
-      const days = g.records.length;
-      const workDays = g.records.filter((r) => ((payloadOf(r).kind) || 'work') === 'work').length;
+      /* اليوم بيتحسب مرة واحدة حتى لو فيه أكتر من سجل بنفس التاريخ */
+      const uniq = dedupeDays(g.records);
+      const days = uniq.length;
+      const workDays = uniq.filter((r) => ((payloadOf(r).kind) || 'work') === 'work').length;
       return '<div class="rec-card">' +
         '<button class="item" data-month="' + esc(g.month) + '">' +
           '<span class="ico">ت</span>' +
@@ -4545,7 +4549,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '52';
+  const APP_VERSION = '53';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
