@@ -5,7 +5,7 @@
   --r:16px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%}
+html,body{margin:0;height:100%;background:#fff}
 body{
   background:#fff;
   font-family:"Cairo","Tajawal","Noto Kufi Arabic",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -193,8 +193,11 @@ body,.screen,.list,.hub,.tabs{background:#ffffff}
 .btn-danger{background:#fdecec;color:#c02b2b;border-color:#f6d6d6}
 
 /* ---------- شاشة البداية (بيضاء، الشعار من غير أي كارت) ---------- */
-#bootSplash{position:fixed;inset:0;background:#fff;display:grid;place-items:center;z-index:9999}
+#bootSplash{position:fixed;inset:0;background:#fff;display:grid;place-items:center;z-index:9999;opacity:1;
+  transition:opacity .24s ease}
 #bootSplash img{width:150px;height:150px;object-fit:contain;background:transparent;border:0;border-radius:0;box-shadow:none}
+#bootSplash.out{opacity:0;pointer-events:none}
+#bootSplash.gone{display:none}
 #bootSplash.hidden{display:none}
 .alert-card{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:12px;margin:0 0 12px;
   font-size:13.5px;font-weight:800;color:var(--blue-d);text-align:center}

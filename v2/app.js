@@ -3959,30 +3959,26 @@ const CU_FORM_ITEMS = [
   async function restoreRoute() {
     const r = parseRoute();
     if (!state.user) { setRoute('login'); show('scr-login'); return; }
-    if (r.name === 'admin' && state.user && state.user.role === 'admin') { openAdmin(r.arg); return; }
-    if (r.name === 'settings') { openSettings(); return; }
-    if (r.name === 'new') { openNew(r.arg); return; }
+    if (r.name === 'admin' && state.user && state.user.role === 'admin') { return openAdmin(r.arg); }
+    if (r.name === 'settings') { return openSettings(); }
+    if (r.name === 'new') { return openNew(r.arg); }
     if (r.name === 'section' && r.arg && KIND_LABEL[r.arg]) {
       state.mode = 'hub';
-      goHome();
-      return;
+      return goHome();
     }
     if (r.name === 'month' && /^\d{4}-\d{2}$/.test(r.arg)) {
-      openMonthView(r.arg);
-      return;
+      return openMonthView(r.arg);
     }
     if (r.name === 'list' && r.arg && KIND_LABEL[r.arg]) {
       state.mode = 'list';
       state.kind = r.arg;
-      goHome();
-      return;
+      return goHome();
     }
     if (r.name === 'record' && r.arg) {
       state.mode = 'list';
-      goHome().then(() => openRecord(decodeURIComponent(r.arg)));
-      return;
+      return goHome().then(() => openRecord(decodeURIComponent(r.arg)));
     }
-    goHome();
+    return goHome();
   }
 
   let navLock = false;
@@ -4037,13 +4033,33 @@ const CU_FORM_ITEMS = [
     if (b) b.classList.add('hidden');
   }
 
-  /* ---------- تحديث أوتوماتيك ---------- */
-  const APP_VERSION = '40';
+  /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
+  const APP_VERSION = '41';
+  const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
     const ad = $('#scr-admin');
     return !!((nw && nw.classList.contains('active')) || (ad && ad.classList.contains('active')));
   }
+  function getPendingVersion() { try { return localStorage.getItem(PENDING_KEY) || ''; } catch (e) { return ''; } }
+  function setPendingVersion(v) { try { if (v) localStorage.setItem(PENDING_KEY, v); else localStorage.removeItem(PENDING_KEY); } catch (e) { /* تجاهل */ } }
+  function paintUpdateNote(remote) {
+    state.updatePending = remote || '';
+    const el = $('#stUpdNote');
+    if (!el) return;
+    if (!remote) { el.textContent = ''; el.classList.add('hidden'); return; }
+    el.textContent = 'فيه نسخة v' + remote + ' جاهزة — هتشتغل لما تقفل التطبيق وتفتحه تاني.';
+    el.classList.remove('hidden');
+  }
+  function swBackgroundUpdate() {
+    try {
+      if (!('serviceWorker' in navigator)) return;
+      navigator.serviceWorker.getRegistration()
+        .then((reg) => { if (reg) reg.update().catch(() => {}); })
+        .catch(() => {});
+    } catch (e) { /* تجاهل */ }
+  }
+  /* ده بيتنادى بس لما المستخدم يدوس «تحديث التطبيق» بنفسه */
   async function hardReload() {
     try {
       if ('caches' in window) {
@@ -4053,10 +4069,11 @@ const CU_FORM_ITEMS = [
     } catch (e) { /* تجاهل */ }
     try {
       if ('serviceWorker' in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((r) => r.unregister()));
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) { try { await reg.update(); } catch (e) { /* تجاهل */ } }
       }
     } catch (e) { /* تجاهل */ }
+    try { setPendingVersion(''); } catch (e) { /* تجاهل */ }
     try { location.reload(); } catch (e) { /* تجاهل */ }
   }
   async function checkUpdate(force) {
@@ -4066,14 +4083,13 @@ const CU_FORM_ITEMS = [
       const d = await res.json();
       const remote = String((d && d.version) || '');
       window.__lastVersionCheck = { remote, running: APP_VERSION, at: Date.now() };
-      if (!remote || remote === APP_VERSION) return 'same';
-      if (!force && formOpenNow()) { state.updatePending = remote; return 'deferred'; }
-      let done = '';
-      try { done = sessionStorage.getItem('srv2.updated') || ''; } catch (e) { done = ''; }
-      if (done === remote) return 'already';
-      try { sessionStorage.setItem('srv2.updated', remote); } catch (e) { /* تجاهل */ }
-      await hardReload();
-      return 'reloading';
+      if (!remote || remote === APP_VERSION) { setPendingVersion(''); paintUpdateNote(''); return 'same'; }
+      /* نسخة أحدث: بنسجّلها وبنسيب الـSW يحدّث نفسه في الخلفية.
+         مفيش reload ولا مسح كاش — الشاشة ما تتقطعش، والنسخة الجديدة بتشتغل لوحدها في أول فتحة بعد كده. */
+      setPendingVersion(remote);
+      paintUpdateNote(remote);
+      swBackgroundUpdate();
+      return 'pending';
     } catch (e) { return 'error'; }
   }
   function maybeRunPendingUpdate() {
@@ -4081,6 +4097,7 @@ const CU_FORM_ITEMS = [
     setTimeout(() => { checkUpdate(); }, 900);
   }
   try { window.__checkUpdate = checkUpdate; } catch (e) { /* تجاهل */ }
+  try { window.__pendingVersion = getPendingVersion; } catch (e) { /* تجاهل */ }
   try {
     window.__makeRecordImage = async (id) => {
       const d = await api('/api/records/' + encodeURIComponent(id));
@@ -4100,21 +4117,67 @@ const CU_FORM_ITEMS = [
     };
   } catch (e) { /* تجاهل */ }
 
-  /* سيرفس وركر خاص بالنسخة دي — كاش بنسخة، والشبكة الأول للصفحات */
+  /* سيرفس وركر خاص بالنسخة دي — كاش بنسخة، والشبكة الأول للصفحات. الرابط ثابت من غير ?v= */
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register(pushSwUrl(), { scope: './', updateViaCache: 'none' })
-        .then((reg) => reg.update().catch(() => {}))
+      navigator.serviceWorker.getRegistration()
+        .then((reg) => {
+          if (reg) { try { return reg.update(); } catch (e) { return null; } }
+          return navigator.serviceWorker.register(pushSwUrl(), { scope: './', updateViaCache: 'none' });
+        })
         .catch(() => {});
     });
   }
 
-  tsRemindStart();
-  boot().finally(() => {
+  /* ---------- شاشة البداية: تفضل ثابتة لحد ما أول شاشة تجهز، وبعدها تبديل ناعم ---------- */
+  let splashDone = false;
+  function fadeSplash() {
     const bs = $('#bootSplash');
-    if (bs) bs.classList.add('hidden');
+    if (!bs || splashDone) return;
+    splashDone = true;
+    let killed = false;
+    const kill = () => {
+      if (killed) return;
+      killed = true;
+      bs.classList.add('gone');
+      bs.classList.add('hidden');
+    };
+    bs.classList.add('out');
+    bs.addEventListener('transitionend', kill, { once: true });
+    setTimeout(kill, 500);
+  }
+  function hideSplash() {
+    const bs = $('#bootSplash');
+    if (!bs || splashDone) return;
+    /* نستنى رسمتين (أول paint للشاشة اللي ورا الغطا) + الخطوط، وبعدها fade */
+    let frames = 0;
+    const afterPaint = () => {
+      frames += 1;
+      if (frames < 2) { requestAnimationFrame(afterPaint); return; }
+      let fontsReady = false;
+      const go = () => { if (fontsReady) return; fontsReady = true; fadeSplash(); };
+      try {
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(go).catch(go);
+        else go();
+      } catch (e) { go(); }
+      setTimeout(go, 800);
+    };
+    requestAnimationFrame(afterPaint);
+  }
+  try { window.__hideSplash = hideSplash; } catch (e) { /* تجاهل */ }
+
+  tsRemindStart();
+  try { paintUpdateNote(getPendingVersion() === APP_VERSION ? '' : getPendingVersion()); } catch (e) { /* تجاهل */ }
+  setTimeout(() => {
+    /* حزام أمان: لو حاجة علّقت، الغطا ما يفضلش للأبد — وما نسيبش الشاشة بيضا فاضية */
+    try { if (!document.querySelector('.screen.active')) show('scr-login'); } catch (e) { /* تجاهل */ }
+    hideSplash();
+  }, 6000);
+  boot().finally(() => {
+    hideSplash();
     checkUpdate();
   });
+  /* مفيش أي reload أوتوماتيك بعد كده — بنسجّل النسخة الجديدة بس */
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') checkUpdate();
   });
