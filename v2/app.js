@@ -1953,7 +1953,9 @@ const CU_FORM_ITEMS = [
     const b = monthTotals(prevPrev, records);
     const deduct = base ? Math.round(cur.leaveDays * base / 30) : 0;
     const day5 = Math.max(0, base - deduct);
-    const day20 = Math.round(a.bonusCount * rates.bonus + b.travelDays * rates.travel);
+    /* اليوم الإضافي بيتدفع مع الحوافز يوم ٢٠ بقيمة الأساسي ÷ ٣٠ */
+    const extraDayPay = base ? Math.round(base / 30) : 0;
+    const day20 = Math.round(a.bonusCount * rates.bonus + b.travelDays * rates.travel + a.extraDays * extraDayPay);
     const rows = [];
     rows.push('<div class="kv"><span class="k">المتوقع يوم ٥ (الأساسي)</span><span class="v">' +
       (base ? money(day5) + ' جنيه' : 'حدد راتبك الأساسي من الإعدادات') + '</span></div>');
@@ -1962,7 +1964,7 @@ const CU_FORM_ITEMS = [
     if (base && cur.leaveDays) bits.push('خصم ' + toAr(cur.leaveDays) + ' يوم إجازة من الراتب (' + money(deduct) + ' جنيه)');
     bits.push('حافز إنتاج ' + tsMonthName(prev) + ': ' + toAr(a.bonusCount) + ' × ' + money(rates.bonus) + ' = ' + money(a.bonusCount * rates.bonus) + ' جنيه');
     bits.push('بدلات ' + tsMonthName(prevPrev) + ': ' + toAr(b.travelDays) + ' يوم × ' + money(rates.travel) + ' = ' + money(b.travelDays * rates.travel) + ' جنيه');
-    if (a.extraDays) bits.push('أيام إضافي مسجلة في ' + tsMonthName(prev) + ': ' + toAr(a.extraDays) + ' يوم (أيام، مش فلوس)');
+    if (a.extraDays) bits.push('أيام إضافي ' + tsMonthName(prev) + ': ' + toAr(a.extraDays) + (extraDayPay ? (' × ' + money(extraDayPay) + ' = ' + money(a.extraDays * extraDayPay) + ' جنيه') : ' يوم'));
     box.innerHTML = '<h3>المتوقع <span class="hint" style="font-weight:400">(تقديري — مش جزء من الفورمة المطبوعة)</span></h3>' +
       rows.join('') + '<div class="hint" style="margin-top:8px">' + bits.join(' · ') + '</div>';
   }
@@ -4543,7 +4545,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '51';
+  const APP_VERSION = '52';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
