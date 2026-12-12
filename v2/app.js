@@ -1877,15 +1877,27 @@ const CU_FORM_ITEMS = [
       let blob = null;
       try {
         let cv = null;
+        /* الاسم والرقم الوظيفي على الورقة = صاحب السجل (الفني)، مش اللي فاتح التطبيق ولا الكوردينيتور */
+        const ownerOf = (rec) => {
+          const pp = payloadOf(rec) || {};
+          return {
+            name: String(pp.tech_name || rec.by_name || ''),
+            empno: String(pp.tech_empno || rec.by_empno || ''),
+          };
+        };
         if (r.kind === 'timesheet' && r.date) {
           const d2 = await api('/api/records?kind=timesheet');
           RootExport.setRecords(d2.records || []);
-          cv = await RootExport.tsFormCanvas(String(r.date).slice(0, 7), {});
+          const ow = ownerOf(r);
+          RootExport.setProfileName(ow.name, ow.empno);
+          try { cv = await RootExport.tsFormCanvas(String(r.date).slice(0, 7), {}); }
+          finally { RootExport.setProfileName('', ''); }
         } else if (r.kind === 'custody') {
           const cu = payloadOf(r);
-          RootExport.setProfileName(cu.coord || '', cu.coord_empno || '');
-          cv = await RootExport.cuFormCanvas(cu);
-          RootExport.setProfileName('', '');
+          const ow = ownerOf(r);
+          RootExport.setProfileName(ow.name, ow.empno);
+          try { cv = await RootExport.cuFormCanvas(cu); }
+          finally { RootExport.setProfileName('', ''); }
         } else {
           cv = await recordCanvas(r);
         }
@@ -2305,6 +2317,8 @@ const CU_FORM_ITEMS = [
       });
     } else if (r.kind === 'custody') {
       set('#nwIbt', p.ibt); set('#nwSite', p.site);
+      if (p.tech_id) set('#nwTech', p.tech_id);
+      syncTechHint();
       const items = Array.isArray(p.items) ? p.items : [];
       $$('#nwItems .cu-row').forEach((row) => {
         const i = parseInt(row.getAttribute('data-i'), 10);
@@ -2805,7 +2819,7 @@ const CU_FORM_ITEMS = [
     return '<div class="sheet"><h3>البيانات</h3>' + dateField(todayISO(), '') +
         '<div class="field"><label>IBT-Code</label><input id="nwIbt" maxlength="30" placeholder="IBT-Code"></div>' +
         '<div class="field"><label>Site ID</label><input id="nwSite" maxlength="30" placeholder="رقم الموقع"></div>' +
-        '<div class="field"><label>الاسم والرقم الوظيفي</label><div class="kv" style="border:0;padding:0"><span class="v" id="nwWho">—</span></div></div>' +
+        '<div class="field"><label>الفني (اللي بيتعمله التصفية)</label><select id="nwTech"><option value="">—</option></select><div class="hint" id="nwTechEmp"></div></div>' +
         '<div class="field"><label>الكوردينيتور</label><select id="nwCoord"><option value="">—</option></select></div>' +
       '</div>' +
       '<div class="sheet"><h3>البنود</h3><div class="cu-list" id="nwItems">' +
@@ -2821,10 +2835,57 @@ const CU_FORM_ITEMS = [
         '<textarea id="nwNotes" rows="3" placeholder="أي ملاحظات على التصفية" style="' + taStyle() + '"></textarea></div></div>';
   }
 
+  /* قايمة الفنيين — التصفية بتتعمل باسم الفني المختار مش باسم اللي بيعملها */
+  function techOptions() {
+    const list = (Array.isArray(state.techList) ? state.techList : []).slice();
+    const self = state.user ? { id: state.user.id, name: state.user.name, username: state.user.username, empno: state.user.empno, role: state.user.role } : null;
+    if (self && self.role !== 'tech' && !list.some((u) => u.id === self.id)) list.unshift(self);
+    return list;
+  }
+  function syncTechHint() {
+    const sel = $('#nwTech');
+    const hint = $('#nwTechEmp');
+    if (!sel || !hint) return;
+    const o = sel.options[sel.selectedIndex];
+    if (!sel.value || !o) { hint.textContent = ''; return; }
+    const emp = o.getAttribute('data-emp') || '';
+    hint.textContent = emp ? ('الرقم الوظيفي: ' + emp) : 'الفني ده ملوش رقم وظيفي — يتكتب في بياناته';
+  }
+  function fillTechSelect() {
+    const sel = $('#nwTech');
+    if (!sel) return;
+    const opts = techOptions();
+    state.techOpts = opts;
+    if (!opts.length) {
+      sel.innerHTML = '<option value="">مفيش فني مسجل — ضيفه من الإدارة</option>';
+      syncTechHint();
+      return;
+    }
+    sel.innerHTML = '<option value="">— اختار الفني —</option>' + opts.map((u) => (
+      '<option value="' + esc(u.id) + '" data-emp="' + esc(u.empno || '') + '">' + esc(u.name || u.username || '') + (u.empno ? (' — ' + esc(u.empno)) : '') + '</option>'
+    )).join('');
+    const pp = (state.editRec && state.editRec.payload) || {};
+    let wanted = String(pp.tech_id || '');
+    if (!wanted && pp.tech_name) {
+      const m = opts.find((u) => String(u.name || '') === String(pp.tech_name));
+      if (m) wanted = m.id;
+    }
+    if (!wanted && state.user) {
+      const me = opts.find((u) => u.id === state.user.id);
+      if (me) wanted = me.id;
+    }
+    if (wanted && opts.some((u) => u.id === wanted)) sel.value = wanted;
+    syncTechHint();
+  }
+
   function bindCustodyForm() {
     bindToday();
-    const who = $('#nwWho');
-    if (who) who.textContent = (state.user && state.user.name ? state.user.name : '—') + (state.user && state.user.empno ? (' — ' + state.user.empno) : '');
+    const selT = $('#nwTech');
+    if (selT) selT.onchange = syncTechHint;
+    api('/api/techs').then((d) => {
+      state.techList = Array.isArray(d.techs) ? d.techs : [];
+      fillTechSelect();
+    }).catch(() => { fillTechSelect(); });
     const recalc = () => {
       let sum = 0;
       $$('#nwItems .cu-amt').forEach((inp) => {
@@ -2905,7 +2966,7 @@ const CU_FORM_ITEMS = [
       });
       if (!Object.keys(f).length && !notes) { msg.textContent = 'اكتب بيانات السجل الأول'; return; }
       const photos = (state.newPhotos || []).map((p) => p.src);
-      payload = { v: 1, id: 'srv-' + now.toString(36), date, f, notes, photos, createdAt: now, updatedAt: now };
+      payload = { v: 1, id: 'srv-' + now.toString(36), date, f, notes, photos, tech_name: (state.user && state.user.name) || '', tech_empno: (state.user && state.user.empno) || '', createdAt: now, updatedAt: now };
       title = 'سيرفي' + (f.site ? ' — موقع ' + f.site : ' — ' + fmtDate(date));
       ref = f.site || '';
       recDate = date;
@@ -2935,6 +2996,9 @@ const CU_FORM_ITEMS = [
       } else {
         d.notes = notes;
       }
+      /* بيانات صاحب اليوم جوّه السجل — الطباعة بتاخدها من هنا مش من اللي فاتح التطبيق */
+      d.tech_name = (state.user && state.user.name) || '';
+      d.tech_empno = (state.user && state.user.empno) || '';
       payload = d;
       title = (TS_KINDS[kind] || 'تايم شيت') + ' — ' + fmtDate(date);
       ref = date;
@@ -2954,7 +3018,13 @@ const CU_FORM_ITEMS = [
       const any = items.some((it) => it.amount || it.note) || notes || site || ibt;
       if (!any) { msg.textContent = 'مفيش أي مبلغ أو ملاحظة — اكتب حاجة الأول'; return; }
       if ((state.coordList || []).length && !coord) { msg.textContent = 'اختار الكوردينيتور الأول'; return; }
-      payload = { id: 'cu-' + now.toString(36), date, ibt, site, coord, coord_empno: ((state.coordMap || {})[coord] || ''), items, total, notes, ts: now };
+      const techSel = $('#nwTech');
+      const techId = techSel ? String(techSel.value || '') : '';
+      const techOpt = (state.techOpts || []).find((u) => u.id === techId) || null;
+      if ((state.techOpts || []).length && !techId) { msg.textContent = 'اختار الفني الأول'; return; }
+      const techName = techOpt ? String(techOpt.name || '') : ((state.user && state.user.name) || '');
+      const techEmp = techOpt ? String(techOpt.empno || '') : ((state.user && state.user.empno) || '');
+      payload = { id: 'cu-' + now.toString(36), date, ibt, site, coord, coord_empno: ((state.coordMap || {})[coord] || ''), tech_id: techId, tech_name: techName, tech_empno: techEmp, items, total, notes, ts: now };
       title = 'تصفية عهدة' + (site ? ' — موقع ' + site : (ibt ? ' — ' + ibt : ''));
       ref = site || ibt;
       recDate = date;
@@ -4458,7 +4528,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '49';
+  const APP_VERSION = '50';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
@@ -4536,8 +4606,12 @@ const CU_FORM_ITEMS = [
     };
     window.__makeCustodyImage = async (id) => {
       const d = await api('/api/records/' + encodeURIComponent(id));
-      const cv = await RootExport.cuFormCanvas(payloadOf(d.record));
-      return cv.toDataURL('image/png');
+      const pp = payloadOf(d.record) || {};
+      RootExport.setProfileName(String(pp.tech_name || d.record.by_name || ''), String(pp.tech_empno || d.record.by_empno || ''));
+      try {
+        const cv = await RootExport.cuFormCanvas(pp);
+        return cv.toDataURL('image/png');
+      } finally { RootExport.setProfileName('', ''); }
     };
   } catch (e) { /* تجاهل */ }
 
