@@ -3471,7 +3471,7 @@ const CU_FORM_ITEMS = [
   async function shareApp() {
     const payload = {
       title: 'ابتكار',
-      text: 'ابتكار — تطبيق تقارير المعاينة الميدانية. افتح الرابط وسجّل دخول بحسابك.',
+      text: 'ابتكار — تطبيق شغل المواقع والعهد والتايم شيت. افتح الرابط وسجّل دخول بحسابك.',
       url: APP_SHARE_URL,
     };
     try {
@@ -4181,7 +4181,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '44';
+  const APP_VERSION = '45';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
