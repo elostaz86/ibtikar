@@ -3071,6 +3071,7 @@ const CU_FORM_ITEMS = [
   /* ---------- عرض سجل ---------- */
   async function openRecord(id) {
     show('scr-record');
+    state.viewId = id;
     $('#rcTitle').textContent = 'بيحمّل…';
     $('#rcSub').textContent = '';
     setHTML($('#rcBody'), '');
@@ -3086,11 +3087,18 @@ const CU_FORM_ITEMS = [
       else if (r.kind === 'timesheet') html = renderTimesheet(p, r);
       else if (r.kind === 'custody') html = renderCustody(p);
       else html = renderHandover(p, r);
+      /* زرار مشاركة واضح فوق الملخص — بيبعت الورقة نفسها كصورة */
+      html = '<div class="sec" style="padding:12px 14px 2px">' +
+        '<button class="btn btn-primary btn-wide" id="rcShareBig">' +
+        (r.kind === 'custody' ? 'شارك ورقة التصفية' : 'شارك السجل') +
+        '</button></div>' + html;
       if (p && p.noteAudio) {
         html += '<div class="sheet"><h3>ملاحظة صوتية</h3>' +
           '<audio controls preload="metadata" style="width:100%" src="' + String(p.noteAudio) + '"></audio></div>';
       }
       setHTML($('#rcBody'), html);
+      const sb = $('#rcShareBig');
+      if (sb) sb.onclick = () => { sb.disabled = true; shareRecord(id).finally(() => { sb.disabled = false; }); };
     } catch (e) {
       $('#rcTitle').textContent = 'خطأ';
       setHTML($('#rcBody'), '<div class="empty">' + esc(e.message) + '</div>');
@@ -4443,6 +4451,13 @@ const CU_FORM_ITEMS = [
       else toast('مش قادر أتأكد من التحديث دلوقتي');
     };
     $('#rcBack').addEventListener('click', goHome);
+    $('#rcShare').addEventListener('click', () => {
+      const id = state.viewId;
+      if (!id) { toast('افتح السجل الأول'); return; }
+      const b = $('#rcShare');
+      b.disabled = true;
+      shareRecord(id).finally(() => { b.disabled = false; });
+    });
     const smBack = $('#smBack');
     if (smBack) smBack.addEventListener('click', goHome);
     $('#adBack').addEventListener('click', goHome);
@@ -4528,7 +4543,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '50';
+  const APP_VERSION = '51';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
