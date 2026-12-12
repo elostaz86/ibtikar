@@ -3616,14 +3616,24 @@ const CU_FORM_ITEMS = [
     try {
       const d = await api('/api/backup/server');
       const list = d.backups || [];
+      const isAll = !!d.all;
       box.innerHTML = list.length
-        ? list.map((b) => '<div class="kv"><span class="k">' + esc(fmtDateTime(b.created_at))
-          + (b.kind === 'manual' ? ' (يدوي)' : '') + '</span><span class="v"><button class="btn btn-sm btn-soft" data-bksrv="' + esc(b.id) + '">نزّل</button></span></div>').join('')
+        ? (isAll ? '<div class="hint" style="margin-bottom:6px">مسؤول النظام: دي نسخ كل الحسابات. كل فتح لنسخة حد تاني بيتسجل.</div>' : '')
+          + list.map((b) => '<div class="kv"><span class="k">' + esc(fmtDateTime(b.created_at))
+            + (b.kind === 'manual' ? ' (يدوي)' : '')
+            + (isAll ? ' · ' + esc(b.owner_name || b.owner_username || '—') : '')
+            + '</span><span class="v"><button class="btn btn-sm btn-soft" data-bksrv="' + esc(b.id) + '" data-owner="' + esc(b.owner_id || '') + '">نزّل</button></span></div>').join('')
         : '<div class="hint">مفيش نسخ على السيرفر لسه.</div>';
     } catch (e) { box.textContent = ''; }
   }
   async function bkServerDownload(id) {
     try {
+      if (state.user && state.user.role === 'admin') {
+        /* المسؤول بس هو اللي ممكن ينزّل نسخة حد تاني — بنأكد قبلها وبنقول إنها بتتسجل */
+        const btn = $$('#bkServerList [data-bksrv]').find((b) => b.getAttribute('data-bksrv') === id);
+        const owner = btn ? String(btn.getAttribute('data-owner') || '') : '';
+        if (owner && owner !== String(state.user.id) && !confirm('دي نسخة حساب تاني. فتحها بيتسجل في سجل النظام باسمك. تكمل؟')) return;
+      }
       const d = await api('/api/backup/server/' + encodeURIComponent(id));
       downloadBlob(new Blob([JSON.stringify(d.backup, null, 1)], { type: 'application/json' }), bkFileName());
       toast('نزلت النسخة');
@@ -4448,7 +4458,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '48';
+  const APP_VERSION = '49';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
