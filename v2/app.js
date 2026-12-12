@@ -3418,6 +3418,21 @@ const CU_FORM_ITEMS = [
   function bkDriveSet(v) { try { localStorage.setItem(BK_DRIVE_KEY, v ? '1' : '0'); } catch (e) { /* تجاهل */ } }
   function bkEveryHours() { const n = Number(state.user && state.user.bkEvery); return isFinite(n) && n > 0 ? n : 24; }
   function bkDue() { const last = bkLastGet(); return !last || (Date.now() - last) >= bkEveryHours() * 3600 * 1000; }
+  /* تاريخ + وقت بتوقيت الجهاز (القاهرة لمحمد): «١٢ ديسمبر ٢٠٢٦ — ٢:٣٥ م» */
+  function fmtDateTime(ms) {
+    const n = Number(ms);
+    if (!n || !isFinite(n)) return '—';
+    const d = new Date(n);
+    if (isNaN(d.getTime())) return '—';
+    const mon = MONTHS_AR[d.getMonth()] || '';
+    const h24 = d.getHours();
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const suf = h24 < 12 ? 'ص' : 'م';
+    return toAr(String(d.getDate())) + ' ' + mon + ' ' + toAr(String(d.getFullYear())) + ' — ' + toAr(String(h12)) + ':' + toAr(mm) + ' ' + suf;
+  }
+  try { window.__fmtDateTime = fmtDateTime; } catch (e) { /* تجاهل */ }
+
   function bkFileName() {
     /* تاريخ + وقت (سنة-شهر-يوم_ساعة-دقيقة) عشان الأسماء تترتب صح وما تتكررش */
     const d = new Date();
@@ -3602,7 +3617,7 @@ const CU_FORM_ITEMS = [
       const d = await api('/api/backup/server');
       const list = d.backups || [];
       box.innerHTML = list.length
-        ? list.map((b) => '<div class="kv"><span class="k">' + esc(new Date(Number(b.created_at)).toLocaleDateString('ar-EG'))
+        ? list.map((b) => '<div class="kv"><span class="k">' + esc(fmtDateTime(b.created_at))
           + (b.kind === 'manual' ? ' (يدوي)' : '') + '</span><span class="v"><button class="btn btn-sm btn-soft" data-bksrv="' + esc(b.id) + '">نزّل</button></span></div>').join('')
         : '<div class="hint">مفيش نسخ على السيرفر لسه.</div>';
     } catch (e) { box.textContent = ''; }
@@ -3615,11 +3630,15 @@ const CU_FORM_ITEMS = [
     } catch (e) { toast(e.message || 'مش قادر أنزّل النسخة'); }
   }
   /* ---------- درايف عبر السيرفر (refresh token على السيرفر، مش في المتصفح) ---------- */
-  let driveState = { connected: false, email: '', last_error: '' };
+  let driveState = { connected: false, email: '', last_error: '', pending: 0 };
   async function driveRefresh() {
     try {
       const d = await api('/api/google/status');
-      driveState = { connected: !!d.connected, email: d.email || '', last_error: d.last_error || '' };
+      driveState = { connected: !!d.connected, email: d.email || '', last_error: d.last_error || '', pending: 0 };
+      try {
+        const q = await api('/api/google/queue');
+        driveState.pending = Number((q && q.pending) || 0);
+      } catch (e) { /* تجاهل */ }
     } catch (e) { /* تجاهل */ }
     paintDriveNote();
     return driveState;
@@ -3747,6 +3766,7 @@ const CU_FORM_ITEMS = [
     let txt = '';
     if (driveState.connected) {
       txt = 'درايف مربوط' + (driveState.email ? ' (' + driveState.email + ')' : '') + ' — النسخة التلقائية بتترفع من السيرفر من غير أي دوسة.';
+      if (driveState.pending > 0) txt += ' فيه ' + toAr(String(driveState.pending)) + ' نسخة مستنية الرفع — هتترفع لوحدها أول ما النت يرجع.';
       if (driveState.last_error) txt += ' آخر محاولة: ' + String(driveState.last_error).slice(0, 70);
     } else if (state.bkDriveNeedsLogin || bkDriveOn()) {
       txt = 'درايف مش مربوط. اضغط «ارفع على درايف» مرة واحدة ووافق على جوجل — بعد كده بيشتغل لوحده على طول.';
@@ -3763,21 +3783,28 @@ const CU_FORM_ITEMS = [
     const ls = $('#bkLastTxt');
     if (ls) {
       const last = bkLastGet();
-      ls.textContent = last ? new Date(last).toLocaleDateString('ar-EG') : 'لسه مفيش';
+      ls.textContent = last ? fmtDateTime(last) : 'لسه مفيش';
     }
     try { paintDriveNote(); } catch (e) { /* تجاهل */ }
+    /* نسخ السيرفر بقت لكل مستخدم: هو بس اللي يشوف نسخه وينزّلها */
     const adminBox = $('#bkAdminBox');
-    if (adminBox) adminBox.classList.toggle('hidden', !(state.user && state.user.role === 'admin'));
-    if (state.user && state.user.role === 'admin') bkServerPaint();
+    if (adminBox) adminBox.classList.toggle('hidden', !state.user);
+    if (state.user) bkServerPaint();
   }
   async function bkAuto() {
     if (!state.user || !Number(state.user.bkOn)) return false;
     if (!bkDriveOn() || !bkDue()) return false;
     /* الرفع بقى من السيرفر بالـrefresh token — مفيش أي نافذة جوجل ولا توكن في المتصفح */
     try {
-      await api('/api/google/drive-backup', { method: 'POST', body: {} });
+      const r = await api('/api/google/drive-backup', { method: 'POST', body: {} });
       bkLastSet(Date.now());
       state.bkDriveNeedsLogin = false;
+      if (r && r.ok === false && r.queued) {
+        /* اتخزنت ومستنية الرفع — بتترفع لوحدها */
+        try { driveRefresh(); } catch (e2) { /* تجاهل */ }
+        paintBk();
+        return false;
+      }
       toast('النسخة اترفعت على درايف لوحدها');
       paintBk();
       return true;
@@ -4250,11 +4277,12 @@ const CU_FORM_ITEMS = [
           return;
         }
         toast('بيرفع على درايف…');
-        await api('/api/google/drive-backup', { method: 'POST', body: {} });
+        const r = await api('/api/google/drive-backup', { method: 'POST', body: {} });
         bkLastSet(Date.now());
         bkDriveSet(true);
         paintBk();
-        toast('اترفعت على درايف');
+        if (r && r.ok === false && r.queued) toast('النسخة اتخزنت ومستنية الرفع — هتترفع لوحدها');
+        else toast('اترفعت على درايف');
       } catch (e) { toast(e.message || 'مش قادر أرفع على درايف'); }
     };
     const di = $('#bkDriveIn');
@@ -4420,7 +4448,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '47';
+  const APP_VERSION = '48';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
