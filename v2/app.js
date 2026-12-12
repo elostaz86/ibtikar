@@ -3176,8 +3176,16 @@ const CU_FORM_ITEMS = [
       document.head.appendChild(s);
     });
   }
-  function gToken(quiet) {
+  function gTokenCached() {
+    if (_gTok.token && Date.now() < _gTok.exp - 60000) return _gTok.token;
+    return '';
+  }
+  /* allowPopup لازم يبقى true بس من ضغطة مستخدم.
+     أي مسار أوتوماتيك بياخد توكن من الكاش بس، وما بيفتحش نافذة جوجل —
+     النافذة دي كانت بتعمل فريم أسود في وش التطبيق كل ما يتفتح. */
+  function gToken(quiet, allowPopup) {
     if (_gTok.token && Date.now() < _gTok.exp - 60000) return Promise.resolve(_gTok.token);
+    if (!allowPopup) return Promise.reject(new Error('needs-user'));
     return gisLoad().then(() => new Promise((res, rej) => {
       let done = false;
       const finish = (ok, val) => { if (done) return; done = true; ok ? res(val) : rej(new Error(val || 'oauth')); };
@@ -3232,9 +3240,9 @@ const CU_FORM_ITEMS = [
       toast('نزلت النسخة على الموبايل');
     } catch (e) { toast(e.message || 'مش قادر أنزّل النسخة'); }
   }
-  async function bkUploadDrive(quiet) {
+  async function bkUploadDrive(quiet, allowPopup) {
     const snap = await bkSnapshot();
-    const tok = await gToken(!!quiet);
+    const tok = await gToken(!!quiet, !!allowPopup);
     const boundary = 'servefy' + Date.now();
     const meta = { name: bkFileName(), mimeType: 'application/json' };
     const body = '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'
@@ -3304,7 +3312,7 @@ const CU_FORM_ITEMS = [
   async function bkPickDrive() {
     try {
       toast('بيفتح جوجل…');
-      const tok = await gToken(false);
+      const tok = await gToken(false, true);
       const files = await bkDriveListFiles(tok);
       if (!files.length) { toast('مفيش نسخ على درايف'); return; }
       const box = document.createElement('div');
@@ -3334,7 +3342,7 @@ const CU_FORM_ITEMS = [
     try {
       toast('بيجهّز الإيميل…');
       const snap = await bkSnapshot();
-      const tok = await gToken(false);
+      const tok = await gToken(false, true);
       const prof = await (await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', { headers: { Authorization: 'Bearer ' + tok } })).json();
       const to = (prof && prof.emailAddress) || '';
       if (!to) throw new Error('مش عارف بريد الحساب');
@@ -3407,6 +3415,12 @@ const CU_FORM_ITEMS = [
       const last = bkLastGet();
       ls.textContent = last ? new Date(last).toLocaleDateString('ar-EG') : 'لسه مفيش';
     }
+    const dnote = $('#bkDriveNote');
+    if (dnote) {
+      const need = !!state.bkDriveNeedsLogin && bkDriveOn();
+      dnote.classList.toggle('hidden', !need);
+      if (need) dnote.textContent = 'النسخ التلقائي على درايف مستني تسجيل دخول جوجل مرة واحدة من زر «ارفع على درايف» — بعدها بيشتغل لوحده.';
+    }
     const adminBox = $('#bkAdminBox');
     if (adminBox) adminBox.classList.toggle('hidden', !(state.user && state.user.role === 'admin'));
     if (state.user && state.user.role === 'admin') bkServerPaint();
@@ -3414,8 +3428,10 @@ const CU_FORM_ITEMS = [
   async function bkAuto() {
     if (!state.user || !Number(state.user.bkOn)) return false;
     if (!bkDriveOn() || !bkDue()) return false;
+    /* مفيش توكن في نفس الجلسة؟ ما بنفتحش جوجل لوحدنا — بنسيبها لضغطة «ارفع على درايف» */
+    if (!gTokenCached()) { state.bkDriveNeedsLogin = true; return false; }
     try {
-      await bkUploadDrive(true);
+      await bkUploadDrive(true, false);
       toast('النسخة اترفعت على درايف لوحدها');
       paintBk();
       return true;
@@ -3784,7 +3800,7 @@ const CU_FORM_ITEMS = [
       const cv = await summaryCanvas(d);
       const dataUrl = cv.toDataURL('image/png');
       const b64 = dataUrl.split(',')[1];
-      const tok = await gToken(false);
+      const tok = await gToken(false, true);
       const prof = await (await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', { headers: { Authorization: 'Bearer ' + tok } })).json();
       const to = (prof && prof.emailAddress) || '';
       if (!to) throw new Error('مش عارف بريد الحساب');
@@ -3830,6 +3846,8 @@ const CU_FORM_ITEMS = [
       if (sent) return;
       const data = await summaryData(m);
       if (!data.hasData) return;
+      /* الإرسال الأوتوماتيك محتاج توكن جاهز — ما بنفتحش نافذة جوجل لوحدنا */
+      if (!gTokenCached()) return;
       try { await summaryEmail(data); } catch (e) { /* تجاهل */ }
     } catch (e) { /* تجاهل */ }
   }
@@ -3871,7 +3889,7 @@ const CU_FORM_ITEMS = [
     };
     const du = $('#bkDriveUp');
     if (du) du.onclick = async () => {
-      try { toast('بيفتح جوجل…'); await bkUploadDrive(false); paintBk(); toast('اترفعت على درايف'); }
+      try { toast('بيفتح جوجل…'); await bkUploadDrive(false, true); paintBk(); toast('اترفعت على درايف'); }
       catch (e) { toast(e.message || 'مش قادر أرفع على درايف'); }
     };
     const di = $('#bkDriveIn');
@@ -3999,10 +4017,11 @@ const CU_FORM_ITEMS = [
         restoreRoute();
         try { bkAuto(); } catch (e) { /* تجاهل */ }
         try { offCount(); offFlush(); } catch (e) { /* تجاهل */ }
-        try { setTimeout(() => { pushRefresh(); }, 1200); } catch (e) { /* تجاهل */ }
-        try { setTimeout(() => { pushMaybePrompt(); }, 2400); } catch (e) { /* تجاهل */ }
-        try { setTimeout(() => { summaryAutoCheck(); }, 6000); } catch (e) { /* تجاهل */ }
-        try { setTimeout(() => { locCapture(true); }, 900); } catch (e) { /* تجاهل */ }
+        /* مؤجلة بعد ما الشاشة تستقر — عشان مفيش أي حاجة ترسم أو تطلب إذن في أول ثانية */
+        try { setTimeout(() => { pushRefresh(); }, 3500); } catch (e) { /* تجاهل */ }
+        try { setTimeout(() => { pushMaybePrompt(); }, 6000); } catch (e) { /* تجاهل */ }
+        try { setTimeout(() => { summaryAutoCheck(); }, 9000); } catch (e) { /* تجاهل */ }
+        try { setTimeout(() => { locCapture(true); }, 4000); } catch (e) { /* تجاهل */ }
         return;
       } catch (e) {
         setToken('');
@@ -4034,7 +4053,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '41';
+  const APP_VERSION = '42';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
@@ -4120,12 +4139,14 @@ const CU_FORM_ITEMS = [
   /* سيرفس وركر خاص بالنسخة دي — كاش بنسخة، والشبكة الأول للصفحات. الرابط ثابت من غير ?v= */
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.getRegistration()
-        .then((reg) => {
-          if (reg) { try { return reg.update(); } catch (e) { return null; } }
-          return navigator.serviceWorker.register(pushSwUrl(), { scope: './', updateViaCache: 'none' });
-        })
-        .catch(() => {});
+      setTimeout(() => {
+        navigator.serviceWorker.getRegistration()
+          .then((reg) => {
+            if (reg) { try { return reg.update(); } catch (e) { return null; } }
+            return navigator.serviceWorker.register(pushSwUrl(), { scope: './', updateViaCache: 'none' });
+          })
+          .catch(() => {});
+      }, 5000);
     });
   }
 

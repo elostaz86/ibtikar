@@ -5,6 +5,7 @@
   --r:16px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{color-scheme:light}
 html,body{margin:0;height:100%;background:#fff}
 body{
   background:#fff;
@@ -197,8 +198,8 @@ body,.screen,.list,.hub,.tabs{background:#ffffff}
   transition:opacity .24s ease}
 #bootSplash img{width:150px;height:150px;object-fit:contain;background:transparent;border:0;border-radius:0;box-shadow:none}
 #bootSplash.out{opacity:0;pointer-events:none}
-#bootSplash.gone{display:none}
-#bootSplash.hidden{display:none}
+#bootSplash.gone{visibility:hidden;pointer-events:none}
+#bootSplash.hidden{visibility:hidden;pointer-events:none}
 .alert-card{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:12px;margin:0 0 12px;
   font-size:13.5px;font-weight:800;color:var(--blue-d);text-align:center}
 .cu-note{text-align:center}
