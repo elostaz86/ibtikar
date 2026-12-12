@@ -3188,7 +3188,10 @@ const CU_FORM_ITEMS = [
       '<div class="field"><label>الباسورد</label>' +
       '<div class="row"><input id="nuPass" placeholder="8 حروف على الأقل"><button class="btn btn-sm btn-soft" id="nuGen">توليد</button></div>' +
       '<p class="hint" style="margin-top:6px">ابعتله اسم المستخدم والباسورد، وأول ما يدخل هيطلب منه يسجل البصمة.</p></div>' +
-      '<div class="field"><label>الصلاحية</label><select id="nuRole"><option value="coordinator">كوردينيتور</option><option value="tech">فني</option></select></div>' +
+      '<div class="field"><label>الصلاحية</label><select id="nuRole">' +
+      '<option value="coordinator">كوردينيتور</option><option value="tech">فني</option>' +
+      (state.user && state.user.role === 'admin' ? '<option value="manager">مدير</option>' : '') +
+      '</select></div>' +
       '<button class="btn btn-primary" id="nuSave">إنشاء الحساب</button><div class="msg" id="nuMsg"></div></div></div>' +
       '<div class="sec"><h2>الحسابات (' + users.length + ')</h2><div class="sheet" style="padding:4px 12px">' +
       users.map((u) => (
@@ -3416,10 +3419,13 @@ const CU_FORM_ITEMS = [
   function bkEveryHours() { const n = Number(state.user && state.user.bkEvery); return isFinite(n) && n > 0 ? n : 24; }
   function bkDue() { const last = bkLastGet(); return !last || (Date.now() - last) >= bkEveryHours() * 3600 * 1000; }
   function bkFileName() {
+    /* تاريخ + وقت (سنة-شهر-يوم_ساعة-دقيقة) عشان الأسماء تترتب صح وما تتكررش */
     const d = new Date();
     const p2 = (n) => String(n).padStart(2, '0');
-    return 'servefy-backup-' + d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + '.json';
+    return 'ibtikar-backup-' + d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate())
+      + '_' + p2(d.getHours()) + '-' + p2(d.getMinutes()) + '.json';
   }
+  try { window.__bkFileName = bkFileName; } catch (e) { /* تجاهل */ }
   async function bkSnapshot() {
     const d = await api('/api/backup');
     if (!d || !d.backup) throw new Error('مش قادر أجهّز النسخة');
@@ -3466,7 +3472,7 @@ const CU_FORM_ITEMS = [
   }
   async function bkPruneDrive(tok) {
     try {
-      const q = encodeURIComponent("name contains 'servefy-backup' and trashed = false");
+      const q = encodeURIComponent("(name contains 'ibtikar-backup' or name contains 'servefy-backup') and trashed = false");
       const r = await fetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&orderBy=createdTime desc&pageSize=100&fields=files(id,name,createdTime)', {
         headers: { Authorization: 'Bearer ' + tok },
       });
@@ -3479,7 +3485,7 @@ const CU_FORM_ITEMS = [
     } catch (e) { /* تجاهل */ }
   }
   async function bkDriveListFiles(tok) {
-    const q = encodeURIComponent("name contains 'servefy-backup' and trashed = false");
+    const q = encodeURIComponent("(name contains 'ibtikar-backup' or name contains 'servefy-backup') and trashed = false");
     const r = await fetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&orderBy=createdTime desc&pageSize=30&fields=files(id,name,createdTime,size)', {
       headers: { Authorization: 'Bearer ' + tok },
     });
@@ -3551,7 +3557,7 @@ const CU_FORM_ITEMS = [
       if (!to) throw new Error('مش عارف بريد الحساب');
       const raw = [
         'To: ' + to,
-        'Subject: =?UTF-8?B?' + btoa(unescape(encodeURIComponent('نسخة احتياطية — ابتكار ' + bkFileName().replace('servefy-backup-', '').replace('.json', '')))) + '?=',
+        'Subject: =?UTF-8?B?' + btoa(unescape(encodeURIComponent('نسخة احتياطية — ابتكار ' + bkFileName().replace('ibtikar-backup-', '').replace('.json', '')))) + '?=',
         'MIME-Version: 1.0',
         'Content-Type: multipart/mixed; boundary="bk' + Date.now() + '"',
         '',
@@ -4414,7 +4420,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '46';
+  const APP_VERSION = '47';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
