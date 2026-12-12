@@ -72,7 +72,14 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
   function toast(msg) {
+    /* لو الرسالة خطأ JavaScript، نسجل مكان اللي رماه (بيبان في الإعدادات) */
+    try {
+      if (/Cannot set properties|Cannot read propert|is not a function|is not defined/.test(String(msg))) {
+        window.__lastErr = { msg: String(msg), at: Date.now(), stack: String((new Error()).stack || '').split('\n').slice(1, 7).join(' | ') };
+      }
+    } catch (e) { /* تجاهل */ }
     const t = $('#toast');
+    if (!t) return;
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(toast._t);
@@ -448,7 +455,19 @@
     if (tr) tr.textContent = money(Number(state.user.travelRate == null ? 150 : state.user.travelRate)) + ' جنيه';
     const ver = $('#stVer');
     if (ver) ver.textContent = APP_VERSION;
+    const errLine = $('#stErr');
+    if (errLine) {
+      const le = (typeof window !== 'undefined' && window.__lastErr) || null;
+      if (le) {
+        errLine.classList.remove('hidden');
+        errLine.textContent = 'آخر خطأ تقني: ' + String(le.msg || '').slice(0, 120) + ' — ' + String(le.stack || '').slice(0, 220);
+      } else {
+        errLine.classList.add('hidden');
+        errLine.textContent = '';
+      }
+    }
     try { paintBk(); } catch (e) { /* تجاهل */ }
+    try { driveRefresh(); } catch (e) { /* تجاهل */ }
     try { pushPaint(); } catch (e) { /* تجاهل */ }
     show('scr-settings');
   }
@@ -467,6 +486,29 @@
   }
 
   /* ---------- الرئيسية ---------- */
+  /* ---------- أدوات آمنة: ممنوع أي كود يقع لو العنصر مش موجود ---------- */
+  function setHTML(el, html) {
+    if (!el) { try { console.warn('[ibtikar] setHTML: element missing'); } catch (e) { /* تجاهل */ } return false; }
+    try { el.innerHTML = html; return true; } catch (e) { return false; }
+  }
+  /* سجل يوم واحد: بنفضّل السجل الصريح على «إجازة أسبوعية» الافتراضية، وبعدها الأحدث */
+  function recDayKind(r) { try { return String((payloadOf(r) || {}).kind || 'work'); } catch (e) { return 'work'; } }
+  function dedupeDays(list) {
+    const byDate = {};
+    (list || []).forEach((r) => {
+      if (!r) return;
+      const d = String(r.date || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+      const prev = byDate[d];
+      if (!prev) { byDate[d] = r; return; }
+      const prevDefault = recDayKind(prev) === 'off_week';
+      const curDefault = recDayKind(r) === 'off_week';
+      if (prevDefault && !curDefault) { byDate[d] = r; return; }
+      if (prevDefault === curDefault && Number(r.updated_at || 0) > Number(prev.updated_at || 0)) byDate[d] = r;
+    });
+    return Object.keys(byDate).sort((a, b) => (a < b ? 1 : -1)).map((d) => byDate[d]);
+  }
+
   function visibleKinds() {
     if (state.user && state.user.role === 'coordinator') {
       const g = state.grants || [];
@@ -834,7 +876,11 @@
         const d = parseInt(String(r.date).slice(8, 10), 10);
         if (!d) return;
         out[m] = out[m] || {};
-        out[m][String(d)] = payloadOf(r);
+        const day = String(d);
+        const prev = out[m][day];
+        const p = payloadOf(r);
+        /* لو فيه سجل صريح لليوم، مايتغطاش بـ«إجازة أسبوعية» افتراضية */
+        if (!prev || String(prev.kind || 'work') === 'off_week' || String(p.kind || 'work') !== 'off_week') out[m][day] = p;
       });
       return out;
     }
@@ -1866,7 +1912,8 @@ const CU_FORM_ITEMS = [
   }
   function monthTotals(month, records) {
     const out = { bonusCount: 0, travelDays: 0, extraDays: 0, leaveDays: 0, days: 0 };
-    (records || []).forEach((r) => {
+    /* يوم واحد بيتحسب مرة واحدة — التكرار في نفس التاريخ ما يضاعفش الحافز ولا البدل */
+    dedupeDays((records || []).filter((r) => r && r.kind === 'timesheet')).forEach((r) => {
       if (r.kind !== 'timesheet') return;
       if (String(r.date || '').slice(0, 7) !== month) return;
       const p = payloadOf(r);
@@ -1951,17 +1998,21 @@ const CU_FORM_ITEMS = [
     try {
       const d = await api('/api/records?kind=timesheet');
       const all = d.records || [];
-      const mine = all.filter((r) => String(r.date || '').slice(0, 7) === month);
+      const mine = dedupeDays(all.filter((r) => String(r.date || '').slice(0, 7) === month));
       RootExport.setRecords(all);
       const cv = await RootExport.tsFormCanvas(month, {});
       blob = await canvasToBlob(cv);
       const img = $('#moImg');
-      if (img) img.outerHTML = '<img id="moImg" alt="تايم شيت" style="width:100%;height:auto;border-radius:10px" src="' + cv.toDataURL('image/png') + '">';
-      const box = $('#moDays');
-      if (box) {
-        box.innerHTML = mine.length ? mine.map(recordCardHTML).join('') : '<div class="empty">مفيش أيام مسجلة في الشهر ده.</div>';
-        bindRecordActions();
+      if (img && img.parentNode) {
+        const ni = document.createElement('img');
+        ni.id = 'moImg';
+        ni.alt = 'تايم شيت';
+        ni.style.cssText = 'width:100%;height:auto;border-radius:10px';
+        ni.src = cv.toDataURL('image/png');
+        img.parentNode.replaceChild(ni, img);
       }
+      const box = $('#moDays');
+      if (setHTML(box, mine.length ? mine.map(recordCardHTML).join('') : '<div class="empty">مفيش أيام مسجلة في الشهر ده.</div>')) bindRecordActions();
       paintExpected(month, all);
     } catch (e) {
       const box = $('#moDays');
@@ -2197,7 +2248,7 @@ const CU_FORM_ITEMS = [
       '<button class="btn btn-primary btn-wide" id="nwSave">' + esc(SAVE_LABEL[k] || 'حفظ') + '</button>' +
       (k === 'survey' ? '<button class="btn btn-ghost btn-wide" id="nwExport" style="margin-top:8px">تصدير ملف السيرفي</button>' : '') +
       '<div class="msg" id="nwMsg"></div></div>';
-    $('#nwBody').innerHTML = html;
+    setHTML($('#nwBody'), html);
     if (k === 'survey') bindSurveyForm();
     if (k === 'timesheet') bindTsForm();
     if (k === 'custody') bindCustodyForm();
@@ -2813,7 +2864,7 @@ const CU_FORM_ITEMS = [
     show('scr-record');
     $('#rcTitle').textContent = 'بيحمّل…';
     $('#rcSub').textContent = '';
-    $('#rcBody').innerHTML = '';
+    setHTML($('#rcBody'), '');
     try {
       const d = await api('/api/records/' + encodeURIComponent(id));
       const r = d.record;
@@ -2826,10 +2877,10 @@ const CU_FORM_ITEMS = [
       else if (r.kind === 'timesheet') html = renderTimesheet(p, r);
       else if (r.kind === 'custody') html = renderCustody(p);
       else html = renderHandover(p, r);
-      $('#rcBody').innerHTML = html;
+      setHTML($('#rcBody'), html);
     } catch (e) {
       $('#rcTitle').textContent = 'خطأ';
-      $('#rcBody').innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+      setHTML($('#rcBody'), '<div class="empty">' + esc(e.message) + '</div>');
     }
   }
 
@@ -3405,6 +3456,30 @@ const CU_FORM_ITEMS = [
       toast('نزلت النسخة');
     } catch (e) { toast(e.message || 'مش قادر أنزّل النسخة'); }
   }
+  /* ---------- درايف عبر السيرفر (refresh token على السيرفر، مش في المتصفح) ---------- */
+  let driveState = { connected: false, email: '', last_error: '' };
+  async function driveRefresh() {
+    try {
+      const d = await api('/api/google/status');
+      driveState = { connected: !!d.connected, email: d.email || '', last_error: d.last_error || '' };
+    } catch (e) { /* تجاهل */ }
+    paintDriveNote();
+    return driveState;
+  }
+  function paintDriveNote() {
+    const el = $('#bkDriveNote');
+    if (!el) return;
+    let txt = '';
+    if (driveState.connected) {
+      txt = 'درايف مربوط' + (driveState.email ? ' (' + driveState.email + ')' : '') + ' — النسخة التلقائية بتترفع من السيرفر من غير أي دوسة.';
+      if (driveState.last_error) txt += ' آخر محاولة: ' + String(driveState.last_error).slice(0, 70);
+    } else if (state.bkDriveNeedsLogin || bkDriveOn()) {
+      txt = 'درايف مش مربوط. اضغط «ارفع على درايف» مرة واحدة ووافق على جوجل — بعد كده بيشتغل لوحده على طول.';
+    }
+    if (txt) { el.textContent = txt; el.classList.remove('hidden'); }
+    else { el.textContent = ''; el.classList.add('hidden'); }
+  }
+
   function paintBk() {
     const on = $('#bkOnTxt');
     if (on) on.textContent = (state.user && Number(state.user.bkOn)) ? 'شغال' : 'متوقف';
@@ -3415,12 +3490,7 @@ const CU_FORM_ITEMS = [
       const last = bkLastGet();
       ls.textContent = last ? new Date(last).toLocaleDateString('ar-EG') : 'لسه مفيش';
     }
-    const dnote = $('#bkDriveNote');
-    if (dnote) {
-      const need = !!state.bkDriveNeedsLogin && bkDriveOn();
-      dnote.classList.toggle('hidden', !need);
-      if (need) dnote.textContent = 'النسخ التلقائي على درايف مستني تسجيل دخول جوجل مرة واحدة من زر «ارفع على درايف» — بعدها بيشتغل لوحده.';
-    }
+    try { paintDriveNote(); } catch (e) { /* تجاهل */ }
     const adminBox = $('#bkAdminBox');
     if (adminBox) adminBox.classList.toggle('hidden', !(state.user && state.user.role === 'admin'));
     if (state.user && state.user.role === 'admin') bkServerPaint();
@@ -3428,14 +3498,19 @@ const CU_FORM_ITEMS = [
   async function bkAuto() {
     if (!state.user || !Number(state.user.bkOn)) return false;
     if (!bkDriveOn() || !bkDue()) return false;
-    /* مفيش توكن في نفس الجلسة؟ ما بنفتحش جوجل لوحدنا — بنسيبها لضغطة «ارفع على درايف» */
-    if (!gTokenCached()) { state.bkDriveNeedsLogin = true; return false; }
+    /* الرفع بقى من السيرفر بالـrefresh token — مفيش أي نافذة جوجل ولا توكن في المتصفح */
     try {
-      await bkUploadDrive(true, false);
+      await api('/api/google/drive-backup', { method: 'POST', body: {} });
+      bkLastSet(Date.now());
+      state.bkDriveNeedsLogin = false;
       toast('النسخة اترفعت على درايف لوحدها');
       paintBk();
       return true;
-    } catch (e) { return false; }
+    } catch (e) {
+      const msg = String((e && e.message) || '');
+      if (msg.indexOf('ربط') >= 0 || msg.indexOf('ترخيص') >= 0) { state.bkDriveNeedsLogin = true; paintDriveNote(); }
+      return false;
+    }
   }
 
   /* ---------- إشعارات (Firebase Cloud Messaging) ---------- */
@@ -3889,8 +3964,23 @@ const CU_FORM_ITEMS = [
     };
     const du = $('#bkDriveUp');
     if (du) du.onclick = async () => {
-      try { toast('بيفتح جوجل…'); await bkUploadDrive(false, true); paintBk(); toast('اترفعت على درايف'); }
-      catch (e) { toast(e.message || 'مش قادر أرفع على درايف'); }
+      try {
+        const st = await driveRefresh();
+        if (!st.connected) {
+          /* ضغطة المستخدم = السماح بفتح نافذة الموافقة (مرة واحدة في العمر) */
+          toast('بيفتح جوجل…');
+          const d = await api('/api/google/start');
+          if (!d || !d.url) { toast('مش قادر أفتح جوجل'); return; }
+          try { window.open(d.url, '_blank', 'noopener'); } catch (e) { location.href = d.url; }
+          return;
+        }
+        toast('بيرفع على درايف…');
+        await api('/api/google/drive-backup', { method: 'POST', body: {} });
+        bkLastSet(Date.now());
+        bkDriveSet(true);
+        paintBk();
+        toast('اترفعت على درايف');
+      } catch (e) { toast(e.message || 'مش قادر أرفع على درايف'); }
     };
     const di = $('#bkDriveIn');
     if (di) di.onclick = bkPickDrive;
@@ -4053,7 +4143,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '42';
+  const APP_VERSION = '43';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
@@ -4186,6 +4276,18 @@ const CU_FORM_ITEMS = [
     requestAnimationFrame(afterPaint);
   }
   try { window.__hideSplash = hideSplash; } catch (e) { /* تجاهل */ }
+
+  /* رجوع من نافذة موافقة جوجل */
+  try {
+    const qs = new URLSearchParams(location.search || '');
+    const g = qs.get('google');
+    if (g) {
+      const nice = g === 'ok' ? 'تم ربط درايف — النسخ التلقائي شغال' : (g === 'denied' ? 'ماتوافقش على جوجل — درايف لسه مش مربوط' : 'ربط درايف مكتملش');
+      setTimeout(() => { toast(nice); }, 1500);
+      try { driveRefresh(); } catch (e) { /* تجاهل */ }
+      try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* تجاهل */ }
+    }
+  } catch (e) { /* تجاهل */ }
 
   tsRemindStart();
   try { paintUpdateNote(getPendingVersion() === APP_VERSION ? '' : getPendingVersion()); } catch (e) { /* تجاهل */ }
