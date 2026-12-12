@@ -22,7 +22,7 @@
     permsData: null,
   };
 
-  const ROLE_LABEL = { admin: 'مسؤول النظام', coordinator: 'كوردينيتور', tech: 'فني' };
+  const ROLE_LABEL = { admin: 'مسؤول النظام', manager: 'مدير', coordinator: 'كوردينيتور', tech: 'فني' };
   const KIND_LABEL = {
     survey: 'السيرفيهات',
     timesheet: 'التايم شيت',
@@ -468,6 +468,7 @@
     }
     try { paintBk(); } catch (e) { /* تجاهل */ }
     try { driveRefresh(); } catch (e) { /* تجاهل */ }
+    try { bindAvatar(); } catch (e) { /* تجاهل */ }
     try { pushPaint(); } catch (e) { /* تجاهل */ }
     show('scr-settings');
   }
@@ -540,11 +541,12 @@
   async function goHome() {
     if (!state.user) return;
     $('#hmName').textContent = state.user.name || state.user.username;
-    $('#hmRole').textContent = ROLE_LABEL[state.user.role] || '';
+    $('#hmRole').textContent = (ROLE_LABEL[state.user.role] || '') + (state.user.empno ? ' · ' + toAr(String(state.user.empno)) : '');
     if (!state.mode) state.mode = 'hub';
     setRoute(state.mode === 'month' ? 'month/' + (state.tsMonthView || '') : (state.mode === 'list' ? 'list/' + state.kind : 'home'));
     show('scr-home');
     renderHome();
+    try { paintAvatar(); } catch (e) { /* تجاهل */ }
     if (state.mode === 'list') await loadRecords();
     maybeRunPendingUpdate();
   }
@@ -581,7 +583,7 @@
             }
             return '<button class="btn btn-soft btn-wide" data-sec="' + k + '">' + esc(KIND_LABEL[k]) + '</button>';
           }).join('') +
-          (role === 'admin' ? '<button class="btn btn-ghost btn-wide" id="hubAdmin">الإدارة</button>' : '') +
+          (isBossRole() ? '<button class="btn btn-ghost btn-wide" id="hubAdmin">الإدارة</button>' : '') +
           '<button class="btn btn-ghost btn-wide hidden" id="hubInstall">تثبيت التطبيق على الموبايل</button>' +
         '</div>' +
         (role === 'coordinator' && !mine.length
@@ -734,7 +736,7 @@
         }
       }
       if (!state.records.length) {
-        const hint = state.user.role === 'admin'
+        const hint = isBossRole()
           ? 'تقدر تستورد نسخة البيانات من صفحة الإدارة، أو تضيف سجل جديد من زرار ＋.'
           : (state.user.role === 'tech' ? 'اضغط ＋ فوق واعمل أول سجل باسمك.' : 'لو المفروض تشوف حاجة، كلم مسؤول النظام.');
         list.innerHTML = '<div class="empty">مفيش سجلات هنا لسه.<br>' + hint + '</div>';
@@ -2040,9 +2042,11 @@ const CU_FORM_ITEMS = [
   }
   function thisMonth() { return todayISO().slice(0, 7); }
 
+  /* المسؤول والمدير بيعملوا كل أنواع السجلات */
+  function isBossRole() { const r = state.user ? state.user.role : ''; return r === 'admin' || r === 'manager'; }
   function allowedKinds() {
     const r = state.user ? state.user.role : 'coordinator';
-    if (r === 'admin') return ['survey', 'timesheet', 'custody'];
+    if (isBossRole()) return ['survey', 'timesheet', 'custody'];
     if (r === 'tech') return ['survey', 'timesheet', 'custody'];
     return ['survey', 'custody'];
   }
@@ -2221,6 +2225,7 @@ const CU_FORM_ITEMS = [
     const kinds = allowedKinds();
     state.newKind = kinds.includes(kind) ? kind : kinds[0];
     state.newPhotos = [];
+    state.newAudio = null;
     state.editId = null;
     state.editRec = null;
     setRoute('new/' + state.newKind);
@@ -2252,6 +2257,7 @@ const CU_FORM_ITEMS = [
     if (k === 'survey') bindSurveyForm();
     if (k === 'timesheet') bindTsForm();
     if (k === 'custody') bindCustodyForm();
+    try { mountVoice(); } catch (e) { /* تجاهل */ }
     const empSave = $('#empnoSave');
     if (empSave) {
       empSave.onclick = async () => {
@@ -2279,6 +2285,7 @@ const CU_FORM_ITEMS = [
       const f = p.f || {};
       $$('#nwBody [data-f]').forEach((inp) => { const k = inp.getAttribute('data-f'); if (f[k] !== undefined && f[k] !== null) inp.value = f[k]; });
       state.newPhotos = (Array.isArray(p.photos) ? p.photos : []).map((ph) => ({ src: typeof ph === 'string' ? ph : (ph && ph.src) || '' })).filter((x) => x.src);
+      state.newAudio = p.noteAudio ? { dataUrl: String(p.noteAudio), ms: Number(p.noteAudioMs || 0) } : null;
       paintPhotos();
     } else if (r.kind === 'timesheet') {
       set('#nwKind', p.kind || 'work');
@@ -2366,11 +2373,125 @@ const CU_FORM_ITEMS = [
     h += '<div class="sheet"><h3>ملاحظات</h3><div class="field">' +
       '<textarea id="nwNotes" rows="3" placeholder="أي ملاحظات على الموقع، عوائق، احتياجات خاصة..." style="' + taStyle() + '"></textarea></div></div>';
     h += '<div class="sheet"><h3>الصور <span class="hint" id="nwPhotoCount">٠ صورة</span></h3>' +
-      '<button class="btn btn-soft btn-wide" id="nwAddPhoto" type="button">📷 إضافة صورة</button>' +
+      '<button class="btn btn-soft btn-wide" id="nwAddPhoto" type="button">📷 صوّر دلوقتي</button>' +
+      '<div style="height:8px"></div>' +
+      '<button class="btn btn-ghost btn-wide" id="nwGalPhoto" type="button">🖼 اختار من الجاليري</button>' +
       '<input type="file" id="nwFilePhotos" accept="image/*" multiple class="hidden">' +
+      '<input type="file" id="nwFileCam" accept="image/*" capture="environment" class="hidden">' +
       '<div id="nwPhotos" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px"></div>' +
       '<div class="hint" id="nwPhotoEmpty">مفيش صور لسه — اضغط «إضافة صورة»</div></div>';
     return h;
+  }
+
+  /* ---------- ملاحظة صوتية: بتتسجل بضغطة صريحة بس، مفيش أي تسجيل في الخلفية ---------- */
+  const VOICE_MAX_MS = 90000;
+  const VOICE_MAX_B64 = 900000;
+  const voice = { rec: null, chunks: [], startedAt: 0, timer: null, stream: null };
+
+  function voiceBlockHTML() {
+    return '<div class="sheet"><h3>ملاحظة صوتية <span class="hint" id="nwVoiceState"></span></h3>' +
+      '<button class="btn btn-soft btn-wide" id="nwVoiceBtn" type="button">🎤 سجّل ملاحظة صوتية</button>' +
+      '<div id="nwVoiceWrap" class="hidden" style="margin-top:10px">' +
+        '<audio id="nwVoiceAudio" controls style="width:100%"></audio>' +
+        '<div style="height:8px"></div>' +
+        '<button class="btn btn-ghost btn-wide" id="nwVoiceDel" type="button">امسح التسجيل</button>' +
+      '</div></div>';
+  }
+  function voicePaint() {
+    const wrap = $('#nwVoiceWrap');
+    const st = $('#nwVoiceState');
+    const btn = $('#nwVoiceBtn');
+    const au = $('#nwVoiceAudio');
+    const a = state.newAudio;
+    if (wrap) wrap.classList.toggle('hidden', !a);
+    if (au && a && a.dataUrl && au.getAttribute('src') !== a.dataUrl) au.setAttribute('src', a.dataUrl);
+    if (st) st.textContent = voice.rec ? 'بيسجّل…' : (a ? 'مسجّلة (' + toAr(Math.max(1, Math.round((a.ms || 0) / 1000))) + ' ثانية)' : '');
+    if (btn) btn.textContent = voice.rec ? '⏹ وقّف التسجيل' : (a ? '🎤 سجّل من جديد' : '🎤 سجّل ملاحظة صوتية');
+  }
+  function voiceStopTracks() {
+    try {
+      const t = voice.stream && voice.stream.getTracks ? voice.stream.getTracks() : [];
+      t.forEach((x) => { try { x.stop(); } catch (e) { /* تجاهل */ } });
+    } catch (e) { /* تجاهل */ }
+    voice.stream = null;
+  }
+  function voiceDataUrl(blob) {
+    return new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result || ''));
+      fr.onerror = () => rej(new Error('read'));
+      fr.readAsDataURL(blob);
+    });
+  }
+  async function voiceStart() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      toast('جهازك مش بيدعم تسجيل الصوت');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      voice.stream = stream;
+      const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+      let mime = '';
+      for (const t of types) { try { if (MediaRecorder.isTypeSupported(t)) { mime = t; break; } } catch (e) { /* تجاهل */ } }
+      const rec = mime ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 24000 }) : new MediaRecorder(stream);
+      voice.rec = rec;
+      voice.chunks = [];
+      voice.startedAt = Date.now();
+      rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) voice.chunks.push(ev.data); };
+      rec.onstop = async () => {
+        const ms = Date.now() - voice.startedAt;
+        clearTimeout(voice.timer);
+        voiceStopTracks();
+        voice.rec = null;
+        try {
+          const blob = new Blob(voice.chunks, { type: mime || 'audio/webm' });
+          voice.chunks = [];
+          if (!blob.size) { toast('التسجيل فاضي — جرّب تاني'); voicePaint(); return; }
+          const dataUrl = await voiceDataUrl(blob);
+          if (dataUrl.length > VOICE_MAX_B64) { toast('التسجيل طويل — خليه أقصر من دقيقة ونص'); voicePaint(); return; }
+          state.newAudio = { dataUrl: dataUrl, ms: ms };
+          toast('التسجيل جاهز — هيتحفظ مع السجل');
+        } catch (e) { toast('مش قادر أحفظ التسجيل'); }
+        voicePaint();
+      };
+      rec.start();
+      clearTimeout(voice.timer);
+      voice.timer = setTimeout(() => {
+        if (voice.rec) { try { voice.rec.stop(); } catch (e) { /* تجاهل */ } toast('وصلنا للحد الأقصى (٩٠ ثانية)'); }
+      }, VOICE_MAX_MS);
+      voicePaint();
+    } catch (e) {
+      voiceStopTracks();
+      voice.rec = null;
+      const n = String((e && e.name) || '');
+      toast(n === 'NotAllowedError' ? 'لازم تسمح بالمايك من المتصفح مرة واحدة' : 'مش قادر أفتح المايك');
+      voicePaint();
+    }
+  }
+  function voiceToggle() {
+    if (voice.rec) { try { voice.rec.stop(); } catch (e) { /* تجاهل */ } return; }
+    voiceStart();
+  }
+  function bindVoice() {
+    const b = $('#nwVoiceBtn');
+    if (b) b.onclick = voiceToggle;
+    const d = $('#nwVoiceDel');
+    if (d) d.onclick = () => { state.newAudio = null; voicePaint(); };
+    voicePaint();
+  }
+  /* بنحط بلوك الصوت بعد خانة الملاحظات في أي فورم */
+  function mountVoice() {
+    if ($('#nwVoiceBtn')) { bindVoice(); return; }
+    const notes = $('#nwNotes');
+    if (!notes) return;
+    const sheet = notes.closest ? notes.closest('.sheet') : null;
+    if (!sheet || !sheet.parentNode) return;
+    const holder = document.createElement('div');
+    holder.innerHTML = voiceBlockHTML();
+    const blk = holder.firstElementChild;
+    sheet.parentNode.insertBefore(blk, sheet.nextSibling);
+    bindVoice();
   }
 
   function paintPhotos() {
@@ -2582,8 +2703,11 @@ const CU_FORM_ITEMS = [
   function bindSurveyForm() {
     bindToday();
     paintPhotos();
-    $('#nwAddPhoto').onclick = () => { try { locCapture(true); } catch (e) { /* تجاهل */ } $('#nwFilePhotos').click(); };
-    $('#nwFilePhotos').onchange = async (ev) => {
+    const cam = $('#nwAddPhoto');
+    if (cam) cam.onclick = () => { try { locCapture(true); } catch (e) { /* تجاهل */ } const c = $('#nwFileCam'); if (c) c.click(); };
+    const gal = $('#nwGalPhoto');
+    if (gal) gal.onclick = () => { const g = $('#nwFilePhotos'); if (g) g.click(); };
+    const onPhotoFiles = async (ev) => {
       const files = Array.from(ev.target.files || []);
       ev.target.value = '';
       const pending = [];
@@ -2603,9 +2727,13 @@ const CU_FORM_ITEMS = [
         } catch (e) { toast('مش قادر أقرا الصورة دي'); }
       }
       const box2 = $('#nwPhotoEmpty');
-      if (box2) box2.textContent = 'مفيش صور لسه — اضغط «إضافة صورة»';
+      if (box2) box2.textContent = 'مفيش صور لسه — اضغط «صوّر دلوقتي» أو «اختار من الجاليري»';
       paintPhotos();
     };
+    const fp = $('#nwFilePhotos');
+    if (fp) fp.onchange = onPhotoFiles;
+    const fc = $('#nwFileCam');
+    if (fc) fc.onchange = onPhotoFiles;
   }
 
   /* ---------- تايم شيت: يوم واحد ---------- */
@@ -2839,6 +2967,17 @@ const CU_FORM_ITEMS = [
       recDate = date;
     }
 
+    /* الملاحظة الصوتية بتحفظ مع السجل (لو فيه واحدة) */
+    try {
+      if (state.newAudio && state.newAudio.dataUrl) {
+        payload.noteAudio = state.newAudio.dataUrl;
+        payload.noteAudioMs = Math.round(Number(state.newAudio.ms || 0));
+      } else if (payload && ('noteAudio' in payload)) {
+        delete payload.noteAudio;
+        delete payload.noteAudioMs;
+      }
+    } catch (e) { /* تجاهل */ }
+
     const editId = state.editId || null;
     if (editId) { try { payload.id = (state.editRec && state.editRec.payload && state.editRec.payload.id) || payload.id; } catch (e) {} }
     btn.disabled = true;
@@ -2877,6 +3016,10 @@ const CU_FORM_ITEMS = [
       else if (r.kind === 'timesheet') html = renderTimesheet(p, r);
       else if (r.kind === 'custody') html = renderCustody(p);
       else html = renderHandover(p, r);
+      if (p && p.noteAudio) {
+        html += '<div class="sheet"><h3>ملاحظة صوتية</h3>' +
+          '<audio controls preload="metadata" style="width:100%" src="' + String(p.noteAudio) + '"></audio></div>';
+      }
       setHTML($('#rcBody'), html);
     } catch (e) {
       $('#rcTitle').textContent = 'خطأ';
@@ -3007,7 +3150,11 @@ const CU_FORM_ITEMS = [
   }
 
   function paintAdminTabs() {
+    const boss = isBossRole();
+    const adminOnly = state.user && state.user.role === 'admin';
     $$('#adTabs .tab').forEach((b) => {
+      const tab = b.getAttribute('data-tab');
+      if (tab !== 'users' && !adminOnly) { b.classList.add('hidden'); } else { b.classList.remove('hidden'); }
       b.classList.toggle('on', b.getAttribute('data-tab') === state.adminTab);
       b.onclick = () => { state.adminTab = b.getAttribute('data-tab'); setRoute('admin/' + state.adminTab); paintAdminTabs(); renderAdmin(); };
     });
@@ -3015,6 +3162,7 @@ const CU_FORM_ITEMS = [
 
   function renderAdmin() {
     const box = $('#adBody');
+    if (!(state.user && state.user.role === 'admin') && state.adminTab !== 'users') state.adminTab = 'users';
     if (state.adminTab === 'users') return renderUsers(box);
     if (state.adminTab === 'perms') return renderPerms(box);
     return renderImport(box);
@@ -3029,6 +3177,10 @@ const CU_FORM_ITEMS = [
     } catch (e) {
       box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
       return;
+    }
+    /* المدير مايشوفش حساب مسؤول النظام، ومايشوفش مديرين تانيين غير نفسه */
+    if (state.user && state.user.role === 'manager') {
+      users = users.filter((u) => u.role !== 'admin' && (u.role !== 'manager' || u.id === state.user.id));
     }
     box.innerHTML = '<div class="sec"><h2>مستخدم جديد</h2><div class="sheet">' +
       '<div class="field"><label>الاسم</label><input id="nuName" placeholder="اسم الكوردينيتور"></div>' +
@@ -3466,6 +3618,87 @@ const CU_FORM_ITEMS = [
     paintDriveNote();
     return driveState;
   }
+  /* ---------- صورة المستخدم (بتتحفظ على الحساب على السيرفر) ---------- */
+  const AVATAR_MAX = 512;
+  function avatarFromFile(file) {
+    return new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const sw = img.width || 1;
+            const sh = img.height || 1;
+            const scale = Math.min(1, AVATAR_MAX / Math.max(sw, sh));
+            const w = Math.max(1, Math.round(sw * scale));
+            const h = Math.max(1, Math.round(sh * scale));
+            const cv = document.createElement('canvas');
+            cv.width = w;
+            cv.height = h;
+            const cx = cv.getContext('2d');
+            cx.drawImage(img, 0, 0, w, h);
+            res(cv.toDataURL('image/jpeg', 0.82));
+          } catch (e) { rej(new Error('مش قادر أجهّز الصورة')); }
+        };
+        img.onerror = () => rej(new Error('الصورة مش مقروءة'));
+        img.src = String(fr.result || '');
+      };
+      fr.onerror = () => rej(new Error('الصورة مش مقروءة'));
+      fr.readAsDataURL(file);
+    });
+  }
+  function paintAvatar() {
+    const av = (state.user && state.user.avatar) || '';
+    const hdr = $('#hmAvatar');
+    if (hdr) {
+      if (av) { hdr.src = av; hdr.classList.remove('hidden'); }
+      else { hdr.removeAttribute('src'); hdr.classList.add('hidden'); }
+    }
+    const st = $('#stAvatar');
+    if (st) {
+      if (av) { st.src = av; st.classList.remove('hidden'); }
+      else { st.removeAttribute('src'); st.classList.add('hidden'); }
+    }
+    const ph = $('#stAvatarPh');
+    if (ph) ph.classList.toggle('hidden', !!av);
+    const del = $('#stAvatarDel');
+    if (del) del.classList.toggle('hidden', !av);
+  }
+  async function saveAvatar(file) {
+    try {
+      const dataUrl = await avatarFromFile(file);
+      const d = await api('/api/me', { method: 'PATCH', body: { avatar: dataUrl } });
+      if (d && d.user) state.user = Object.assign({}, state.user, { avatar: d.user.avatar || '' });
+      paintAvatar();
+      toast('الصورة اتحفظت');
+    } catch (e) { toast(e.message || 'مش قادر أحفظ الصورة'); }
+  }
+  function bindAvatar() {
+    const cam = $('#stAvatarCam');
+    const gal = $('#stAvatarGal');
+    const del = $('#stAvatarDel');
+    const fin = $('#stAvatarFile');
+    const fcam = $('#stAvatarFileCam');
+    if (cam && fcam) cam.onclick = () => fcam.click();
+    if (gal && fin) gal.onclick = () => fin.click();
+    const onPick = async (ev) => {
+      const f = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (f) await saveAvatar(f);
+    };
+    if (fin) fin.onchange = onPick;
+    if (fcam) fcam.onchange = onPick;
+    if (del) del.onclick = async () => {
+      try {
+        await api('/api/me', { method: 'PATCH', body: { avatar: '' } });
+        state.user.avatar = '';
+        paintAvatar();
+        toast('الصورة اتمسحت');
+      } catch (e) { toast(e.message || 'مش قادر أمسح الصورة'); }
+    };
+    paintAvatar();
+  }
+
   /* ---------- مشاركة التطبيق (اللينك بس — مفيش أي سجلات) ---------- */
   const APP_SHARE_URL = 'https://elostaz86.github.io/ibtikar/v2/';
   async function shareApp() {
@@ -4105,7 +4338,7 @@ const CU_FORM_ITEMS = [
   async function restoreRoute() {
     const r = parseRoute();
     if (!state.user) { setRoute('login'); show('scr-login'); return; }
-    if (r.name === 'admin' && state.user && state.user.role === 'admin') { return openAdmin(r.arg); }
+    if (r.name === 'admin' && isBossRole()) { return openAdmin(r.arg); }
     if (r.name === 'settings') { return openSettings(); }
     if (r.name === 'new') { return openNew(r.arg); }
     if (r.name === 'section' && r.arg && KIND_LABEL[r.arg]) {
@@ -4181,7 +4414,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '45';
+  const APP_VERSION = '46';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');

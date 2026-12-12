@@ -51,6 +51,11 @@ h1,h2,h3,h4,p{margin:0}
 .divider{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin:18px 0}
 .divider:before,.divider:after{content:"";flex:1;height:1px;background:var(--line)}
 
+/* صورة المستخدم */
+.avatar{width:34px;height:34px;border-radius:50%;object-fit:cover;background:#eef3fb;flex:0 0 auto;border:1px solid var(--line)}
+.avatar-lg{width:64px;height:64px}
+.avatar-ph{display:grid;place-items:center;font-size:11px;color:var(--muted);font-weight:700}
+
 /* app shell */
 .topbar{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);
   padding:10px 14px;display:flex;align-items:center;gap:10px}
