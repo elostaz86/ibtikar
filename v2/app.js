@@ -1617,7 +1617,14 @@ const CU_FORM_ITEMS = [
       notes = p.notes || '';
     }
 
-    const H = 340 + rows.length * 62 + (notes ? 170 : 0) + 70;
+    const orderedPhotos = r.kind === 'survey' && Array.isArray(p.photos) ? p.photos : [];
+    const photos = await Promise.all(orderedPhotos.map(async (ph) => {
+      const src = typeof ph === 'string' ? ph : (ph && (ph.src || ph.data || ph.url));
+      return src ? (await loadImg(src)) : null;
+    }));
+    const photoGap = 20, photoH = 320, photoW = (W - 2 * pad - photoGap) / 2;
+    const photoSpace = photos.length ? 68 + Math.ceil(photos.length / 2) * (photoH + photoGap) : 0;
+    const H = 340 + rows.length * 62 + (notes ? 170 : 0) + 70 + photoSpace;
     const cv = document.createElement('canvas');
     cv.width = W;
     cv.height = H;
@@ -1667,6 +1674,29 @@ const CU_FORM_ITEMS = [
       wrapLines(ctx, notes, W - pad * 2).slice(0, 4).forEach((ln) => {
         ctx.fillText(ln, W - pad, y);
         y += 34;
+      });
+    }
+    if (photos.length) {
+      y += 48;
+      ctx.textAlign = 'right'; ctx.fillStyle = IMG_BLUE; ctx.font = '800 32px ' + IMG_FONT;
+      ctx.fillText('الصور', W - pad, y);
+      y += 20;
+      photos.forEach((im, i) => {
+        const x = W - pad - photoW - (i % 2) * (photoW + photoGap);
+        const top = y + Math.floor(i / 2) * (photoH + photoGap);
+        ctx.fillStyle = '#f0f4f8'; ctx.fillRect(x, top, photoW, photoH);
+        if (im) {
+          const scale = Math.min(photoW / im.width, photoH / im.height);
+          const iw = im.width * scale, ih = im.height * scale;
+          ctx.drawImage(im, x + (photoW - iw) / 2, top + (photoH - ih) / 2, iw, ih);
+        } else {
+          ctx.fillStyle = IMG_MUTED; ctx.font = '600 25px ' + IMG_FONT; ctx.textAlign = 'center';
+          ctx.fillText('الصورة مش متاحة', x + photoW / 2, top + photoH / 2);
+        }
+        ctx.fillStyle = IMG_BLUE; ctx.beginPath(); ctx.arc(x + photoW - 29, top + 29, 20, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = '800 24px ' + IMG_FONT; ctx.textAlign = 'center';
+        const baseline = ctx.textBaseline; ctx.textBaseline = 'middle';
+        ctx.fillText(toAr(i + 1), x + photoW - 29, top + 29); ctx.textBaseline = baseline;
       });
     }
     cvFooter(ctx, W, H);
@@ -2399,7 +2429,8 @@ const CU_FORM_ITEMS = [
       '<button class="btn btn-ghost btn-wide" id="nwGalPhoto" type="button">🖼 اختار من الجاليري</button>' +
       '<input type="file" id="nwFilePhotos" accept="image/*" multiple class="hidden">' +
       '<input type="file" id="nwFileCam" accept="image/*" capture="environment" class="hidden">' +
-      '<div id="nwPhotos" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px"></div>' +
+      '<div class="hint hidden" id="nwPhotoOrderHint">دوس مطوّل على الصورة واسحبها علشان تغيّر ترتيبها</div>' +
+      '<div id="nwPhotos"></div><div class="sr-photo-order" id="nwPhotoOrderStatus" aria-live="polite"></div>' +
       '<div class="hint" id="nwPhotoEmpty">مفيش صور لسه — اضغط «إضافة صورة»</div></div>';
     return h;
   }
@@ -2515,13 +2546,92 @@ const CU_FORM_ITEMS = [
     bindVoice();
   }
 
+  let cancelPhotoDrag = null;
+  function moveDraftPhoto(from, to, restoreFocus) {
+    const list = state.newPhotos || [];
+    if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return;
+    const photo = list.splice(from, 1)[0];
+    list.splice(to, 0, photo);
+    paintPhotos();
+    const status = $('#nwPhotoOrderStatus');
+    if (status) status.textContent = 'الصورة بقت رقم ' + toAr(to + 1);
+    if (restoreFocus) $('#nwPhotos [data-photo-grip="' + to + '"]')?.focus();
+  }
+  function bindPhotoSort(grip, box, list) {
+    const from = Number(grip.dataset.photoGrip), tile = grip.closest('[data-photo-pos]');
+    grip.onkeydown = (e) => {
+      const delta = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? 1 : 0;
+      if (!delta) return;
+      e.preventDefault(); moveDraftPhoto(from, from + delta, true);
+    };
+    grip.oncontextmenu = (e) => e.preventDefault();
+    grip.onpointerdown = (e) => {
+      if (!e.isPrimary || e.button !== 0 || cancelPhotoDrag || list.length < 2) return;
+      const id = e.pointerId, x0 = e.clientX, y0 = e.clientY;
+      let active = false, target = null, ghost = null, timer;
+      function cleanup() {
+        clearTimeout(timer);
+        tile.classList.remove('photo-held');
+        if (target) target.classList.remove('photo-target');
+        if (ghost) ghost.remove();
+        grip.removeEventListener('pointermove', move);
+        grip.removeEventListener('pointerup', finish);
+        grip.removeEventListener('pointercancel', cancel);
+        grip.removeEventListener('lostpointercapture', cancel);
+        window.removeEventListener('blur', cancel);
+        try { if (grip.hasPointerCapture(id)) grip.releasePointerCapture(id); } catch (err) { /* no capture */ }
+        cancelPhotoDrag = null;
+      }
+      function cancel(ev) { if (!ev || ev.pointerId == null || ev.pointerId === id) cleanup(); }
+      function aim(x, y) {
+        const hit = document.elementFromPoint(x, y)?.closest('[data-photo-pos]');
+        const next = hit && box.contains(hit) && hit !== tile ? hit : null;
+        if (next !== target) {
+          if (target) target.classList.remove('photo-target');
+          target = next;
+          if (target) target.classList.add('photo-target');
+        }
+        if (ghost) ghost.style.transform = 'translate3d(' + (x - 38) + 'px,' + (y - 56) + 'px,0)';
+      }
+      function move(ev) {
+        if (ev.pointerId !== id) return;
+        if (!active) {
+          if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 11) cleanup();
+          return;
+        }
+        aim(ev.clientX, ev.clientY);
+      }
+      function finish(ev) {
+        if (ev.pointerId !== id) return;
+        if (active) aim(ev.clientX, ev.clientY);
+        const to = active && target ? Number(target.dataset.photoPos) : -1;
+        cleanup();
+        if (to >= 0 && state.newPhotos === list && box.isConnected) moveDraftPhoto(from, to, false);
+      }
+      cancelPhotoDrag = cleanup;
+      try { grip.setPointerCapture(id); } catch (err) { cleanup(); return; }
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', finish);
+      grip.addEventListener('pointercancel', cancel);
+      grip.addEventListener('lostpointercapture', cancel);
+      window.addEventListener('blur', cancel);
+      timer = setTimeout(() => {
+        if (!grip.isConnected || state.newPhotos !== list) { cleanup(); return; }
+        active = true;
+        tile.classList.add('photo-held');
+        ghost = tile.querySelector('img').cloneNode(false); ghost.className = 'photo-ghost'; ghost.setAttribute('aria-hidden','true');
+        document.body.appendChild(ghost); aim(x0, y0);
+      }, e.pointerType === 'mouse' ? 120 : 300);
+    };
+  }
   function paintPhotos() {
     const box = $('#nwPhotos');
     if (!box) return;
     const list = state.newPhotos || [];
+    if (cancelPhotoDrag) cancelPhotoDrag();
     box.innerHTML = list.map((p, i) =>
-      '<div style="position:relative">' +
-        '<img src="' + p.src + '" alt="" style="width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">' +
+      '<div class="photo-tile" data-photo-pos="' + i + '">' +
+        '<button type="button" class="photo-grip" data-photo-grip="' + i + '" aria-label="ترتيب صورة ' + toAr(i + 1) + '" aria-describedby="nwPhotoOrderHint"><img draggable="false" src="' + esc(p.src) + '" alt=""><span class="photo-grip-icon" aria-hidden="true">⠿</span></button>' +
         '<button type="button" data-del="' + i + '" style="position:absolute;top:-6px;left:-6px;width:24px;height:24px;border-radius:50%;border:0;background:#d33;color:#fff;font-weight:700">✕</button>' +
         '<span class="ph-num">' + toAr(i + 1) + '</span>' +
         '<button type="button" data-draw="' + i + '" style="position:absolute;bottom:-4px;right:-4px;padding:2px 8px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:11px;font-weight:700;color:var(--blue-d)">رسم</button>' +
@@ -2530,6 +2640,8 @@ const CU_FORM_ITEMS = [
     if (cnt) cnt.textContent = toAr(list.length) + ' صورة';
     const emp = $('#nwPhotoEmpty');
     if (emp) emp.classList.toggle('hidden', list.length > 0);
+    $('#nwPhotoOrderHint')?.classList.toggle('hidden', list.length < 2);
+    $$('#nwPhotos [data-photo-grip]').forEach(grip => bindPhotoSort(grip, box, list));
     $$('#nwPhotos [data-del]').forEach((b) => {
       b.onclick = () => { state.newPhotos.splice(+b.getAttribute('data-del'), 1); paintPhotos(); };
     });
@@ -4570,7 +4682,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '56';
+  const APP_VERSION = '57';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');

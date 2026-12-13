@@ -217,3 +217,16 @@ body,.screen,.list,.hub,.tabs{background:#ffffff}
 .off-bar{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:70;background:#b45309;color:#fff;font-size:13px;font-weight:800;text-align:center;padding:10px 14px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 .off-bar.syncing{background:#1c56a8}
 .chip-synced{display:inline-block;margin-inline-start:6px;font-size:11px;font-weight:800;color:#0f766e;background:#ccfbf1;border-radius:8px;padding:1px 6px}
+
+/* ترتيب صور السجل: السحب من الصورة، والأزرار منفصلة */
+#nwPhotos{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+#nwPhotoOrderHint{margin-top:10px}
+.photo-tile{position:relative;border-radius:10px}
+.photo-grip{position:relative;display:block;width:84px;height:84px;touch-action:none;cursor:grab;user-select:none;-webkit-touch-callout:none;border-radius:10px}
+.photo-grip img{display:block;width:100%;height:100%;object-fit:cover;border-radius:10px;border:1px solid var(--line);pointer-events:none}
+.photo-grip-icon{position:absolute;inset:auto auto 0 0;background:#153f72;color:#fff;border-radius:0 8px 0 10px;line-height:20px;width:19px;font-size:15px;pointer-events:none}
+.photo-tile .ph-num{pointer-events:none}
+.photo-tile.photo-held{opacity:.44;outline:2px dashed #0b60bc}
+.photo-tile.photo-target{outline:3px solid #0b60bc;outline-offset:2px}
+.photo-ghost{position:fixed;top:0;left:0;z-index:1000;pointer-events:none;width:76px;height:76px;object-fit:cover;border-radius:9px;border:2px solid #fff;box-shadow:0 4px 14px #09255488}
+.sr-photo-order{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

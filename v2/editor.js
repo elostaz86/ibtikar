@@ -11,8 +11,8 @@
     im.onerror = () => rej(new Error('src-error'));
     im.src = src;
   });
-  const CSS = '/* ---------- editor ---------- */\n.editor {position:fixed;inset:0;background:#0a1220;z-index:50;display:flex;flex-direction:column}\n.ed-top {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#0a1220;color:#fff}\n.ed-top .t {font-weight:800;font-size:15px;opacity:.9}\n.ed-btn {min-height:40px;padding:0 14px;border-radius:11px;background:rgba(255,255,255,.12);color:#fff;font-weight:800;font-size:14px}\n.ed-btn.save {background:#1f9d55}\n.ed-stage {flex:1;min-height:0;position:relative;overflow:hidden;display:grid;place-items:center;touch-action:none}\n.ed-stage canvas {position:absolute;margin:auto;inset:0}\n.ed-nav {display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 10px;background:#0a1220;color:#fff;font-size:13px}\n.ed-nav button:disabled {opacity:.35}\n.ed-tools {display:grid;grid-template-columns:repeat(4,1fr);gap:7px;padding:8px 10px 6px;background:#0e182a}\n.tool {\n  min-height:52px;border-radius:13px;background:rgba(255,255,255,.09);color:#fff;\n  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;\n  font-weight:800;font-size:11.5px;border:2px solid transparent;padding:5px 2px;line-height:1.2;\n}\n.tool .sw {width:18px;height:18px;border-radius:6px;display:block}\n.tool svg {display:block}\n.tool.on {border-color:#fff;background:rgba(255,255,255,.18)}\n.tool-mini {font-size:11.5px}\n.ed-colors {display:flex;gap:6px;justify-content:center;align-items:center;padding:2px 10px calc(10px + env(safe-area-inset-bottom));background:#0e182a;overflow-x:auto}\n.ed-colors .chip {width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.35)}\n.ed-colors .chip.on {border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.35)}\n.ed-colors .wlbl {color:#cfe0f8;font-size:11px;font-weight:700;flex:0 0 auto}\n.chip-w {min-width:40px;flex:0 0 auto;height:34px;border-radius:10px;background:rgba(255,255,255,.1);color:#fff;font-size:12px;font-weight:800;border:2px solid transparent;padding:0 4px}\n.chip-w.on {border-color:#fff;background:rgba(255,255,255,.2)}\n/* ---------- export sheet ---------- */\n.sheet-wrap {position:fixed;inset:0;background:rgba(10,18,32,.45);z-index:80;display:flex;align-items:flex-end}\n\n/* ---------- text dialog ---------- */\n.icon-grid {display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}\n.icon-grid .ic-card {background:#f7f9fd;border:1.5px solid var(--line);border-radius:14px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:800;font-size:13px;color:var(--blue-d)}\n.icon-grid .ic-card canvas {width:84px;height:84px;display:block}\n.icon-grid .ic-card:active {background:#eef5ff}\n.txtdlg {position:fixed;inset:0;z-index:70;background:rgba(10,18,32,.62);display:flex;align-items:center;justify-content:center;padding:18px}\n.txtbox {background:#fff;border-radius:18px;padding:16px;width:100%;max-width:380px}\n.txtbox h4 {margin:0 0 8px;font-size:16px;color:#123c78;font-weight:900}\n.txtbox textarea {width:100%;min-height:84px;border:1.5px solid #dbe3ef;border-radius:12px;padding:10px;font-size:16px;margin-bottom:10px;outline:none}\n.txtbox .row {display:flex;gap:8px}\n.editor.hidden,.sheet-wrap.hidden,.txtdlg.hidden{display:none!important}\n.editor{display:flex}\n';
-  const HTML = '<div class="editor hidden" id="editor">\n  <div class="ed-top">\n    <button class="ed-btn" id="edCancel">إلغاء</button>\n    <span class="t" id="edTitle">صورة</span>\n    <button class="ed-btn save" id="edSave">تم</button>\n  </div>\n  <div class="ed-stage" id="edStage"><canvas id="edCanvas"></canvas></div>\n  <div class="ed-nav hidden" id="edNav"><button class="ed-btn" id="edPrev" type="button">السابق</button><span id="edPosition" aria-live="polite"></span><button class="ed-btn" id="edNext" type="button">التالي</button></div>\n  <div class="ed-tools">\n    <button class="tool" data-tool="select"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 3l14 10-7 1-3 7z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>تحديد</button>\n    <button class="tool on" data-tool="arrow" data-color="green"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20L17 7" stroke="#22c55e" stroke-width="3.2" stroke-linecap="round"/><path d="M10 6h8v8" fill="none" stroke="#22c55e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>مسار إيرث</button>\n    <button class="tool" data-tool="arrow" data-color="blue"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20L17 7" stroke="#3b82f6" stroke-width="3.2" stroke-linecap="round"/><path d="M10 6h8v8" fill="none" stroke="#3b82f6" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>مسار داتا</button>\n    <button class="tool" data-tool="line"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20l4.2-1 9.6-9.6-3.2-3.2L5 15.8 4 20z" fill="#f87171" stroke="#f87171" stroke-width="1.4" stroke-linejoin="round"/></svg>رسم حر</button>\n    <button class="tool" data-tool="rect"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="6.5" width="16" height="11" rx="1.5" fill="none" stroke="#f5c518" stroke-width="2.6"/></svg>مستطيل</button>\n    <button class="tool" data-tool="ellipse"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="#f5c518" stroke-width="2.6"/></svg>دايرة</button>\n    <button class="tool" data-tool="text"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 6h14" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M12 6v13" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>نص</button>\n    <button class="tool" id="edIconsBtn"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.2" fill="none" stroke="#93c5fd" stroke-width="2"/><circle cx="17.2" cy="6.8" r="3.6" fill="none" stroke="#93c5fd" stroke-width="2"/><path d="M6.8 13.5l3.6 7H3.2z" fill="none" stroke="#93c5fd" stroke-width="2" stroke-linejoin="round"/><rect x="14" y="14" width="7" height="7" rx="1.2" fill="none" stroke="#93c5fd" stroke-width="2"/></svg>أيقونات</button>\n    <button class="tool tool-mini" id="edUndo"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 14L4 9l5-5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h9a6 6 0 010 12H8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>تراجع</button>\n    <button class="tool tool-mini" id="edClear"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M9 7V4h6v3" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M6 7l1 13h10l1-13" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg>مسح</button>\n    <button class="tool tool-mini" id="edClearAll"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>مسح الكل</button>\n  </div>\n  <div class="ed-colors" id="edWidth">\n    <span class="wlbl">مقاس</span>\n    <button class="chip-w" data-s="0.5">½″</button>\n    <button class="chip-w" data-s="0.75">¾″</button>\n    <button class="chip-w" data-s="1">١″</button>\n    <button class="chip-w" data-s="1.25">١¼″</button>\n    <button class="chip-w on" data-s="1.5">١½″</button>\n    <button class="chip-w" data-s="2">٢″</button>\n  </div>\n  <div class="ed-colors hidden" id="edColors">\n    <button class="chip on" data-c="#e0342b" style="background:#e0342b"></button>\n    <button class="chip" data-c="#f5c518" style="background:#f5c518"></button>\n    <button class="chip" data-c="#ffffff" style="background:#ffffff"></button>\n    <button class="chip" data-c="#111827" style="background:#111827"></button>\n  </div>\n</div>\n\n<div class="sheet-wrap hidden" id="iconSheet">\n  <div class="sheet">\n    <h3>حط أيقونة</h3>\n    <p class="hint">اختار الأيقونة، وبعدين اسحبها في مكانها، وكبّرها ولفّها من المقابض.</p>\n    <div class="icon-grid" id="iconGrid"></div>\n    <button class="close" id="iconClose">إغلاق</button>\n  </div>\n</div>\n\n<div class="txtdlg hidden" id="txtDlg">\n  <div class="txtbox">\n    <h4>اكتب النص</h4>\n    <textarea id="txtInput" placeholder="مثال: هنا هنتفتح كذا"></textarea>\n    <div class="row">\n      <button class="btn btn-ghost" id="txtCancel">إلغاء</button>\n      <button class="btn btn-primary" id="txtOk">تمام</button>\n    </div>\n  </div>\n</div>';
+  const CSS = '/* ---------- editor ---------- */\n.editor {position:fixed;inset:0;background:#0a1220;z-index:50;display:flex;flex-direction:column}\n.ed-top {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#0a1220;color:#fff}\n.ed-top .t {font-weight:800;font-size:15px;opacity:.9}\n.ed-btn {min-height:40px;padding:0 14px;border-radius:11px;background:rgba(255,255,255,.12);color:#fff;font-weight:800;font-size:14px}\n.ed-btn.save {background:#1f9d55}\n.ed-stage {flex:1;min-height:0;position:relative;overflow:hidden;display:grid;place-items:center;touch-action:none}\n.ed-stage canvas {position:absolute;margin:auto;inset:0}\n.ed-nav {display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 10px;background:#0a1220;color:#fff;font-size:13px}\n.ed-nav button:disabled {opacity:.35}\n.ed-tools {display:grid;grid-template-columns:repeat(4,1fr);gap:7px;padding:8px 10px 6px;background:#0e182a}\n.tool {\n  min-height:52px;border-radius:13px;background:rgba(255,255,255,.09);color:#fff;\n  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;\n  font-weight:800;font-size:11.5px;border:2px solid transparent;padding:5px 2px;line-height:1.2;\n}\n.tool .sw {width:18px;height:18px;border-radius:6px;display:block}\n.tool svg {display:block}\n.tool.on {border-color:#fff;background:rgba(255,255,255,.18)}\n.tool-mini {font-size:11.5px}\n.ed-colors {display:flex;gap:6px;justify-content:center;align-items:center;padding:2px 10px calc(10px + env(safe-area-inset-bottom));background:#0e182a;overflow-x:auto}\n.ed-colors .chip {min-height:35px;padding:2px 6px;display:flex;align-items:center;gap:4px;justify-content:center;font-size:11px;font-weight:800;color:#fff;background:#263449;white-space:nowrap;border-radius:8px;border:2px solid rgba(255,255,255,.35)}\n.ed-colors .chip span {display:block;width:14px;height:14px;border-radius:50%;background:var(--chip-color);border:1px solid #fff8}\n@media(max-width:350px){.ed-colors .chip{padding:2px 3px;font-size:10px;gap:3px}}\n.ed-colors .chip.on {border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.35)}\n.ed-colors .wlbl {color:#cfe0f8;font-size:11px;font-weight:700;flex:0 0 auto}\n.chip-w {min-width:40px;flex:0 0 auto;height:34px;border-radius:10px;background:rgba(255,255,255,.1);color:#fff;font-size:12px;font-weight:800;border:2px solid transparent;padding:0 4px}\n.chip-w.on {border-color:#fff;background:rgba(255,255,255,.2)}\n/* ---------- export sheet ---------- */\n.sheet-wrap {position:fixed;inset:0;background:rgba(10,18,32,.45);z-index:80;display:flex;align-items:flex-end}\n\n/* ---------- text dialog ---------- */\n.icon-grid {display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}\n.icon-grid .ic-card {background:#f7f9fd;border:1.5px solid var(--line);border-radius:14px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:800;font-size:13px;color:var(--blue-d)}\n.icon-grid .ic-card canvas {width:84px;height:84px;display:block}\n.icon-grid .ic-card:active {background:#eef5ff}\n.txtdlg {position:fixed;inset:0;z-index:70;background:rgba(10,18,32,.62);display:flex;align-items:center;justify-content:center;padding:18px}\n.txtbox {background:#fff;border-radius:18px;padding:16px;width:100%;max-width:380px}\n.txtbox h4 {margin:0 0 8px;font-size:16px;color:#123c78;font-weight:900}\n.txtbox textarea {width:100%;min-height:84px;border:1.5px solid #dbe3ef;border-radius:12px;padding:10px;font-size:16px;margin-bottom:10px;outline:none}\n.txtbox .row {display:flex;gap:8px}\n.editor.hidden,.sheet-wrap.hidden,.txtdlg.hidden{display:none!important}\n.editor{display:flex}\n';
+  const HTML = '<div class="editor hidden" id="editor">\n  <div class="ed-top">\n    <button class="ed-btn" id="edCancel">إلغاء</button>\n    <span class="t" id="edTitle">صورة</span>\n    <button class="ed-btn save" id="edSave">تم</button>\n  </div>\n  <div class="ed-stage" id="edStage"><canvas id="edCanvas"></canvas></div>\n  <div class="ed-nav hidden" id="edNav"><button class="ed-btn" id="edPrev" type="button">السابق</button><span id="edPosition" aria-live="polite"></span><button class="ed-btn" id="edNext" type="button">التالي</button></div>\n  <div class="ed-tools">\n    <button class="tool" data-tool="select"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 3l14 10-7 1-3 7z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>تحديد</button>\n    <button class="tool on" data-tool="arrow" data-color="green"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20L17 7" stroke="#22c55e" stroke-width="3.2" stroke-linecap="round"/><path d="M10 6h8v8" fill="none" stroke="#22c55e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>مسار إيرث</button>\n    <button class="tool" data-tool="arrow" data-color="blue"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20L17 7" stroke="#3b82f6" stroke-width="3.2" stroke-linecap="round"/><path d="M10 6h8v8" fill="none" stroke="#3b82f6" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>مسار داتا</button>\n    <button class="tool" data-tool="line"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20l4.2-1 9.6-9.6-3.2-3.2L5 15.8 4 20z" fill="#f87171" stroke="#f87171" stroke-width="1.4" stroke-linejoin="round"/></svg>رسم حر</button>\n    <button class="tool" data-tool="rect"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="6.5" width="16" height="11" rx="1.5" fill="none" stroke="#f5c518" stroke-width="2.6"/></svg>مستطيل</button>\n    <button class="tool" data-tool="ellipse"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="#f5c518" stroke-width="2.6"/></svg>دايرة</button>\n    <button class="tool" data-tool="text"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 6h14" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M12 6v13" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>نص</button>\n    <button class="tool" id="edIconsBtn"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.2" fill="none" stroke="#93c5fd" stroke-width="2"/><circle cx="17.2" cy="6.8" r="3.6" fill="none" stroke="#93c5fd" stroke-width="2"/><path d="M6.8 13.5l3.6 7H3.2z" fill="none" stroke="#93c5fd" stroke-width="2" stroke-linejoin="round"/><rect x="14" y="14" width="7" height="7" rx="1.2" fill="none" stroke="#93c5fd" stroke-width="2"/></svg>أيقونات</button>\n    <button class="tool tool-mini" id="edUndo"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 14L4 9l5-5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h9a6 6 0 010 12H8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>تراجع</button>\n    <button class="tool tool-mini" id="edClear"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M9 7V4h6v3" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M6 7l1 13h10l1-13" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg>مسح</button>\n    <button class="tool tool-mini" id="edClearAll"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>مسح الكل</button>\n  </div>\n  <div class="ed-colors" id="edWidth">\n    <span class="wlbl">مقاس</span>\n    <button class="chip-w" data-s="0.5">½″</button>\n    <button class="chip-w" data-s="0.75">¾″</button>\n    <button class="chip-w" data-s="1">١″</button>\n    <button class="chip-w" data-s="1.25">١¼″</button>\n    <button class="chip-w on" data-s="1.5">١½″</button>\n    <button class="chip-w" data-s="2">٢″</button>\n  </div>\n  <div class="ed-colors hidden" id="edColors">\n    <button type="button" class="chip" data-c="green" aria-label="إيرث أخضر"><span></span>إيرث أخضر</button>\n    <button type="button" class="chip" data-c="blue" aria-label="داتا أزرق"><span></span>داتا أزرق</button>\n    <button type="button" class="chip" data-c="#e0342b" aria-label="أحمر"><span></span>أحمر</button>\n    <button type="button" class="chip" data-c="#f5c518" aria-label="أصفر"><span></span>أصفر</button>\n  </div>\n</div>\n\n<div class="sheet-wrap hidden" id="iconSheet">\n  <div class="sheet">\n    <h3>حط أيقونة</h3>\n    <p class="hint">اختار الأيقونة، وبعدين اسحبها في مكانها، وكبّرها ولفّها من المقابض.</p>\n    <div class="icon-grid" id="iconGrid"></div>\n    <button class="close" id="iconClose">إغلاق</button>\n  </div>\n</div>\n\n<div class="txtdlg hidden" id="txtDlg">\n  <div class="txtbox">\n    <h4>اكتب النص</h4>\n    <textarea id="txtInput" placeholder="مثال: هنا هنتفتح كذا"></textarea>\n    <div class="row">\n      <button class="btn btn-ghost" id="txtCancel">إلغاء</button>\n      <button class="btn btn-primary" id="txtOk">تمام</button>\n    </div>\n  </div>\n</div>';
   function ensureDom() {
     if (document.getElementById('editor')) return;
     const st = document.createElement('style');
@@ -45,7 +45,6 @@ function preloadIcons(){
   });
 }
 
-const DRAW_COLORS = ["#e0342b", "#f5c518", "#ffffff", "#111827"];
 function colorOf(c){ return c === "green" ? PATH_GREEN : c === "blue" ? PATH_BLUE : (c || PATH_GREEN); }
 
 function hexA(hex, a){
@@ -400,7 +399,7 @@ async function makeThumb(p, idx){
 
 /* =====================  المحرر  ===================== */
 const ptrs = new Map();
-const ed = {idx:-1, img:null, marks:[], tool:"arrow", color:"green", drawColor:"#e0342b", pipeSize:1.5, pinch:null,
+const ed = {idx:-1, img:null, marks:[], tool:"arrow", color:"green", pipeSize:1.5, pinch:null,
             view:{scale:1,dx:0,dy:0,w:1,h:1,dpr:1}, drag:null, sel:-1, dirty:false, textAt:null};
 
 
@@ -552,11 +551,11 @@ function setToolUI(){
   document.querySelectorAll(".ed-tools .tool[data-tool]").forEach(b => {
     const t = b.getAttribute("data-tool");
     const c = b.getAttribute("data-color");
-    const on = (ed.tool === t) && ((t !== "arrow" && t !== "tag") || c === ed.color);
+    const on = (ed.tool === t) && (!c || c === ed.color || (t === "arrow" && ed.color !== "green" && ed.color !== "blue" && c === ed.routeShortcut));
     b.classList.toggle("on", on);
     b.setAttribute("aria-pressed", String(on));
   });
-  const showColors = (ed.tool === "line" || ed.tool === "rect" || ed.tool === "ellipse" || ed.tool === "text");
+  const showColors = ed.tool !== "select";
   $("edColors").classList.toggle("hidden", !showColors);
   const selMark = ed.sel >= 0 ? ed.marks[ed.sel] : null;
   const showWidth = (ed.tool === "arrow") || !!(selMark && selMark.t === "arrow");
@@ -566,7 +565,9 @@ function setToolUI(){
     ch.classList.toggle("on", Math.abs(parseFloat(ch.getAttribute("data-s")) - curS) < 0.01);
   });
   document.querySelectorAll("#edColors .chip").forEach(ch => {
-    ch.classList.toggle("on", ch.getAttribute("data-c") === ed.drawColor);
+    const c = ch.getAttribute("data-c"), on = c === ed.color;
+    ch.style.setProperty("--chip-color", colorOf(c));
+    ch.classList.toggle("on", on); ch.setAttribute("aria-pressed", String(on));
   });
 }
 
@@ -713,14 +714,14 @@ function bindEditor(){
       d.preview = {t:"arrow", c:ed.color, pts:[[d.x1, d.y1], [p.x, p.y]], "in":ed.pipeSize};
     } else if(d.mode === "rect"){
       d.x2 = p.x; d.y2 = p.y;
-      d.preview = {t:"rect", c:ed.drawColor, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2};
+      d.preview = {t:"rect", c:ed.color, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2};
     } else if(d.mode === "ellipse"){
       d.x2 = p.x; d.y2 = p.y;
-      d.preview = {t:"ellipse", c:ed.drawColor, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2};
+      d.preview = {t:"ellipse", c:ed.color, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2};
     } else if(d.mode === "line"){
       const last = d.pts[d.pts.length - 1];
       if(Math.hypot(p.x - last[0], p.y - last[1]) > 0.004) d.pts.push([p.x, p.y]);
-      d.preview = {t:"line", c:ed.drawColor, pts:d.pts};
+      d.preview = {t:"line", c:ed.color, pts:d.pts};
     }
     edDraw();
   });
@@ -740,13 +741,13 @@ function bindEditor(){
       ed.sel = ed.marks.indexOf(d.mark); ed.dirty = true;
       toast("اتعمل كسر — الماسورة بقت متصلة");
     } else if(d.mode === "rect" && d.preview && Math.abs(d.x2 - d.x1) > 0.02 && Math.abs(d.y2 - d.y1) > 0.02){
-      ed.marks.push({t:"rect", c:ed.drawColor, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2});
+      ed.marks.push({t:"rect", c:ed.color, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2});
       ed.dirty = true;
     } else if(d.mode === "ellipse" && d.preview && Math.abs(d.x2 - d.x1) > 0.02 && Math.abs(d.y2 - d.y1) > 0.02){
-      ed.marks.push({t:"ellipse", c:ed.drawColor, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2});
+      ed.marks.push({t:"ellipse", c:ed.color, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2});
       ed.dirty = true;
     } else if(d.mode === "line" && d.pts && d.pts.length > 2){
-      ed.marks.push({t:"line", c:ed.drawColor, pts:d.pts});
+      ed.marks.push({t:"line", c:ed.color, pts:d.pts});
       ed.dirty = true;
     } else if(d.mode === "handle" || d.mode === "move"){
       ed.dirty = true;
@@ -761,13 +762,13 @@ function bindEditor(){
       ed.drag = null; ed.pinch = null; ptrs.clear();
       ed.tool = b.getAttribute("data-tool");
       const c = b.getAttribute("data-color");
-      if(c) ed.color = c;
+      if(c) { ed.color = c; if(ed.tool === "arrow") ed.routeShortcut = c; }
       ed.sel = -1;
       setToolUI(); edDraw();
     });
   });
   document.querySelectorAll("#edColors .chip").forEach(ch => {
-    ch.addEventListener("click", () => { ed.drawColor = ch.getAttribute("data-c"); setToolUI(); });
+    ch.addEventListener("click", () => { ed.color = ch.getAttribute("data-c"); setToolUI(); });
   });
   document.querySelectorAll("#edWidth .chip-w").forEach(ch => {
     ch.addEventListener("click", () => {
@@ -781,7 +782,7 @@ function bindEditor(){
     const v = $("txtInput").value.trim();
     $("txtDlg").classList.add("hidden");
     if(v && ed.textAt){
-      ed.marks.push({t:"text", c:ed.drawColor, x:ed.textAt.x, y:ed.textAt.y, s:v, size:0.045});
+      ed.marks.push({t:"text", c:ed.color, x:ed.textAt.x, y:ed.textAt.y, s:v, size:0.045});
       ed.dirty = true; edDraw();
     }
     ed.textAt = null;
@@ -868,7 +869,7 @@ function openIconSheet(){
   async function loadEditorPhoto(item){
     ed.busy = true; ed.img = null; ed.drag = null; ed.pinch = null;
     ed.sel = -1; ed.dirty = false; ptrs.clear();
-    ed.tool = "arrow"; ed.color = "green"; ed.drawColor = "#e0342b";
+    ed.tool = "arrow"; ed.color = "green"; ed.routeShortcut = "green";
     ed.marks = clone(item.marks || []);
     $("edCanvas").style.visibility = "hidden";
     setToolUI(); paintNav();
