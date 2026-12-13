@@ -1618,12 +1618,12 @@ const CU_FORM_ITEMS = [
     }
 
     const orderedPhotos = r.kind === 'survey' && Array.isArray(p.photos) ? p.photos : [];
-    const photos = await Promise.all(orderedPhotos.map(async (ph) => {
-      const src = typeof ph === 'string' ? ph : (ph && (ph.src || ph.data || ph.url));
-      return src ? (await loadImg(src)) : null;
-    }));
-    const photoGap = 20, photoH = 320, photoW = (W - 2 * pad - photoGap) / 2;
-    const photoSpace = photos.length ? 68 + Math.ceil(photos.length / 2) * (photoH + photoGap) : 0;
+    const nPhotos = orderedPhotos.length;
+    const photoGap = 20;
+    /* كل ما الصور تزيد، البلاطة تصغر — عشان الورقة تفضل في حدود الكانفس على الموبايل */
+    const photoH = nPhotos > 60 ? 150 : nPhotos > 30 ? 200 : nPhotos > 16 ? 260 : 320;
+    const photoW = (W - 2 * pad - photoGap) / 2;
+    const photoSpace = nPhotos ? 68 + Math.ceil(nPhotos / 2) * (photoH + photoGap) : 0;
     const H = 340 + rows.length * 62 + (notes ? 170 : 0) + 70 + photoSpace;
     const cv = document.createElement('canvas');
     cv.width = W;
@@ -1676,12 +1676,16 @@ const CU_FORM_ITEMS = [
         y += 34;
       });
     }
-    if (photos.length) {
+    if (nPhotos) {
       y += 48;
       ctx.textAlign = 'right'; ctx.fillStyle = IMG_BLUE; ctx.font = '800 32px ' + IMG_FONT;
       ctx.fillText('الصور', W - pad, y);
       y += 20;
-      photos.forEach((im, i) => {
+      /* صورة ورا صورة: بنفكّ صورة واحدة كل مرة بدل ما نفكّهم كلهم في الذاكرة */
+      for (let i = 0; i < nPhotos; i++) {
+        const ph = orderedPhotos[i];
+        const src = typeof ph === 'string' ? ph : (ph && (ph.src || ph.data || ph.url));
+        const im = src ? await loadImg(src) : null;
         const x = W - pad - photoW - (i % 2) * (photoW + photoGap);
         const top = y + Math.floor(i / 2) * (photoH + photoGap);
         ctx.fillStyle = '#f0f4f8'; ctx.fillRect(x, top, photoW, photoH);
@@ -1697,7 +1701,7 @@ const CU_FORM_ITEMS = [
         ctx.fillStyle = '#fff'; ctx.font = '800 24px ' + IMG_FONT; ctx.textAlign = 'center';
         const baseline = ctx.textBaseline; ctx.textBaseline = 'middle';
         ctx.fillText(toAr(i + 1), x + photoW - 29, top + 29); ctx.textBaseline = baseline;
-      });
+      }
     }
     cvFooter(ctx, W, H);
     return cv;
@@ -2670,6 +2674,9 @@ const CU_FORM_ITEMS = [
   const PH_TARGET_KB = 350;
   const PH_MIN_KB = 150;
   const PH_QUALITY = 0.72;
+  const MAX_PHOTOS = 100;
+  const PH_RETRY_SIDE = 1200;
+  const PH_RETRY_KB = 180;
 
   function phAutoOn() {
     return !state.user || state.user.imgAuto == null ? true : !!Number(state.user.imgAuto);
@@ -2785,21 +2792,22 @@ const CU_FORM_ITEMS = [
     return { c, ctx, w, h };
   }
   function kbOf(dataUrl) { return Math.round((dataUrl.length - 23) * 3 / 4 / 1024); }
-  function encodeToTarget(c, q0) {
+  function encodeToTarget(c, q0, targetKb, minKb) {
+    const tgt = targetKb || PH_TARGET_KB, lo = minKb || PH_MIN_KB;
     let q = q0;
     let out = c.toDataURL('image/jpeg', q);
     let kb = kbOf(out);
     let guard = 0;
-    while (kb > PH_TARGET_KB && guard < 8) {
+    while (kb > tgt && guard < 8) {
       guard++;
       q = Math.max(0.45, q - 0.07);
       out = c.toDataURL('image/jpeg', q);
       kb = kbOf(out);
       if (q <= 0.45) break;
     }
-    if (kb < PH_MIN_KB && q < 0.9) {
+    if (kb < lo && q < 0.9) {
       const better = c.toDataURL('image/jpeg', Math.min(0.9, q + 0.12));
-      if (kbOf(better) <= PH_TARGET_KB) { out = better; kb = kbOf(out); }
+      if (kbOf(better) <= tgt) { out = better; kb = kbOf(out); }
     }
     return { out, kb, q };
   }
@@ -2816,6 +2824,21 @@ const CU_FORM_ITEMS = [
     });
     const s = drawScaled(im, PH_MAX_SIDE);
     return encodeToTarget(s.c, PH_QUALITY).out;
+  }
+  async function reencodeSmall(src) {
+    const im = await new Promise((res, rej) => {
+      const i = new Image();
+      i.onload = () => res(i);
+      i.onerror = () => rej(new Error('src-error'));
+      i.src = src;
+    });
+    const s = drawScaled(im, PH_RETRY_SIDE);
+    return encodeToTarget(s.c, 0.6, PH_RETRY_KB, 90).out;
+  }
+  function isTooLargeError(e) {
+    const st = Number(e && e.status);
+    if (st === 413 || st === 422) return true;
+    return /too large|payload|entity|حجم|كبير/i.test(String((e && e.message) || ''));
   }
   async function processPhoto(file) {
     const im = await loadImageFile(file);
@@ -2848,8 +2871,8 @@ const CU_FORM_ITEMS = [
       const editor = window.ServefyEditor, photos = state.newPhotos;
       if (!files.length || cam.disabled || gal.disabled) return;
       if (!editor || !editor.openBatch) { toast('محرر الرسم مش محمّل'); return; }
-      const pending = files.slice(0, Math.max(0, 6 - photos.length));
-      if (pending.length < files.length) toast('٦ صور بالكتير في السجل الواحد');
+      const pending = files.slice(0, Math.max(0, MAX_PHOTOS - photos.length));
+      if (pending.length < files.length) toast('الحد الأقصى ' + toAr(MAX_PHOTOS) + ' صورة في السجل الواحد');
       if (!pending.length) return;
       const save = $('#nwSave'), exp = $('#nwExport');
       const controls = [cam, gal, save, exp].filter(Boolean);
@@ -3191,7 +3214,22 @@ const CU_FORM_ITEMS = [
     if (editId) { try { payload.id = (state.editRec && state.editRec.payload && state.editRec.payload.id) || payload.id; } catch (e) {} }
     btn.disabled = true;
     try {
-      const d = await api('/api/records', { method: 'POST', body: { kind: k, id: editId || payload.id, date: recDate, ref, title, payload } });
+      const body = { kind: k, id: editId || payload.id, date: recDate, ref, title, payload };
+      let d;
+      try {
+        d = await api('/api/records', { method: 'POST', body });
+      } catch (e0) {
+        /* سجل كبير: بنعيد ضغط الصور مرة واحدة وأصغر، بدل ما السجل كله يضيع */
+        if (k !== 'survey' || !Array.isArray(payload.photos) || !payload.photos.length || !isTooLargeError(e0)) throw e0;
+        toast('السجل كبير — بضغط الصور تاني');
+        const smaller = [];
+        for (const src of payload.photos) {
+          try { smaller.push(await reencodeSmall(src)); } catch (e1) { smaller.push(src); }
+        }
+        payload.photos = smaller;
+        payload.photos_shrunk = 1;
+        d = await api('/api/records', { method: 'POST', body });
+      }
       state.editId = null;
       state.editRec = null;
       toast(editId ? 'اتحدّث السجل' : (k === 'timesheet' ? 'اليوم اتحفظ' : (k === 'custody' ? 'التصفية اتحفظت' : 'اتحفظ السجل')));
@@ -4682,7 +4720,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '58';
+  const APP_VERSION = '59';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
