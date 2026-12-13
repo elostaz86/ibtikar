@@ -3303,11 +3303,11 @@ const CU_FORM_ITEMS = [
     const photos = Array.isArray(p.photos) ? p.photos : [];
     if (photos.length) {
       out += '<div class="sheet"><h3>الصور (' + photos.length + ')</h3><div style="display:flex;flex-wrap:wrap;gap:8px">' +
-        photos.slice(0, 12).map((ph, i) => {
+        photos.map((ph, i) => {
           const src = typeof ph === 'string' ? ph : (ph && (ph.src || ph.data || ph.url)) || '';
           if (!src) return '';
           return '<div style="position:relative;display:inline-block">'
-            + '<img src="' + esc(src) + '" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">'
+            + '<img loading="lazy" src="' + esc(src) + '" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">'
             + '<span class="ph-num">' + toAr(i + 1) + '</span></div>';
         }).join('') + '</div></div>';
     }
@@ -4720,7 +4720,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '59';
+  const APP_VERSION = '60';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
