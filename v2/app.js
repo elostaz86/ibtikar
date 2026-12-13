@@ -620,10 +620,20 @@
   function renderList(body) {
     body.innerHTML = brandBlock() +
       '<div class="tabs" id="hmTabs"><button class="tab" id="hmBackHub">‹ الأقسام</button></div>' +
-      '<div class="search" style="display:flex;gap:8px">' +
-        '<input id="hmSearch" placeholder="دوّر بالاسم أو رقم الموقع…" style="flex:1" value="' + esc(state.q) + '">' +
-        '<button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>' +
-      '</div>' +
+      (state.kind === 'timesheet'
+        ? '<div class="search" style="display:flex;gap:8px">' +
+            '<input id="hmSearch" placeholder="دوّر بالاسم أو رقم الموقع…" style="flex:1" value="' + esc(state.q) + '">' +
+            '<button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>' +
+          '</div>'
+        : '<div class="search" style="display:flex;gap:6px;align-items:stretch">' +
+            '<select id="hmSearchBy" aria-label="البحث بإيه" style="flex:none;width:auto;' + inpStyle + '">' +
+              [['site', 'رقم الموقع'], ['tech', 'الفني'], ['coord', 'الكوردينيتور'], ['date', 'التاريخ']]
+                .map((o) => '<option value="' + o[0] + '"' + ((state.searchBy || 'site') === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') +
+            '</select>' +
+            '<input id="hmSearch" list="hmSearchList" autocomplete="off" placeholder="' + esc(searchPlaceholder()) + '" style="flex:1" value="' + esc(state.q) + '">' +
+            '<datalist id="hmSearchList"></datalist>' +
+            '<button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>' +
+          '</div>') +
       '<div class="alert-card hidden" id="tsListCard"><b id="tsListHint"></b></div>' +
       (state.kind === 'custody'
         ? '<div id="cuBar" style="margin-bottom:10px">' +
@@ -680,12 +690,29 @@
         exportMonth();
       };
     }
+    const sb = $('#hmSearchBy');
+    if (sb) {
+      sb.onchange = () => {
+        state.searchBy = sb.value;
+        state.q = '';
+        const inp = $('#hmSearch');
+        if (inp) { inp.value = ''; inp.placeholder = searchPlaceholder(); }
+        fillSearchSuggestions();
+        paintRecords();
+      };
+    }
     let tt = null;
     $('#hmSearch').addEventListener('input', (e) => {
       clearTimeout(tt);
       const v = e.target.value.trim();
-      tt = setTimeout(() => { state.q = v; loadRecords(); }, 300);
+      tt = setTimeout(() => {
+        state.q = v;
+        if ($('#hmSearchBy')) paintRecords(); else loadRecords();
+      }, 180);
     });
+    const si = $('#hmSearch');
+    if (si && $('#hmSearchBy')) si.addEventListener('focus', () => fillSearchSuggestions());
+    fillSearchSuggestions();
   }
 
   async function exportCurrent() {
@@ -748,32 +775,80 @@
         list.innerHTML = '<div class="empty">مفيش سجلات هنا لسه.<br>' + hint + '</div>';
         return;
       }
-      const sorted = state.records.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (Number(b.updated_at || 0) - Number(a.updated_at || 0)));
-      if (state.kind === 'timesheet') {
-        list.innerHTML = monthCardsHTML(sorted);
-        bindMonthCards();
-      } else if (state.kind === 'custody') {
-        const from = state.cuFrom || '';
-        const to = state.cuTo || '';
-        const vis = sorted.filter((r) => {
-          const d = String(r.date || '');
-          if (from && d < from) return false;
-          if (to && d > to) return false;
-          return true;
-        });
-        let total = 0;
-        vis.forEach((r) => { total += Number(payloadOf(r).total || 0) || 0; });
-        const totEl = $('#cuTotal');
-        if (totEl) totEl.textContent = 'الإجمالي: ' + money(total);
-        list.innerHTML = vis.length ? vis.map(recordCardHTML).join('') : '<div class="empty">مفيش عهد في الفترة دي.</div>';
-        bindRecordActions();
-      } else {
-        list.innerHTML = sorted.map(recordCardHTML).join('');
-        bindRecordActions();
-      }
+      paintRecords();
     } catch (e) {
       list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
     }
+  }
+
+
+  /* ---------- بحث وفلترة السجلات ---------- */
+  function searchPlaceholder() {
+    const by = state.searchBy || 'site';
+    if (by === 'tech') return 'اسم الفني…';
+    if (by === 'coord') return 'اسم الكوردينيتور…';
+    if (by === 'date') return 'التاريخ…';
+    return 'رقم الموقع…';
+  }
+  function searchFieldValue(r, by) {
+    const p = payloadOf(r) || {};
+    const f = p.f || {};
+    if (by === 'tech') return String(r.p_tech || p.tech_name || r.by_name || '');
+    if (by === 'coord') return String(r.p_coord || p.coord || '');
+    if (by === 'date') return fmtDate(r.date) + ' ' + String(r.date || '');
+    return String(r.p_site || f.site || r.ref || '');
+  }
+  function filteredRecords() {
+    const rows = state.records || [];
+    const q = String(state.q || '').trim().toLowerCase();
+    if (!q) return rows;
+    const by = state.searchBy || 'site';
+    return rows.filter((r) => searchFieldValue(r, by).toLowerCase().indexOf(q) >= 0);
+  }
+  function fillSearchSuggestions() {
+    const dl = $('#hmSearchList');
+    if (!dl) return;
+    const by = state.searchBy || 'site';
+    const seen = {};
+    (state.records || []).forEach((r) => {
+      const v = searchFieldValue(r, by).trim();
+      if (v && !seen[v]) seen[v] = 1;
+    });
+    dl.innerHTML = Object.keys(seen).slice(0, 80).map((v) => '<option value="' + esc(v) + '"></option>').join('');
+  }
+  function paintRecords() {
+    const list = $('#hmList');
+    if (!list) return;
+    const rows = state.kind === 'timesheet' ? (state.records || []) : filteredRecords();
+    if (!rows.length) {
+      list.innerHTML = '<div class="empty">' + (String(state.q || '').trim() ? 'مفيش نتايج للبحث ده.' : 'مفيش سجلات هنا لسه.') + '</div>';
+      return;
+    }
+    const sorted = rows.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (Number(b.updated_at || 0) - Number(a.updated_at || 0)));
+    if (state.kind === 'timesheet') {
+      list.innerHTML = monthCardsHTML(sorted);
+      bindMonthCards();
+      return;
+    }
+    if (state.kind === 'custody') {
+      const from = state.cuFrom || '';
+      const to = state.cuTo || '';
+      const vis = sorted.filter((r) => {
+        const d = String(r.date || '');
+        if (from && d < from) return false;
+        if (to && d > to) return false;
+        return true;
+      });
+      let total = 0;
+      vis.forEach((r) => { total += Number(payloadOf(r).total || 0) || 0; });
+      const totEl = $('#cuTotal');
+      if (totEl) totEl.textContent = 'الإجمالي: ' + money(total);
+      list.innerHTML = vis.length ? vis.map(recordCardHTML).join('') : '<div class="empty">مفيش عهد في الفترة دي.</div>';
+      bindRecordActions();
+      return;
+    }
+    list.innerHTML = sorted.map(recordCardHTML).join('');
+    bindRecordActions();
   }
 
   function recordCardHTML(r) {
@@ -2413,6 +2488,8 @@ const CU_FORM_ITEMS = [
       '<button class="btn btn-soft btn-wide" id="nwAddPhoto" type="button">📷 صوّر دلوقتي</button>' +
       '<div style="height:8px"></div>' +
       '<button class="btn btn-ghost btn-wide" id="nwGalPhoto" type="button">🖼 اختار من الجاليري</button>' +
+      '<div style="height:8px"></div>' +
+      '<button class="btn btn-soft btn-wide" id="nwToolsBtn" type="button">🧰 من مكتبة الأدوات</button>' +
       '<input type="file" id="nwFilePhotos" accept="image/*" multiple class="hidden">' +
       '<input type="file" id="nwFileCam" accept="image/*" capture="environment" class="hidden">' +
       '<div class="hint hidden" id="nwPhotoOrderHint">دوس مطوّل على الصورة واسحبها علشان تغيّر ترتيبها</div>' +
@@ -2651,6 +2728,142 @@ const CU_FORM_ITEMS = [
   }
 
 
+
+  /* ---------- مكتبة الأدوات: الصورة بتتحفظ زي ما هي — نفس الأبعاد والنسبة والشفافية ---------- */
+  const TOOLS_DB = 'servefy-tools', TOOLS_STORE = 'tools';
+  function toolsDbOpen() {
+    return new Promise((res, rej) => {
+      try {
+        const r = indexedDB.open(TOOLS_DB, 1);
+        r.onupgradeneeded = () => { try { r.result.createObjectStore(TOOLS_STORE, { keyPath: 'id' }); } catch (e) { /* موجود */ } };
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      } catch (e) { rej(e); }
+    });
+  }
+  async function toolAll() {
+    try {
+      const db = await toolsDbOpen();
+      return await new Promise((res) => {
+        const out = [];
+        const q = db.transaction(TOOLS_STORE, 'readonly').objectStore(TOOLS_STORE).openCursor();
+        q.onsuccess = () => {
+          const c = q.result;
+          if (c) { out.push(c.value); c.continue(); } else res(out.sort((a, b) => (b.ts || 0) - (a.ts || 0)));
+        };
+        q.onerror = () => res(out);
+      });
+    } catch (e) { return []; }
+  }
+  async function toolPut(item) {
+    try {
+      const db = await toolsDbOpen();
+      await new Promise((res) => {
+        const tx = db.transaction(TOOLS_STORE, 'readwrite');
+        tx.objectStore(TOOLS_STORE).put(item);
+        tx.oncomplete = () => res(); tx.onerror = () => res();
+      });
+      return true;
+    } catch (e) { return false; }
+  }
+  async function toolDelete(id) {
+    try {
+      const db = await toolsDbOpen();
+      await new Promise((res) => {
+        const tx = db.transaction(TOOLS_STORE, 'readwrite');
+        tx.objectStore(TOOLS_STORE).delete(id);
+        tx.oncomplete = () => res(); tx.onerror = () => res();
+      });
+    } catch (e) { /* تجاهل */ }
+  }
+  function fileAsDataUrl(file) {
+    return new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result || ''));
+      fr.onerror = () => rej(fr.error);
+      fr.readAsDataURL(file);
+    });
+  }
+  /* الملف الأصلي بيتخزن زي ما هو: مفيش كانفس ولا تحويل JPEG ولا تصغير — الأبعاد والنسبة والشفافية بتفضل زي الأصل */
+  async function toolAddFiles(files) {
+    const list = Array.from(files || []);
+    let n = 0;
+    for (const f of list) {
+      try {
+        if (!/^image\//.test(String(f.type || ''))) continue;
+        const src = await fileAsDataUrl(f);
+        if (!src) continue;
+        const im = await loadImg(src);
+        const w = im ? (im.naturalWidth || im.width || 0) : 0;
+        const h = im ? (im.naturalHeight || im.height || 0) : 0;
+        const name = String(f.name || '').replace(/\.[^.]+$/, '').trim() || 'أداة';
+        const ok = await toolPut({
+          id: 'tool-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
+          name: name, src: src, mime: String(f.type || ''), w: w, h: h, bytes: Number(f.size || 0), ts: Date.now(),
+        });
+        if (ok) n++;
+      } catch (e) { /* تجاهل الملف ده */ }
+    }
+    return n;
+  }
+  function toolModalClose() { const old = document.getElementById('toolLib'); if (old) old.remove(); }
+  async function openToolLibrary(onPick) {
+    const items = await toolAll();
+    toolModalClose();
+    const el = document.createElement('div');
+    el.id = 'toolLib';
+    el.className = 'tlv';
+    el.innerHTML =
+      '<div class="tlv-bar"><b>مكتبة الأدوات</b>' +
+      '<button class="tlv-x" id="tlvClose" type="button" aria-label="قفل">✕</button></div>' +
+      '<div class="tlv-hint">دوس على الأداة تضيفها للسجل. الصور بتتخزن زي ما هي — نفس المقاس والنسبة والشفافية.</div>' +
+      '<div class="tlv-grid" id="tlvGrid"></div>' +
+      '<div class="tlv-foot"><button class="btn btn-primary btn-wide" id="tlvAdd" type="button">＋ أضف أداة للمكتبة</button></div>' +
+      '<input type="file" id="tlvFile" accept="image/*" multiple class="hidden">';
+    document.body.appendChild(el);
+    const paint = () => {
+      const g = el.querySelector('#tlvGrid');
+      if (!g) return;
+      g.innerHTML = items.length ? items.map((t) =>
+        '<div class="tlv-tile"><button type="button" class="tlv-pick" data-pick="' + esc(t.id) + '">' +
+          '<img src="' + esc(t.src) + '" alt="' + esc(t.name) + '">' +
+          '<span class="tlv-name">' + esc(t.name) + '</span></button>' +
+        '<button type="button" class="tlv-del" data-tdel="' + esc(t.id) + '" aria-label="مسح الأداة">✕</button></div>').join('')
+        : '<div class="empty">المكتبة فاضية — اضغط «أضف أداة».</div>';
+      g.querySelectorAll('[data-pick]').forEach((b) => {
+        b.onclick = () => {
+          const t = items.filter((x) => x.id === b.getAttribute('data-pick'))[0];
+          if (!t) return;
+          if (onPick) onPick(t);
+          toolModalClose();
+        };
+      });
+      g.querySelectorAll('[data-tdel]').forEach((b) => {
+        b.onclick = async () => {
+          const id = b.getAttribute('data-tdel');
+          await toolDelete(id);
+          for (let i = items.length - 1; i >= 0; i--) { if (items[i].id === id) items.splice(i, 1); }
+          paint();
+        };
+      });
+    };
+    paint();
+    el.querySelector('#tlvClose').onclick = toolModalClose;
+    el.querySelector('#tlvAdd').onclick = () => { const f = el.querySelector('#tlvFile'); if (f) f.click(); };
+    const fi = el.querySelector('#tlvFile');
+    fi.onchange = async () => {
+      const files = Array.from(fi.files || []);
+      fi.value = '';
+      if (!files.length) return;
+      const n = await toolAddFiles(files);
+      if (n) toast('اتضافت ' + toAr(n) + ' أداة للمكتبة');
+      const fresh = await toolAll();
+      items.length = 0;
+      fresh.forEach((x) => items.push(x));
+      paint();
+    };
+  }
+
   /* ---------- تحسين الصور أوتوماتيك ---------- */
   const PH_MAX_SIDE = 1600;
   const PH_TARGET_KB = 350;
@@ -2847,6 +3060,14 @@ const CU_FORM_ITEMS = [
     if (cam) cam.onclick = () => { try { locCapture(true); } catch (e) { /* تجاهل */ } const c = $('#nwFileCam'); if (c) c.click(); };
     const gal = $('#nwGalPhoto');
     if (gal) gal.onclick = () => { const g = $('#nwFilePhotos'); if (g) g.click(); };
+    const tl = $('#nwToolsBtn');
+    if (tl) tl.onclick = () => openToolLibrary((t) => {
+      const photos = state.newPhotos || [];
+      if (photos.length >= MAX_PHOTOS) { toast('الحد الأقصى ' + toAr(MAX_PHOTOS) + ' صورة في السجل الواحد'); return; }
+      photos.push({ src: t.src, tool: 1, toolName: t.name, ts: Date.now() });
+      paintPhotos();
+      toast('اتضافت أداة: ' + t.name);
+    });
     const onPhotoFiles = async (ev) => {
       const input = ev.target, files = Array.from(input.files || []);
       input.value = '';
@@ -3218,7 +3439,11 @@ const CU_FORM_ITEMS = [
         if (k !== 'survey' || !Array.isArray(payload.photos) || !payload.photos.length || !isTooLargeError(e0)) throw e0;
         toast('السجل كبير — بضغط الصور تاني');
         const smaller = [];
-        for (const src of payload.photos) {
+        const toolIdx = {};
+        (state.newPhotos || []).forEach((pp, pi) => { if (pp && pp.tool) toolIdx[pi] = 1; });
+        for (let si = 0; si < payload.photos.length; si++) {
+          const src = payload.photos[si];
+          if (toolIdx[si]) { smaller.push(src); continue; }
           try { smaller.push(await reencodeSmall(src)); } catch (e1) { smaller.push(src); }
         }
         payload.photos = smaller;
@@ -3265,6 +3490,7 @@ const CU_FORM_ITEMS = [
         (r.kind === 'custody' ? 'شارك ورقة التصفية' : (r.kind === 'survey' ? 'شارك الملف المضغوط (PDF + صور)' : 'شارك السجل')) +
         '</button>' +
         (r.kind === 'survey' ? '<button class="btn btn-soft btn-wide" id="rcDownload" style="margin-top:8px">تحميل (تقرير PDF + الصور)</button>' : '') +
+        (r.kind === 'survey' ? '<button class="btn btn-ghost btn-wide" id="rcCompare" style="margin-top:8px">⇄ قارن بسيرفي تاني لنفس الموقع</button>' : '') +
         '</div>' + html;
       if (p && p.noteAudio) {
         html += '<div class="sheet"><h3>ملاحظة صوتية</h3>' +
@@ -3275,6 +3501,8 @@ const CU_FORM_ITEMS = [
       if (sb) sb.onclick = () => { sb.disabled = true; shareRecord(id).finally(() => { sb.disabled = false; }); };
       const dl = $('#rcDownload');
       if (dl) dl.onclick = () => { dl.disabled = true; downloadRecordZip(id).finally(() => { dl.disabled = false; }); };
+      const cmpBtn = $('#rcCompare');
+      if (cmpBtn) cmpBtn.onclick = () => openCompare(id, r);
       try {
         const shots = Array.prototype.slice.call(document.querySelectorAll('#rcBody .ph-shot'));
         const plist = (Array.isArray(p.photos) ? p.photos : [])
@@ -3289,6 +3517,95 @@ const CU_FORM_ITEMS = [
       $('#rcTitle').textContent = 'خطأ';
       setHTML($('#rcBody'), '<div class="empty">' + esc(e.message) + '</div>');
     }
+  }
+
+
+  /* ---------- مقارنة سيرفيين لنفس الموقع ---------- */
+  function surveySiteOf(r) {
+    const p = payloadOf(r) || {};
+    const f = p.f || {};
+    return String(r.p_site || f.site || r.ref || '').trim();
+  }
+  function cmpClose() { const old = document.getElementById('cmpBox'); if (old) old.remove(); }
+  async function openCompare(id, rec) {
+    const site = surveySiteOf(rec);
+    if (!site) { toast('مفيش رقم موقع في السجل ده'); return; }
+    let all = (state.records || []).filter((x) => x.kind === 'survey' && surveySiteOf(x) === site && x.id !== id);
+    if (!all.length) {
+      try {
+        const d = await api('/api/records?kind=survey');
+        all = (d.records || []).filter((x) => surveySiteOf(x) === site && x.id !== id);
+      } catch (e) { all = []; }
+    }
+    if (!all.length) { toast('مفيش سيرفي تاني للموقع ' + site); return; }
+    all.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    cmpClose();
+    const el = document.createElement('div');
+    el.id = 'cmpBox';
+    el.className = 'cmp';
+    el.innerHTML = '<div class="cmp-bar"><b>سيرفيهات الموقع ' + esc(site) + '</b>' +
+      '<button class="cmp-x" id="cmpClose" type="button" aria-label="قفل">✕</button></div>' +
+      '<div class="cmp-list">' + all.map((x) =>
+        '<button class="cmp-item" data-cmp="' + esc(x.id) + '"><b>' + esc(fmtDate(x.date)) + '</b><span>' +
+        esc(String(payloadOf(x).tech_name || x.by_name || '')) + '</span></button>').join('') + '</div>';
+    document.body.appendChild(el);
+    el.querySelector('#cmpClose').onclick = cmpClose;
+    el.querySelectorAll('[data-cmp]').forEach((b) => {
+      b.onclick = async () => {
+        const otherId = b.getAttribute('data-cmp');
+        b.disabled = true;
+        try {
+          const d = await api('/api/records/' + encodeURIComponent(otherId));
+          showCompare(rec, d.record);
+        } catch (e) { toast((e && e.message) || 'مش قادر أقرا السجل'); b.disabled = false; }
+      };
+    });
+  }
+  function showCompare(recA, recB) {
+    let a = recA, bb = recB;
+    if (String(a.date || '') > String(bb.date || '')) { a = recB; bb = recA; }
+    const pa = payloadOf(a) || {}, pb = payloadOf(bb) || {};
+    const fa = pa.f || {}, fb = pb.f || {};
+    const rows = FIELDS.map((fd) => ({
+      label: fd[1],
+      a: String(fa[fd[0]] == null ? '' : fa[fd[0]]).trim(),
+      b: String(fb[fd[0]] == null ? '' : fb[fd[0]]).trim(),
+    }));
+    const changed = rows.filter((r) => r.a !== r.b);
+    const same = rows.filter((r) => r.a === r.b);
+    const phA = Array.isArray(pa.photos) ? pa.photos : [];
+    const phB = Array.isArray(pb.photos) ? pb.photos : [];
+    const norm = (x) => (typeof x === 'string' ? x : (x && (x.src || x.data || x.url)) || '');
+    const setA = {};
+    phA.forEach((x) => { setA[norm(x)] = 1; });
+    const newShots = phB.map(norm).filter((src) => src && !setA[src]);
+    const notesChanged = String(pa.notes || '') !== String(pb.notes || '');
+    cmpClose();
+    const el = document.createElement('div');
+    el.id = 'cmpBox';
+    el.className = 'cmp';
+    el.innerHTML =
+      '<div class="cmp-bar"><b>اللي اتغير — موقع ' + esc(surveySiteOf(bb)) + '</b>' +
+      '<button class="cmp-x" id="cmpClose" type="button" aria-label="قفل">✕</button></div>' +
+      '<div class="cmp-dates">' + esc(fmtDate(a.date)) + ' ← ' + esc(fmtDate(bb.date)) + '</div>' +
+      '<div class="cmp-body">' +
+        (changed.length ? changed.map((r) =>
+          '<div class="cmp-row"><div class="cmp-lab">' + esc(r.label) + '</div>' +
+          '<div class="cmp-old">' + esc(r.a || '—') + '</div>' +
+          '<div class="cmp-new">' + esc(r.b || '—') + '</div></div>').join('')
+          : '<div class="empty">مفيش أي بند اتغير بين السجلين.</div>') +
+        (notesChanged ? '<div class="cmp-row"><div class="cmp-lab">ملاحظات</div>' +
+          '<div class="cmp-old">' + esc(pa.notes || '—') + '</div>' +
+          '<div class="cmp-new">' + esc(pb.notes || '—') + '</div></div>' : '') +
+        '<div class="cmp-photos"><b>الصور: ' + toAr(phA.length) + ' ← ' + toAr(phB.length) + '</b>' +
+          (newShots.length ? '<div class="cmp-shots">' + newShots.slice(0, 12).map((src) => '<img src="' + esc(src) + '" alt="">').join('') + '</div>'
+            : '<div class="hint">مفيش صور جديدة</div>') +
+        '</div>' +
+        (same.length ? '<details class="cmp-same"><summary>بنود زي ما هي (' + toAr(same.length) + ')</summary>' +
+          same.map((r) => '<div class="cmp-kv">' + esc(r.label) + ': ' + esc(r.b || '—') + '</div>').join('') + '</details>' : '') +
+      '</div>';
+    document.body.appendChild(el);
+    el.querySelector('#cmpClose').onclick = cmpClose;
   }
 
   /* ---------- الرقم محروق جوه الصورة (مش أوفرلاي) ---------- */
@@ -5141,7 +5458,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '65';
+  const APP_VERSION = '66';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
