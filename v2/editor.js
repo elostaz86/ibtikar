@@ -234,9 +234,11 @@ function drawMarks(ctx, marks, imgW, imgH, scale, dx, dy, opt){
       ctx.restore();
     } else if(m.t === "icon"){
       const hh = Math.max(m.k === "manhole" ? 2 : 8, (m.h || 0.25) * imgH * scale);
+      const ww = Math.max(m.k === "manhole" ? 2 : 8, iconW(m) * imgW * scale);
       ctx.save();
       ctx.translate(X(m.x), Y(m.y));
       ctx.rotate(m.a || 0);
+      if(Math.abs(ww - hh) > 0.01) ctx.scale(ww / hh, 1);
       drawIcon(ctx, m.k || "ladder", hh, lw, m.c);
       ctx.restore();
     } else if(m.t === "tag"){
@@ -291,9 +293,13 @@ function drawMarks(ctx, marks, imgW, imgH, scale, dx, dy, opt){
 }
 function handlePoints(m){
   if(m.t === "arrow") return (m.pts || []).slice();
-  if(m.t === "rect" || m.t === "ellipse") return [[m.x1, m.y1], [m.x2, m.y1], [m.x2, m.y2], [m.x1, m.y2]];
+  if(m.t === "rect" || m.t === "ellipse") return [[m.x1, m.y1], [m.x2, m.y1], [m.x2, m.y2], [m.x1, m.y2],
+    [(m.x1 + m.x2) / 2, m.y1], [m.x2, (m.y1 + m.y2) / 2], [(m.x1 + m.x2) / 2, m.y2], [m.x1, (m.y1 + m.y2) / 2]];
   if(m.t === "line") return m.pts && m.pts.length ? [m.pts[0], m.pts[m.pts.length - 1]] : [];
-  if(m.t === "icon") return [[m.x, m.y]];
+  if(m.t === "icon"){
+    const w = iconW(m) / 2, h = (m.h || 0.25) / 2;
+    return [[m.x, m.y - h], [m.x + w, m.y], [m.x, m.y + h], [m.x - w, m.y]];
+  }
   if(m.t === "tag") return [[m.x, m.y]];
   if(m.t === "text") return [[m.x, m.y]];
   return [];
@@ -318,8 +324,8 @@ function bboxOf(m, imgAspect){
     return {x1:m.x - w / 2, y1:m.y - h / 2, x2:m.x + w / 2, y2:m.y + h / 2};
   }
   if(m.t === "icon"){
-    const r = (m.h || 0.25) / 2;
-    return {x1:m.x - r / ar, y1:m.y - r, x2:m.x + r / ar, y2:m.y + r};
+    const w = iconW(m) / 2, h = (m.h || 0.25) / 2;
+    return {x1:m.x - w, y1:m.y - h, x2:m.x + w, y2:m.y + h};
   }
   if(m.t === "tag"){
     const r = m.r || 0.035;
@@ -328,9 +334,18 @@ function bboxOf(m, imgAspect){
   return {x1:0, y1:0, x2:0, y2:0};
 }
 function imgAspect(){ return ed.img ? (ed.img.height / ed.img.width) : 1; }
+/* عرض الأيقونة المحفوظ؛ لو مش موجود (رسومات قديمة) بتبقى مربعة زي الأول */
+function iconW(m){
+  if(m.w != null && m.w > 0) return m.w;
+  const h = m.h || 0.25, ar = imgAspect();
+  if(m.k === "manhole") return h * ar;
+  const im = ICON_IMGS[m.k || "ladder"];
+  return h * ar * (im ? im.width / im.height : 1);
+}
 function sizeHandlePoint(m){
   const b = bboxOf(m, imgAspect());
   if(m.t === "icon" && m.k === "manhole") return [Math.min(.98,Math.max(.02,m.x+(m.x>.85?-1:1)*Math.max(b.x2-m.x,34/(ed.img.width*ed.view.scale)))), Math.min(.98,Math.max(.02,m.y+(m.y>.85?-1:1)*Math.max(b.y2-m.y,32/(ed.img.height*ed.view.scale))))];
+  if(m.t === "icon") return [Math.min(.99, b.x2 + 16 / (ed.img.width * ed.view.scale)), Math.min(.99, b.y2 + 16 / (ed.img.height * ed.view.scale))];
   return [b.x2, b.y2];
 }
 function bendHandlePoint(m){
@@ -366,7 +381,9 @@ function scaleMark(m, k, cx, cy){
   } else if(m.t === "tag"){
     m.r = Math.max(0.012, Math.min(0.25, (m.r || 0.035) * k));
   } else if(m.t === "icon"){
+    const w = iconW(m);
     m.h = Math.max(m.k === "manhole" ? (0.007 / imgAspect()) : 0.05, Math.min(1.2, (m.h || 0.25) * k));
+    m.w = Math.max(0.007, Math.min(1.5, w * k));
   }
 }
 function clamp01(v){ return Math.max(0, Math.min(1, v)); }
@@ -382,6 +399,7 @@ function clampMark(m){
   } else {
     m.x = clamp01(m.x); m.y = clamp01(m.y);
     if(m.h) m.h = Math.max(m.k === "manhole" ? (0.007 / imgAspect()) : 0.05, Math.min(1.2, m.h));
+    if(m.w) m.w = Math.max(0.007, Math.min(1.5, m.w));
   }
 }
 
@@ -494,7 +512,7 @@ function hitIcon(m, p, center, imageHeight){
   }
   const im = ICON_IMGS[m.k || "ladder"];
   if(!im) return false;
-  const h = Math.max(8, (m.h || 0.25) * imageHeight), w = h * im.width / im.height;
+  const h = Math.max(8, (m.h || 0.25) * imageHeight), w = Math.max(8, iconW(m) * (ed.img ? ed.img.width : 1));
   const a = -(m.a || 0), x = p.x - center.x, y = p.y - center.y;
   const u = x * Math.cos(a) - y * Math.sin(a) + w / 2;
   const v = x * Math.sin(a) + y * Math.cos(a) + h / 2;
@@ -679,7 +697,7 @@ function bindEditor(){
       const k = Math.hypot(arr[0].x - arr[1].x, arr[0].y - arr[1].y) / ed.pinch.d0;
       const m = ed.marks[ed.sel];
       if(m){
-        ["x1","y1","x2","y2","x","y","size","h","pts"].forEach(kk => { if(ed.pinch.orig[kk] !== undefined) m[kk] = clone(ed.pinch.orig[kk]); });
+        ["x1","y1","x2","y2","x","y","size","h","w","r","pts"].forEach(kk => { if(ed.pinch.orig[kk] !== undefined) m[kk] = clone(ed.pinch.orig[kk]); });
         scaleMark(m, k, ed.pinch.cx, ed.pinch.cy);
         clampMark(m); ed.dirty = true; edDraw();
       }
@@ -698,7 +716,7 @@ function bindEditor(){
       const cp = canvasPt(e), cc = ptToCanvas(d.cx, d.cy);
       const k = Math.hypot(cp.x - cc.x, cp.y - cc.y) / d.d0;
       const m = d.mark;
-      ["x1","y1","x2","y2","x","y","size","h","pts"].forEach(kk => { if(d.orig[kk] !== undefined) m[kk] = clone(d.orig[kk]); });
+      ["x1","y1","x2","y2","x","y","size","h","w","r","pts"].forEach(kk => { if(d.orig[kk] !== undefined) m[kk] = clone(d.orig[kk]); });
       scaleMark(m, k, d.cx, d.cy);
       clampMark(m); ed.dirty = true; edDraw(); return;
     }
@@ -718,14 +736,38 @@ function bindEditor(){
         }
       } else if(m.t === "rect"){
         if(d.h === 0){ m.x1 = p.x; m.y1 = p.y; } else if(d.h === 2){ m.x2 = p.x; m.y2 = p.y; }
-        else if(d.h === 1){ m.x2 = p.x; m.y1 = p.y; } else { m.x1 = p.x; m.y2 = p.y; }
+        else if(d.h === 1){ m.x2 = p.x; m.y1 = p.y; } else if(d.h === 3){ m.x1 = p.x; m.y2 = p.y; }
+        else if(d.h === 4){ m.y1 = p.y; } else if(d.h === 5){ m.x2 = p.x; }
+        else if(d.h === 6){ m.y2 = p.y; } else { m.x1 = p.x; }
       } else if(m.t === "line"){
         m.pts[d.h === 0 ? 0 : m.pts.length - 1] = [p.x, p.y];
       } else if(m.t === "ellipse"){
-        if(d.h === 0 || d.h === 3) m.x1 = p.x; else m.x2 = p.x;
-        if(d.h === 0 || d.h === 1) m.y1 = p.y; else m.y2 = p.y;
-      } else if(m.t === "ladder"){
-        if(d.h === 0){ m.y = p.y; } else { m.h = Math.max(0.06, p.y - m.y); }
+        if(d.h === 4){ m.y1 = p.y; } else if(d.h === 5){ m.x2 = p.x; }
+        else if(d.h === 6){ m.y2 = p.y; } else if(d.h === 7){ m.x1 = p.x; }
+        else {
+          if(d.h === 0 || d.h === 3) m.x1 = p.x; else m.x2 = p.x;
+          if(d.h === 0 || d.h === 1) m.y1 = p.y; else m.y2 = p.y;
+        }
+      } else if(m.t === "icon"){
+        const w = iconW(m), h = m.h || 0.25;
+        /* تثبيت المقاسين الأول: الشد من حرف واحد يغيّر اتجاه واحد بس */
+        m.w = w; m.h = h;
+        const minPx = 12;
+        const minH = Math.max(m.k === "manhole" ? (0.007 / imgAspect()) : 0.02, minPx / (ed.img.height * ed.view.scale));
+        const minW = Math.max(m.k === "manhole" ? (0.007 / imgAspect()) : 0.02, minPx / (ed.img.width * ed.view.scale));
+        if(d.h === 0){
+          const bot = m.y + h / 2, nh = Math.max(minH, bot - p.y);
+          m.h = Math.min(1.2, nh); m.y = bot - m.h / 2;
+        } else if(d.h === 2){
+          const top = m.y - h / 2, nh = Math.max(minH, p.y - top);
+          m.h = Math.min(1.2, nh); m.y = top + m.h / 2;
+        } else if(d.h === 1){
+          const left = m.x - w / 2, nw = Math.max(minW, p.x - left);
+          m.w = Math.min(1.5, nw); m.x = left + m.w / 2;
+        } else {
+          const right = m.x + w / 2, nw = Math.max(minW, right - p.x);
+          m.w = Math.min(1.5, nw); m.x = right - m.w / 2;
+        }
       } else { m.x = p.x; m.y = p.y; }
       clampMark(m); ed.dirty = true; edDraw(); return;
     }
