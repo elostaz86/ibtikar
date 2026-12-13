@@ -1621,14 +1621,8 @@ const CU_FORM_ITEMS = [
       notes = p.notes || '';
     }
 
-    const orderedPhotos = r.kind === 'survey' && Array.isArray(p.photos) ? p.photos : [];
-    const nPhotos = orderedPhotos.length;
-    const photoGap = 20;
-    /* كل ما الصور تزيد، البلاطة تصغر — عشان الورقة تفضل في حدود الكانفس على الموبايل */
-    const photoH = nPhotos > 60 ? 150 : nPhotos > 30 ? 200 : nPhotos > 16 ? 260 : 320;
-    const photoW = (W - 2 * pad - photoGap) / 2;
-    const photoSpace = nPhotos ? 68 + Math.ceil(nPhotos / 2) * (photoH + photoGap) : 0;
-    const H = 340 + rows.length * 62 + (notes ? 170 : 0) + 70 + photoSpace;
+    /* السجل هنا ورقة بيانات نصية بس — الصور مبتتحطش جوه أي صورة */
+    const H = 340 + rows.length * 62 + (notes ? 170 : 0) + 70;
     const cv = document.createElement('canvas');
     cv.width = W;
     cv.height = H;
@@ -1680,33 +1674,7 @@ const CU_FORM_ITEMS = [
         y += 34;
       });
     }
-    if (nPhotos) {
-      y += 48;
-      ctx.textAlign = 'right'; ctx.fillStyle = IMG_BLUE; ctx.font = '800 32px ' + IMG_FONT;
-      ctx.fillText('الصور', W - pad, y);
-      y += 20;
-      /* صورة ورا صورة: بنفكّ صورة واحدة كل مرة بدل ما نفكّهم كلهم في الذاكرة */
-      for (let i = 0; i < nPhotos; i++) {
-        const ph = orderedPhotos[i];
-        const src = typeof ph === 'string' ? ph : (ph && (ph.src || ph.data || ph.url));
-        const im = src ? await loadImg(src) : null;
-        const x = W - pad - photoW - (i % 2) * (photoW + photoGap);
-        const top = y + Math.floor(i / 2) * (photoH + photoGap);
-        ctx.fillStyle = '#f0f4f8'; ctx.fillRect(x, top, photoW, photoH);
-        if (im) {
-          const scale = Math.min(photoW / im.width, photoH / im.height);
-          const iw = im.width * scale, ih = im.height * scale;
-          ctx.drawImage(im, x + (photoW - iw) / 2, top + (photoH - ih) / 2, iw, ih);
-        } else {
-          ctx.fillStyle = IMG_MUTED; ctx.font = '600 25px ' + IMG_FONT; ctx.textAlign = 'center';
-          ctx.fillText('الصورة مش متاحة', x + photoW / 2, top + photoH / 2);
-        }
-        ctx.fillStyle = IMG_BLUE; ctx.beginPath(); ctx.arc(x + photoW - 29, top + 29, 20, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.font = '800 24px ' + IMG_FONT; ctx.textAlign = 'center';
-        const baseline = ctx.textBaseline; ctx.textBaseline = 'middle';
-        ctx.fillText(toAr(i + 1), x + photoW - 29, top + 29); ctx.textBaseline = baseline;
-      }
-    }
+    /* مفيش أي تصدير صورة مجمّعة (تقرير + صور) — السيرفي بينزل حزمة ملفات بس */
     cvFooter(ctx, W, H);
     return cv;
   }
@@ -1917,6 +1885,8 @@ const CU_FORM_ITEMS = [
     try {
       const d = await api('/api/records/' + encodeURIComponent(id));
       const r = d.record;
+      /* السيرفي بيتشارك كملف مضغوط (تقرير + صور) — مش صورة */
+      if (r && r.kind === 'survey') { await shareRecordZip(id); return; }
       let blob = null;
       try {
         let cv = null;
@@ -3292,7 +3262,7 @@ const CU_FORM_ITEMS = [
       /* زرار مشاركة واضح فوق الملخص — بيبعت الورقة نفسها كصورة */
       html = '<div class="sec" style="padding:12px 14px 2px">' +
         '<button class="btn btn-primary btn-wide" id="rcShareBig">' +
-        (r.kind === 'custody' ? 'شارك ورقة التصفية' : 'شارك السجل') +
+        (r.kind === 'custody' ? 'شارك ورقة التصفية' : (r.kind === 'survey' ? 'شارك الملف المضغوط (PDF + صور)' : 'شارك السجل')) +
         '</button>' +
         (r.kind === 'survey' ? '<button class="btn btn-soft btn-wide" id="rcDownload" style="margin-top:8px">تحميل (تقرير PDF + الصور)</button>' : '') +
         '</div>' + html;
@@ -3463,7 +3433,14 @@ const CU_FORM_ITEMS = [
   async function surveyReportPages(rec) {
     const p = rec.payload || {};
     const f = p.f || {};
-    const W = 1240, H = 1754, pad = 64, footH = 70;
+    const W = 1240, H = 1754, pad = 70, footH = 60;
+    const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const enDate = (iso) => {
+      const q = String(iso || '').split('-');
+      if (q.length < 3) return String(iso || '');
+      const m = EN_MONTHS[+q[1] - 1] || '';
+      return (+q[2]) + ' ' + m + ' ' + q[0];
+    };
     let logo = null;
     try { logo = await loadImg('../icon-192.png'); } catch (e) { logo = null; }
     const pages = [];
@@ -3474,99 +3451,87 @@ const CU_FORM_ITEMS = [
       g = cv.getContext('2d');
       g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
       g.direction = 'rtl';
+      g.textBaseline = 'alphabetic';
       pages.push(cv);
-      y = 0;
-      /* هيدر */
-      if (logo) { const s = 96; g.drawImage(logo, W - pad - s, 44, s, s); }
-      g.fillStyle = IMG_BLUE;
-      g.textAlign = 'right'; g.textBaseline = 'alphabetic';
-      g.font = '800 46px ' + IMG_FONT;
-      g.fillText('ابتكار', W - pad - 116, 92);
-      g.fillStyle = '#6b7787';
-      g.font = '600 22px ' + IMG_FONT;
-      g.fillText('IBTIKAR for Telecommunication Services · 01027754700', W - pad - 116, 126);
-      g.strokeStyle = IMG_BLUE; g.lineWidth = 4;
-      g.beginPath(); g.moveTo(pad, 162); g.lineTo(W - pad, 162); g.stroke();
-      y = 214;
       if (first) {
-        g.fillStyle = '#0f172a'; g.textAlign = 'right';
+        if (logo) { const s = 92; g.drawImage(logo, W - pad - s, 48, s, s); }
+        g.fillStyle = IMG_BLUE;
+        g.textAlign = 'right';
         g.font = '800 44px ' + IMG_FONT;
-        g.fillText('تقرير سيرفي', W - pad, y);
-        y += 46;
+        g.fillText('ابتكار', W - pad - 112, 94);
+        g.fillStyle = '#6b7787';
+        g.font = '600 21px ' + IMG_FONT;
+        g.fillText('IBTIKAR for Telecommunication Services', W - pad - 112, 126);
+        g.strokeStyle = IMG_BLUE; g.lineWidth = 4;
+        g.beginPath(); g.moveTo(pad, 166); g.lineTo(W - pad, 166); g.stroke();
+        y = 214;
+        /* العنوان بالإنجليزي */
+        g.save();
+        g.direction = 'ltr';
+        g.textAlign = 'right';
+        g.fillStyle = '#0f172a';
+        g.font = '800 44px ' + IMG_FONT;
         const site = String(f.site || rec.ref || '').trim();
-        g.fillStyle = IMG_BLUE; g.font = '800 34px ' + IMG_FONT;
-        g.fillText(site ? ('موقع ' + site) : String(rec.title || ''), W - pad, y);
-        y += 40;
-        g.fillStyle = '#6b7787'; g.font = '600 24px ' + IMG_FONT;
-        const meta = [fmtDate(p.date || rec.date)];
-        if (p.coord) meta.push('الكوردينيتور: ' + p.coord);
-        if (p.tech_name) meta.push('الفني: ' + p.tech_name);
-        g.fillText(meta.join('  ·  '), W - pad, y);
-        y += 34;
+        g.fillText(site ? ('Survey Report — Site ' + site) : 'Survey Report', W - pad, y);
+        g.fillStyle = '#6b7787';
+        g.font = '600 26px ' + IMG_FONT;
+        g.fillText(enDate(p.date || rec.date), W - pad, y + 42);
+        g.restore();
+        y += 70;
         g.strokeStyle = '#dbe3ef'; g.lineWidth = 2;
         g.beginPath(); g.moveTo(pad, y); g.lineTo(W - pad, y); g.stroke();
-        y += 40;
+        y += 46;
+      } else {
+        y = 80;
       }
       return g;
     };
-    const need = (h) => { if (y + h > H - footH - 20) newPage(false); };
-    const section = (title) => {
-      need(92);
-      g.fillStyle = '#eef4ff';
-      g.fillRect(pad, y - 30, W - pad * 2, 56);
-      g.fillStyle = IMG_BLUE; g.textAlign = 'right';
-      g.font = '800 29px ' + IMG_FONT;
-      g.fillText(title, W - pad - 18, y + 8);
-      y += 64;
-    };
-    const row = (label, value) => {
+    const need = (h) => { if (y + h > H - footH - 24) newPage(false); };
+    /* بند رأسي: اللابل في سطر، والقيمة تحته بلون تاني */
+    const rowStack = (label, value) => {
       const v = String(value === undefined || value === null ? '' : value).trim();
       if (!v) return;
-      const maxW = W - pad * 2 - 30;
-      g.font = '600 26px ' + IMG_FONT;
-      const lines = wrapLines(g, v, maxW - 330);
-      const h = Math.max(1, lines.length) * 38 + 20;
+      g.font = '700 30px ' + IMG_FONT;
+      const lines = wrapLines(g, v, W - pad * 2);
+      const h = 30 + lines.length * 38 + 14;
       need(h);
-      g.textAlign = 'right'; g.fillStyle = '#6b7787'; g.font = '700 24px ' + IMG_FONT;
+      g.textAlign = 'right';
+      g.fillStyle = '#8a94a6';
+      g.font = '700 24px ' + IMG_FONT;
       g.fillText(label, W - pad, y);
-      g.textAlign = 'left'; g.fillStyle = '#111827'; g.font = '700 27px ' + IMG_FONT;
-      lines.forEach((ln, i) => { g.fillText(ln, pad + 8, y + i * 38); });
+      g.fillStyle = '#123c78';
+      g.font = '700 30px ' + IMG_FONT;
+      lines.forEach((ln, i) => { g.fillText(ln, W - pad, y + 36 + i * 38); });
       y += h;
-      g.strokeStyle = '#eef2f8'; g.lineWidth = 2;
-      g.beginPath(); g.moveTo(pad, y - 16); g.lineTo(W - pad, y - 16); g.stroke();
     };
     newPage(true);
     GROUPS.forEach((grp) => {
-      const rows = grp[1].filter((k) => {
-        const v = f[k];
-        return v !== undefined && v !== null && String(v).trim() !== '';
-      });
-      if (!rows.length) return;
-      section(grp[0]);
-      rows.forEach((k) => {
+      grp[1].forEach((k) => {
         const label = (FIELDS.find((x) => x[0] === k) || [k, k])[1];
-        row(label, f[k]);
+        rowStack(label, f[k]);
       });
-      y += 10;
     });
     if (p.notes) {
-      section('ملاحظات');
-      const lines = wrapLines(g, String(p.notes), W - pad * 2 - 40);
-      need(lines.length * 40 + 40);
-      g.textAlign = 'right'; g.fillStyle = '#111827'; g.font = '600 27px ' + IMG_FONT;
-      lines.forEach((ln, i) => { g.fillText(ln, W - pad - 10, y + i * 40); });
-      y += lines.length * 40 + 20;
+      need(130);
+      y += 10;
+      g.textAlign = 'right';
+      g.fillStyle = '#0f172a'; g.font = '800 32px ' + IMG_FONT;
+      g.fillText('ملاحظات', W - pad, y);
+      y += 46;
+      const lines = wrapLines(g, String(p.notes), W - pad * 2);
+      need(lines.length * 42 + 10);
+      g.fillStyle = '#123c78'; g.font = '600 29px ' + IMG_FONT;
+      lines.forEach((ln, i) => { g.fillText(ln, W - pad, y + i * 42); });
+      y += lines.length * 42;
     }
-    /* فوتر على كل صفحة */
     pages.forEach((page, i) => {
       const gg = page.getContext('2d');
       gg.direction = 'rtl';
-      gg.strokeStyle = '#dbe3ef'; gg.lineWidth = 2;
-      gg.beginPath(); gg.moveTo(pad, H - 76); gg.lineTo(W - pad, H - 76); gg.stroke();
-      gg.fillStyle = '#8c99ac'; gg.font = '600 20px ' + IMG_FONT; gg.textAlign = 'right';
-      gg.fillText('ابتكار — سيرفي · by Mohamed Farag', W - pad, H - 40);
-      gg.textAlign = 'left';
-      gg.fillText('صفحة ' + toAr(i + 1) + ' من ' + toAr(pages.length), pad, H - 40);
+      gg.strokeStyle = '#e5eaf2'; gg.lineWidth = 2;
+      gg.beginPath(); gg.moveTo(pad, H - 58); gg.lineTo(W - pad, H - 58); gg.stroke();
+      gg.fillStyle = '#8c99ac'; gg.font = '600 20px ' + IMG_FONT;
+      gg.textAlign = 'center';
+      gg.fillText('صفحة ' + toAr(i + 1) + ' من ' + toAr(pages.length), W / 2, H - 26);
     });
     return pages;
   }
@@ -3604,7 +3569,6 @@ const CU_FORM_ITEMS = [
     } catch (e) { /* تجاهل */ }
   }
   async function saveFilesSmart(files, folder, zipBlob) {
-    /* لو المتصفح بيدعم اختيار فولدر: بنفتكره ونكتب جواه على طول. غير كده: ZIP بنفس الشجرة */
     if (typeof window.showDirectoryPicker === 'function') {
       try {
         const key = 'dir:' + ((state.user && state.user.id) || 'anon');
@@ -3633,7 +3597,6 @@ const CU_FORM_ITEMS = [
         return true;
       } catch (e) {
         if (e && e.name === 'AbortError') return true;
-        /* أي مشكلة تانية: نكمل بالـZIP */
       }
     }
     downloadBlob(zipBlob, folder + '.zip');
@@ -3641,8 +3604,7 @@ const CU_FORM_ITEMS = [
     return false;
   }
 
-  async function downloadRecordZip(id) {
-    try {
+  async function buildRecordZip(id) {
       const d = await api('/api/records/' + encodeURIComponent(id));
       const r = d.record || {};
       const p = r.payload || {};
@@ -3667,7 +3629,25 @@ const CU_FORM_ITEMS = [
         files.push({ name: folder + '/Survey/' + n2 + '.jpg', data: bytesFromDataUrl(src) });
       }
       const zip = buildZip(files);
-      await saveFilesSmart(files, folder, zip);
+      return { zip: zip, folder: folder, files: files };
+  }
+  async function downloadRecordZip(id) {
+    try {
+      const out = await buildRecordZip(id);
+      await saveFilesSmart(out.files, out.folder, out.zip);
+    } catch (e) { toast((e && e.message) || 'مش قادر أجهّز الملف'); }
+  }
+  async function shareRecordZip(id) {
+    try {
+      toast('بيجهّز الملف للمشاركة…');
+      const out = await buildRecordZip(id);
+      const file = new File([out.zip], out.folder + '.zip', { type: 'application/zip' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: out.folder }); return; }
+        catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+      downloadBlob(out.zip, out.folder + '.zip');
+      toast('نزّلنا ' + out.folder + '.zip — اعمله مشاركة من الملفات');
     } catch (e) { toast((e && e.message) || 'مش قادر أجهّز الملف'); }
   }
 
@@ -5161,7 +5141,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '64';
+  const APP_VERSION = '65';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
