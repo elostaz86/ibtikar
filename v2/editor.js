@@ -131,7 +131,26 @@ function strokeSilver(ctx, draw, w, lw){
   draw(); ctx.stroke();
   ctx.restore();
 }
-function drawIcon(ctx, k, h, lw){
+function drawManhole(ctx, h, color){
+  const r = h*.5, ink = colorOf(color);
+  ctx.save();
+  ctx.fillStyle = "#c4c7c5";
+  ctx.fillRect(-r,-r,h,h);
+  ctx.strokeStyle = "#243648"; ctx.lineWidth = Math.max(.65,h*.065);
+  ctx.strokeRect(-r,-r,h,h);
+  ctx.strokeStyle = ink; ctx.lineWidth = Math.max(.8,h*.10);
+  ctx.strokeRect(-r*.80,-r*.80,h*.80,h*.80);
+  ctx.lineWidth = Math.max(.42,h*.023);
+  ctx.beginPath();
+  for(let i=-1;i<=1;i++){
+    const d=i*r*.32, g=r*.63;
+    ctx.moveTo(d,-g); ctx.lineTo(d,g);
+    ctx.moveTo(-g,d); ctx.lineTo(g,d);
+  }
+  ctx.stroke(); ctx.restore();
+}
+function drawIcon(ctx, k, h, lw, color){
+  if(k === "manhole") { drawManhole(ctx,h,color); return; }
   const im = ICON_IMGS[k];
   if(!im) return;
   const w = h * (im.width / im.height);
@@ -214,11 +233,11 @@ function drawMarks(ctx, marks, imgW, imgH, scale, dx, dy, opt){
       });
       ctx.restore();
     } else if(m.t === "icon"){
-      const hh = Math.max(8, (m.h || 0.25) * imgH * scale);
+      const hh = Math.max(m.k === "manhole" ? 2 : 8, (m.h || 0.25) * imgH * scale);
       ctx.save();
       ctx.translate(X(m.x), Y(m.y));
       ctx.rotate(m.a || 0);
-      drawIcon(ctx, m.k || "ladder", hh, lw);
+      drawIcon(ctx, m.k || "ladder", hh, lw, m.c);
       ctx.restore();
     } else if(m.t === "tag"){
       const R = Math.max(7, (m.r || 0.035) * imgH * scale);
@@ -311,6 +330,7 @@ function bboxOf(m, imgAspect){
 function imgAspect(){ return ed.img ? (ed.img.height / ed.img.width) : 1; }
 function sizeHandlePoint(m){
   const b = bboxOf(m, imgAspect());
+  if(m.t === "icon" && m.k === "manhole") return [Math.min(.98,Math.max(.02,m.x+(m.x>.85?-1:1)*Math.max(b.x2-m.x,34/(ed.img.width*ed.view.scale)))), Math.min(.98,Math.max(.02,m.y+(m.y>.85?-1:1)*Math.max(b.y2-m.y,32/(ed.img.height*ed.view.scale))))];
   return [b.x2, b.y2];
 }
 function bendHandlePoint(m){
@@ -329,6 +349,7 @@ function hitBendHandle(e){
 }
 function rotateHandlePoint(m){
   const b = bboxOf(m, imgAspect());
+  if(m.t === "icon" && m.k === "manhole") return [m.x, m.y+(m.y<.15?1:-1)*Math.max(m.y-b.y1,34/(ed.img.height*ed.view.scale))];
   return [(b.x1 + b.x2) / 2, b.y1 - 0.05];
 }
 function scaleMark(m, k, cx, cy){
@@ -345,7 +366,7 @@ function scaleMark(m, k, cx, cy){
   } else if(m.t === "tag"){
     m.r = Math.max(0.012, Math.min(0.25, (m.r || 0.035) * k));
   } else if(m.t === "icon"){
-    m.h = Math.max(0.05, Math.min(1.2, (m.h || 0.25) * k));
+    m.h = Math.max(m.k === "manhole" ? (0.007 / imgAspect()) : 0.05, Math.min(1.2, (m.h || 0.25) * k));
   }
 }
 function clamp01(v){ return Math.max(0, Math.min(1, v)); }
@@ -360,7 +381,7 @@ function clampMark(m){
     m.x = clamp01(m.x); m.y = clamp01(m.y);
   } else {
     m.x = clamp01(m.x); m.y = clamp01(m.y);
-    if(m.h) m.h = Math.max(0.05, Math.min(1.2, m.h));
+    if(m.h) m.h = Math.max(m.k === "manhole" ? (0.007 / imgAspect()) : 0.05, Math.min(1.2, m.h));
   }
 }
 
@@ -466,6 +487,11 @@ function hitHandle(e){
 // Hit the visible geometry in CSS pixels, with a small touch margin.
 const iconMasks = new WeakMap();
 function hitIcon(m, p, center, imageHeight){
+  if(m.k === "manhole"){
+    const dx=p.x-center.x, dy=p.y-center.y, a=-(m.a || 0);
+    const r=Math.max(2,(m.h || .25)*imageHeight)/2+5;
+    return Math.abs(dx*Math.cos(a)-dy*Math.sin(a))<=r && Math.abs(dx*Math.sin(a)+dy*Math.cos(a))<=r;
+  }
   const im = ICON_IMGS[m.k || "ladder"];
   if(!im) return false;
   const h = Math.max(8, (m.h || 0.25) * imageHeight), w = h * im.width / im.height;
@@ -555,9 +581,10 @@ function setToolUI(){
     b.classList.toggle("on", on);
     b.setAttribute("aria-pressed", String(on));
   });
-  const showColors = ed.tool !== "select";
-  $("edColors").classList.toggle("hidden", !showColors);
   const selMark = ed.sel >= 0 ? ed.marks[ed.sel] : null;
+  const manhole = ed.tool === "select" && selMark?.t === "icon" && selMark.k === "manhole";
+  const showColors = ed.tool !== "select" || manhole;
+  $("edColors").classList.toggle("hidden", !showColors);
   const showWidth = (ed.tool === "arrow") || !!(selMark && selMark.t === "arrow");
   $("edWidth").classList.toggle("hidden", !showWidth);
   const curS = (selMark && selMark.t === "arrow" && selMark["in"]) ? selMark["in"] : ed.pipeSize;
@@ -565,7 +592,7 @@ function setToolUI(){
     ch.classList.toggle("on", Math.abs(parseFloat(ch.getAttribute("data-s")) - curS) < 0.01);
   });
   document.querySelectorAll("#edColors .chip").forEach(ch => {
-    const c = ch.getAttribute("data-c"), on = c === ed.color;
+    const c = ch.getAttribute("data-c"), on = c === (manhole ? selMark.c : ed.color);
     ch.style.setProperty("--chip-color", colorOf(c));
     ch.classList.toggle("on", on); ch.setAttribute("aria-pressed", String(on));
   });
@@ -628,7 +655,8 @@ function bindEditor(){
       const hit = hitMark(e);
       ed.sel = hit;
       ed.drag = hit >= 0 ? {mode:"move", id:e.pointerId, mark:ed.marks[hit], last:evtToNorm(e)} : null;
-      setToolUI(); edDraw(); return;
+      if(hit < 0) setToolUI();
+      edDraw(); return;
     }
     const p = evtToNorm(e);
     if(ed.tool === "text"){ askText(p); return; }
@@ -750,7 +778,7 @@ function bindEditor(){
       ed.marks.push({t:"line", c:ed.color, pts:d.pts});
       ed.dirty = true;
     } else if(d.mode === "handle" || d.mode === "move"){
-      ed.dirty = true;
+      setToolUI();
     }
     edDraw();
   };
@@ -768,7 +796,13 @@ function bindEditor(){
     });
   });
   document.querySelectorAll("#edColors .chip").forEach(ch => {
-    ch.addEventListener("click", () => { ed.color = ch.getAttribute("data-c"); setToolUI(); });
+    ch.addEventListener("click", () => {
+      const c = ch.getAttribute("data-c"), mark = ed.marks[ed.sel];
+      if(ed.tool === "select" && mark?.t === "icon" && mark.k === "manhole"){
+        mark.c = c; ed.dirty = true; edDraw();
+      } else { ed.color = c; }
+      setToolUI();
+    });
   });
   document.querySelectorAll("#edWidth .chip-w").forEach(ch => {
     ch.addEventListener("click", () => {
@@ -790,19 +824,19 @@ function bindEditor(){
   $("txtCancel").addEventListener("click", () => { $("txtDlg").classList.add("hidden"); ed.textAt = null; });
   $("edUndo").addEventListener("click", () => {
     if(!ed.marks.length){ toast("مفيش حاجة تترجع"); return; }
-    ed.marks.pop(); ed.sel = -1; ed.dirty = true; edDraw(); toast("تم التراجع");
+    ed.marks.pop(); ed.sel = -1; ed.dirty = true; setToolUI(); edDraw(); toast("تم التراجع");
   });
   $("edClear").addEventListener("click", () => {
     if(!ed.marks.length){ toast("مفيش حاجة تتمسح"); return; }
     const i = ed.sel >= 0 ? ed.sel : ed.marks.length - 1;
     ed.marks.splice(i, 1);
-    ed.sel = -1; ed.dirty = true; edDraw();
+    ed.sel = -1; ed.dirty = true; setToolUI(); edDraw();
     toast("تم مسح العنصر");
   });
   $("edClearAll").addEventListener("click", () => {
     if(!ed.marks.length){ toast("مفيش حاجة تتمسح"); return; }
     if(!confirm("تمسح كل الرسم اللي على الصورة (" + toAr(ed.marks.length) + " عنصر)؟")) return;
-    ed.marks = []; ed.sel = -1; ed.dirty = true; edDraw();
+    ed.marks = []; ed.sel = -1; ed.dirty = true; setToolUI(); edDraw();
     toast("تم مسح كل الرسم");
   });
   $("edIconsBtn").addEventListener("click", openIconSheet);
@@ -822,7 +856,8 @@ function bindEditor(){
 const ICON_LIST = [
   {k:"ladder", t:"سلم"},
   {k:"fence",  t:"سور"},
-  {k:"pole",   t:"بولة"}
+  {k:"pole",   t:"بولة"},
+  {k:"manhole", t:"منهول"}
 ];
 function openIconSheet(){
   const g = $("iconGrid");
@@ -835,7 +870,9 @@ function openIconSheet(){
     const ctx = cv.getContext("2d");
     ctx.fillStyle = "#eef2f7"; ctx.fillRect(0, 0, S, S);
     const im = ICON_IMGS[it.k];
-    if(im){
+    if(it.k === "manhole"){
+      ctx.translate(S/2,S/2); drawManhole(ctx,S*.72,ed.color);
+    } else if(im){
       const hh = S * 0.72, ww = hh * (im.width / im.height);
       ctx.drawImage(im, (S - ww) / 2, (S - hh) / 2, ww, hh);
     } else {
@@ -845,7 +882,7 @@ function openIconSheet(){
     const lab = document.createElement("span"); lab.textContent = it.t;
     card.appendChild(cv); card.appendChild(lab);
     card.addEventListener("click", () => {
-      ed.marks.push({t:"icon", k:it.k, x:0.5, y:0.5, h:0.26, a:0});
+      ed.marks.push({t:"icon", k:it.k, x:0.5, y:0.5, h:it.k === "manhole" ? 0.02 / imgAspect() : 0.26, a:0, ...(it.k === "manhole" ? {c:ed.color} : {})});
       ed.drag = null; ed.pinch = null; ptrs.clear();
       ed.tool = "select"; ed.sel = ed.marks.length - 1; ed.dirty = true;
       setToolUI();
