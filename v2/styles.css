@@ -134,6 +134,7 @@ h1,h2,h3,h4,p{margin:0}
 .home-foot{margin-top:26px;font-size:12px;color:var(--muted);letter-spacing:.3px;text-align:center}
 .soon{font-size:11px;font-weight:800;background:#fff4e0;color:var(--amber);border-radius:999px;padding:3px 8px;margin-inline-start:8px}
 .btn-disabled{background:#fff;border:1.5px solid #e3e9f2;color:#8c99ac;box-shadow:none;opacity:1}
+.soon-deny{background:#eef2f8;color:#7b8798}
 
 /* ---------- صفوف الإدخال داخل الكروت (متجاوبة مع الموبايل) ---------- */
 .irow{display:flex;gap:8px;margin-bottom:8px;align-items:center}

@@ -579,9 +579,13 @@
         '<div class="alert-card hidden" id="hubTsCard"><b id="hubTsHint"></b></div>' +
         '<div class="home-actions">' +
           all.map((k) => {
-            const open = k === 'handover' ? false : mine.includes(k);
+            /* كل الأقسام بتظهر للكل — اللي مالوش صلاحية بيظهر مطفي ومكتوب عليه «ليس لديك صلاحية» */
+            const built = k !== 'handover';
+            const open = built && mine.includes(k);
             if (!open) {
-              return '<button class="btn btn-disabled btn-wide" disabled>' + esc(KIND_LABEL[k]) + '<span class="soon">متاح قريبًا</span></button>';
+              const why = built ? 'ليس لديك صلاحية' : 'متاح قريبًا';
+              const cls = built ? 'soon soon-deny' : 'soon';
+              return '<button class="btn btn-disabled btn-wide" disabled>' + esc(KIND_LABEL[k]) + '<span class="' + cls + '">' + why + '</span></button>';
             }
             return '<button class="btn btn-soft btn-wide" data-sec="' + k + '">' + esc(KIND_LABEL[k]) + '</button>';
           }).join('') +
@@ -2387,7 +2391,7 @@ const CU_FORM_ITEMS = [
       '<h3>' + esc(KIND_LABEL[kind] || '') + '</h3>' +
       (canNew
         ? '<button class="btn btn-primary btn-wide" data-pick="new">سجل جديد</button>'
-        : '<button class="btn btn-disabled btn-wide" disabled>سجل جديد<span class="soon">متاح قريبًا</span></button>') +
+        : '<button class="btn btn-disabled btn-wide" disabled>سجل جديد<span class="' + (kind === 'handover' ? 'soon' : 'soon soon-deny') + '">' + (kind === 'handover' ? 'متاح قريبًا' : 'ليس لديك صلاحية') + '</span></button>') +
       '<button class="btn btn-soft btn-wide" data-pick="saved">السجلات المحفوظة</button>' +
       '<button class="btn btn-ghost btn-wide" data-cancel="1">إلغاء</button>' +
       '</div>';
@@ -4720,7 +4724,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '60';
+  const APP_VERSION = '61';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
