@@ -2538,11 +2538,13 @@ const CU_FORM_ITEMS = [
         const i = +b.getAttribute('data-draw');
         const ph = (state.newPhotos || [])[i];
         if (!ph || !window.ServefyEditor) { toast('محرر الرسم مش محمّل'); return; }
-        window.ServefyEditor.open(ph.src, ph.marks || [], async (out) => {
+        const photos = state.newPhotos, baseSrc = ph.baseSrc || ph.src;
+        window.ServefyEditor.open(baseSrc, ph.baseSrc ? (ph.marks || []) : [], async (out) => {
+          if (!out.src) return;
           let src = out.src;
-          try { src = await shrinkPhotoSrc(out.src); } catch (e) { src = out.src; }
-          const kb = Math.round((src.length - 23) * 3 / 4 / 1024);
-          state.newPhotos[i] = Object.assign({}, state.newPhotos[i], { src, marks: out.marks, edited: 1, kb, ts: Date.now() });
+          try { src = await shrinkPhotoSrc(src); } catch (e) { /* keep the rendered image */ }
+          if (state.newPhotos !== photos || photos[i] !== ph) return;
+          photos[i] = { ...ph, src, baseSrc, marks: out.marks, edited: 1, kb: kbOf(src), ts: Date.now() };
           paintPhotos();
           toast('الرسم اتحفظ على الصورة');
         });
@@ -2729,27 +2731,45 @@ const CU_FORM_ITEMS = [
     const gal = $('#nwGalPhoto');
     if (gal) gal.onclick = () => { const g = $('#nwFilePhotos'); if (g) g.click(); };
     const onPhotoFiles = async (ev) => {
-      const files = Array.from(ev.target.files || []);
-      ev.target.value = '';
-      const pending = [];
-      for (const f of files) {
-        if ((state.newPhotos || []).length + pending.length >= 6) { toast('٦ صور بالكتير في السجل الواحد'); break; }
-        pending.push(f);
-      }
-      if (pending.length) {
-        const box = $('#nwPhotoEmpty');
-        if (box) { box.classList.remove('hidden'); box.textContent = 'بيحسّن الصور…'; }
-      }
-      for (const f of pending) {
-        try {
-          const out = await processPhoto(f);
-          state.newPhotos.push({ src: out.src, kb: out.kb, ts: Date.now() });
-          paintPhotos();
-        } catch (e) { toast('مش قادر أقرا الصورة دي'); }
-      }
-      const box2 = $('#nwPhotoEmpty');
-      if (box2) box2.textContent = 'مفيش صور لسه — اضغط «صوّر دلوقتي» أو «اختار من الجاليري»';
-      paintPhotos();
+      const input = ev.target, files = Array.from(input.files || []);
+      input.value = '';
+      const editor = window.ServefyEditor, photos = state.newPhotos;
+      if (!files.length || cam.disabled || gal.disabled) return;
+      if (!editor || !editor.openBatch) { toast('محرر الرسم مش محمّل'); return; }
+      const pending = files.slice(0, Math.max(0, 6 - photos.length));
+      if (pending.length < files.length) toast('٦ صور بالكتير في السجل الواحد');
+      if (!pending.length) return;
+      const save = $('#nwSave'), exp = $('#nwExport');
+      const controls = [cam, gal, save, exp].filter(Boolean);
+      controls.forEach(b => { b.disabled = true; });
+      const empty = $('#nwPhotoEmpty');
+      if (empty) { empty.classList.remove('hidden'); empty.textContent = 'بيجهّز الصور…'; }
+      const release = () => {
+        controls.forEach(b => { b.disabled = false; });
+        if (empty) empty.textContent = 'مفيش صور لسه، اضغط «صوّر دلوقتي» أو «اختار من الجاليري»';
+        if (input.isConnected && state.newPhotos === photos) paintPhotos();
+      };
+      try {
+        const prepared = [];
+        for (const f of pending) {
+          try {
+            const out = await processPhoto(f);
+            prepared.push({ src: out.src, kb: out.kb, ts: Date.now() });
+          } catch (e) { toast('مش قادر أقرا الصورة دي'); }
+          if (!input.isConnected || state.newPhotos !== photos) { release(); return; }
+        }
+        if (!prepared.length) { release(); return; }
+        const opened = await editor.openBatch(prepared, async (reviewed) => {
+          for (const p of reviewed) {
+            if (!p.edited) continue;
+            try { p.src = await shrinkPhotoSrc(p.src); } catch (e) { /* keep the rendered image */ }
+            p.kb = kbOf(p.src);
+          }
+          if (input.isConnected && state.newPhotos === photos) photos.push(...reviewed);
+          release();
+        }, release);
+        if (!opened) release();
+      } catch(e) { release(); toast('مش قادر أفتح الصور'); }
     };
     const fp = $('#nwFilePhotos');
     if (fp) fp.onchange = onPhotoFiles;
@@ -4550,7 +4570,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '55';
+  const APP_VERSION = '56';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');

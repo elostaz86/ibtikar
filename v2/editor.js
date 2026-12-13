@@ -11,8 +11,8 @@
     im.onerror = () => rej(new Error('src-error'));
     im.src = src;
   });
-  const CSS = '/* ---------- editor ---------- */\n.editor {position:fixed;inset:0;background:#0a1220;z-index:50;display:flex;flex-direction:column}\n.ed-top {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#0a1220;color:#fff}\n.ed-top .t {font-weight:800;font-size:15px;opacity:.9}\n.ed-btn {min-height:40px;padding:0 14px;border-radius:11px;background:rgba(255,255,255,.12);color:#fff;font-weight:800;font-size:14px}\n.ed-btn.save {background:#1f9d55}\n.ed-stage {flex:1;position:relative;overflow:hidden;display:grid;place-items:center;touch-action:none}\n.ed-tools {display:grid;grid-template-columns:repeat(4,1fr);gap:7px;padding:8px 10px 6px;background:#0e182a}\n.tool {\n  min-height:52px;border-radius:13px;background:rgba(255,255,255,.09);color:#fff;\n  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;\n  font-weight:800;font-size:11.5px;border:2px solid transparent;padding:5px 2px;line-height:1.2;\n}\n.tool .sw {width:18px;height:18px;border-radius:6px;display:block}\n.tool svg {display:block}\n.tool.on {border-color:#fff;background:rgba(255,255,255,.18)}\n.tool-mini {font-size:11.5px}\n.ed-colors {display:flex;gap:6px;justify-content:center;align-items:center;padding:2px 10px calc(10px + env(safe-area-inset-bottom));background:#0e182a;overflow-x:auto}\n.ed-colors .chip {width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.35)}\n.ed-colors .chip.on {border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.35)}\n.ed-colors .wlbl {color:#cfe0f8;font-size:11px;font-weight:700;flex:0 0 auto}\n.chip-w {min-width:40px;flex:0 0 auto;height:34px;border-radius:10px;background:rgba(255,255,255,.1);color:#fff;font-size:12px;font-weight:800;border:2px solid transparent;padding:0 4px}\n.chip-w.on {border-color:#fff;background:rgba(255,255,255,.2)}\n/* ---------- export sheet ---------- */\n.sheet-wrap {position:fixed;inset:0;background:rgba(10,18,32,.45);z-index:80;display:flex;align-items:flex-end}\n\n/* ---------- text dialog ---------- */\n.icon-grid {display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}\n.icon-grid .ic-card {background:#f7f9fd;border:1.5px solid var(--line);border-radius:14px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:800;font-size:13px;color:var(--blue-d)}\n.icon-grid .ic-card canvas {width:84px;height:84px;display:block}\n.icon-grid .ic-card:active {background:#eef5ff}\n.txtdlg {position:fixed;inset:0;z-index:70;background:rgba(10,18,32,.62);display:flex;align-items:center;justify-content:center;padding:18px}\n.txtbox {background:#fff;border-radius:18px;padding:16px;width:100%;max-width:380px}\n.txtbox h4 {margin:0 0 8px;font-size:16px;color:#123c78;font-weight:900}\n.txtbox textarea {width:100%;min-height:84px;border:1.5px solid #dbe3ef;border-radius:12px;padding:10px;font-size:16px;margin-bottom:10px;outline:none}\n.txtbox .row {display:flex;gap:8px}\n.editor.hidden,.sheet-wrap.hidden,.txtdlg.hidden{display:none!important}\n.editor{display:flex}\n';
-  const HTML = '<div class="editor hidden" id="editor">\n  <div class="ed-top">\n    <button class="ed-btn" id="edCancel">إلغاء</button>\n    <span class="t" id="edTitle">صورة</span>\n    <button class="ed-btn save" id="edSave">حفظ</button>\n  </div>\n  <div class="ed-stage" id="edStage"><canvas id="edCanvas"></canvas></div>\n  <div class="ed-tools">\n    <button class="tool on" data-tool="arrow" data-color="green"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20L17 7" stroke="#22c55e" stroke-width="3.2" stroke-linecap="round"/><path d="M10 6h8v8" fill="none" stroke="#22c55e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>مسار إيرث</button>\n    <button class="tool" data-tool="arrow" data-color="blue"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20L17 7" stroke="#3b82f6" stroke-width="3.2" stroke-linecap="round"/><path d="M10 6h8v8" fill="none" stroke="#3b82f6" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>مسار داتا</button>\n    <button class="tool" data-tool="line"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20l4.2-1 9.6-9.6-3.2-3.2L5 15.8 4 20z" fill="#f87171" stroke="#f87171" stroke-width="1.4" stroke-linejoin="round"/></svg>رسم حر</button>\n    <button class="tool" data-tool="rect"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="6.5" width="16" height="11" rx="1.5" fill="none" stroke="#f5c518" stroke-width="2.6"/></svg>مستطيل</button>\n    <button class="tool" data-tool="ellipse"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="#f5c518" stroke-width="2.6"/></svg>دايرة</button>\n    <button class="tool" data-tool="text"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 6h14" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M12 6v13" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>نص</button>\n    <button class="tool" id="edIconsBtn"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.2" fill="none" stroke="#93c5fd" stroke-width="2"/><circle cx="17.2" cy="6.8" r="3.6" fill="none" stroke="#93c5fd" stroke-width="2"/><path d="M6.8 13.5l3.6 7H3.2z" fill="none" stroke="#93c5fd" stroke-width="2" stroke-linejoin="round"/><rect x="14" y="14" width="7" height="7" rx="1.2" fill="none" stroke="#93c5fd" stroke-width="2"/></svg>أيقونات</button>\n    <button class="tool tool-mini" id="edUndo"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 14L4 9l5-5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h9a6 6 0 010 12H8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>تراجع</button>\n    <button class="tool tool-mini" id="edClear"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M9 7V4h6v3" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M6 7l1 13h10l1-13" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg>مسح</button>\n    <button class="tool tool-mini" id="edClearAll"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>مسح الكل</button>\n  </div>\n  <div class="ed-colors" id="edWidth">\n    <span class="wlbl">مقاس</span>\n    <button class="chip-w" data-s="0.5">½″</button>\n    <button class="chip-w" data-s="0.75">¾″</button>\n    <button class="chip-w" data-s="1">١″</button>\n    <button class="chip-w" data-s="1.25">١¼″</button>\n    <button class="chip-w on" data-s="1.5">١½″</button>\n    <button class="chip-w" data-s="2">٢″</button>\n  </div>\n  <div class="ed-colors hidden" id="edColors">\n    <button class="chip on" data-c="#e0342b" style="background:#e0342b"></button>\n    <button class="chip" data-c="#f5c518" style="background:#f5c518"></button>\n    <button class="chip" data-c="#ffffff" style="background:#ffffff"></button>\n    <button class="chip" data-c="#111827" style="background:#111827"></button>\n  </div>\n</div>\n\n<div class="sheet-wrap hidden" id="iconSheet">\n  <div class="sheet">\n    <h3>حط أيقونة</h3>\n    <p class="hint">اختار الأيقونة، وبعدين اسحبها في مكانها، وكبّرها ولفّها من المقابض.</p>\n    <div class="icon-grid" id="iconGrid"></div>\n    <button class="close" id="iconClose">إغلاق</button>\n  </div>\n</div>\n\n<div class="txtdlg hidden" id="txtDlg">\n  <div class="txtbox">\n    <h4>اكتب النص</h4>\n    <textarea id="txtInput" placeholder="مثال: هنا هنتفتح كذا"></textarea>\n    <div class="row">\n      <button class="btn btn-ghost" id="txtCancel">إلغاء</button>\n      <button class="btn btn-primary" id="txtOk">تمام</button>\n    </div>\n  </div>\n</div>';
+  const CSS = '/* ---------- editor ---------- */\n.editor {position:fixed;inset:0;background:#0a1220;z-index:50;display:flex;flex-direction:column}\n.ed-top {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#0a1220;color:#fff}\n.ed-top .t {font-weight:800;font-size:15px;opacity:.9}\n.ed-btn {min-height:40px;padding:0 14px;border-radius:11px;background:rgba(255,255,255,.12);color:#fff;font-weight:800;font-size:14px}\n.ed-btn.save {background:#1f9d55}\n.ed-stage {flex:1;min-height:0;position:relative;overflow:hidden;display:grid;place-items:center;touch-action:none}\n.ed-stage canvas {position:absolute;margin:auto;inset:0}\n.ed-nav {display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 10px;background:#0a1220;color:#fff;font-size:13px}\n.ed-nav button:disabled {opacity:.35}\n.ed-tools {display:grid;grid-template-columns:repeat(4,1fr);gap:7px;padding:8px 10px 6px;background:#0e182a}\n.tool {\n  min-height:52px;border-radius:13px;background:rgba(255,255,255,.09);color:#fff;\n  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;\n  font-weight:800;font-size:11.5px;border:2px solid transparent;padding:5px 2px;line-height:1.2;\n}\n.tool .sw {width:18px;height:18px;border-radius:6px;display:block}\n.tool svg {display:block}\n.tool.on {border-color:#fff;background:rgba(255,255,255,.18)}\n.tool-mini {font-size:11.5px}\n.ed-colors {display:flex;gap:6px;justify-content:center;align-items:center;padding:2px 10px calc(10px + env(safe-area-inset-bottom));background:#0e182a;overflow-x:auto}\n.ed-colors .chip {width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.35)}\n.ed-colors .chip.on {border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.35)}\n.ed-colors .wlbl {color:#cfe0f8;font-size:11px;font-weight:700;flex:0 0 auto}\n.chip-w {min-width:40px;flex:0 0 auto;height:34px;border-radius:10px;background:rgba(255,255,255,.1);color:#fff;font-size:12px;font-weight:800;border:2px solid transparent;padding:0 4px}\n.chip-w.on {border-color:#fff;background:rgba(255,255,255,.2)}\n/* ---------- export sheet ---------- */\n.sheet-wrap {position:fixed;inset:0;background:rgba(10,18,32,.45);z-index:80;display:flex;align-items:flex-end}\n\n/* ---------- text dialog ---------- */\n.icon-grid {display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}\n.icon-grid .ic-card {background:#f7f9fd;border:1.5px solid var(--line);border-radius:14px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:800;font-size:13px;color:var(--blue-d)}\n.icon-grid .ic-card canvas {width:84px;height:84px;display:block}\n.icon-grid .ic-card:active {background:#eef5ff}\n.txtdlg {position:fixed;inset:0;z-index:70;background:rgba(10,18,32,.62);display:flex;align-items:center;justify-content:center;padding:18px}\n.txtbox {background:#fff;border-radius:18px;padding:16px;width:100%;max-width:380px}\n.txtbox h4 {margin:0 0 8px;font-size:16px;color:#123c78;font-weight:900}\n.txtbox textarea {width:100%;min-height:84px;border:1.5px solid #dbe3ef;border-radius:12px;padding:10px;font-size:16px;margin-bottom:10px;outline:none}\n.txtbox .row {display:flex;gap:8px}\n.editor.hidden,.sheet-wrap.hidden,.txtdlg.hidden{display:none!important}\n.editor{display:flex}\n';
+  const HTML = '<div class="editor hidden" id="editor">\n  <div class="ed-top">\n    <button class="ed-btn" id="edCancel">إلغاء</button>\n    <span class="t" id="edTitle">صورة</span>\n    <button class="ed-btn save" id="edSave">تم</button>\n  </div>\n  <div class="ed-stage" id="edStage"><canvas id="edCanvas"></canvas></div>\n  <div class="ed-nav hidden" id="edNav"><button class="ed-btn" id="edPrev" type="button">السابق</button><span id="edPosition" aria-live="polite"></span><button class="ed-btn" id="edNext" type="button">التالي</button></div>\n  <div class="ed-tools">\n    <button class="tool" data-tool="select"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 3l14 10-7 1-3 7z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>تحديد</button>\n    <button class="tool on" data-tool="arrow" data-color="green"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20L17 7" stroke="#22c55e" stroke-width="3.2" stroke-linecap="round"/><path d="M10 6h8v8" fill="none" stroke="#22c55e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>مسار إيرث</button>\n    <button class="tool" data-tool="arrow" data-color="blue"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20L17 7" stroke="#3b82f6" stroke-width="3.2" stroke-linecap="round"/><path d="M10 6h8v8" fill="none" stroke="#3b82f6" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>مسار داتا</button>\n    <button class="tool" data-tool="line"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 20l4.2-1 9.6-9.6-3.2-3.2L5 15.8 4 20z" fill="#f87171" stroke="#f87171" stroke-width="1.4" stroke-linejoin="round"/></svg>رسم حر</button>\n    <button class="tool" data-tool="rect"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="4" y="6.5" width="16" height="11" rx="1.5" fill="none" stroke="#f5c518" stroke-width="2.6"/></svg>مستطيل</button>\n    <button class="tool" data-tool="ellipse"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="#f5c518" stroke-width="2.6"/></svg>دايرة</button>\n    <button class="tool" data-tool="text"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 6h14" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M12 6v13" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>نص</button>\n    <button class="tool" id="edIconsBtn"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.2" fill="none" stroke="#93c5fd" stroke-width="2"/><circle cx="17.2" cy="6.8" r="3.6" fill="none" stroke="#93c5fd" stroke-width="2"/><path d="M6.8 13.5l3.6 7H3.2z" fill="none" stroke="#93c5fd" stroke-width="2" stroke-linejoin="round"/><rect x="14" y="14" width="7" height="7" rx="1.2" fill="none" stroke="#93c5fd" stroke-width="2"/></svg>أيقونات</button>\n    <button class="tool tool-mini" id="edUndo"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 14L4 9l5-5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h9a6 6 0 010 12H8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>تراجع</button>\n    <button class="tool tool-mini" id="edClear"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><path d="M9 7V4h6v3" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M6 7l1 13h10l1-13" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/></svg>مسح</button>\n    <button class="tool tool-mini" id="edClearAll"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>مسح الكل</button>\n  </div>\n  <div class="ed-colors" id="edWidth">\n    <span class="wlbl">مقاس</span>\n    <button class="chip-w" data-s="0.5">½″</button>\n    <button class="chip-w" data-s="0.75">¾″</button>\n    <button class="chip-w" data-s="1">١″</button>\n    <button class="chip-w" data-s="1.25">١¼″</button>\n    <button class="chip-w on" data-s="1.5">١½″</button>\n    <button class="chip-w" data-s="2">٢″</button>\n  </div>\n  <div class="ed-colors hidden" id="edColors">\n    <button class="chip on" data-c="#e0342b" style="background:#e0342b"></button>\n    <button class="chip" data-c="#f5c518" style="background:#f5c518"></button>\n    <button class="chip" data-c="#ffffff" style="background:#ffffff"></button>\n    <button class="chip" data-c="#111827" style="background:#111827"></button>\n  </div>\n</div>\n\n<div class="sheet-wrap hidden" id="iconSheet">\n  <div class="sheet">\n    <h3>حط أيقونة</h3>\n    <p class="hint">اختار الأيقونة، وبعدين اسحبها في مكانها، وكبّرها ولفّها من المقابض.</p>\n    <div class="icon-grid" id="iconGrid"></div>\n    <button class="close" id="iconClose">إغلاق</button>\n  </div>\n</div>\n\n<div class="txtdlg hidden" id="txtDlg">\n  <div class="txtbox">\n    <h4>اكتب النص</h4>\n    <textarea id="txtInput" placeholder="مثال: هنا هنتفتح كذا"></textarea>\n    <div class="row">\n      <button class="btn btn-ghost" id="txtCancel">إلغاء</button>\n      <button class="btn btn-primary" id="txtOk">تمام</button>\n    </div>\n  </div>\n</div>';
   function ensureDom() {
     if (document.getElementById('editor')) return;
     const st = document.createElement('style');
@@ -22,6 +22,9 @@
     wrap.innerHTML = HTML;
     document.body.appendChild(wrap);
     bindEditor();
+    if(window.ResizeObserver){
+      new ResizeObserver(() => { if(ed.img && !$("editor").classList.contains("hidden")){ layoutEditor(); edDraw(); } }).observe($("edStage"));
+    }
     preloadIcons();
   }
 /* =====================  رسم العلامات  ===================== */
@@ -56,7 +59,7 @@ function hexA(hex, a){
   return "rgba(" + r + "," + g + "," + bl + "," + a + ")";
 }
 function roundPath(ctx, pts, r){
-  ctx.beginPath();
+  if(ctx.beginPath) ctx.beginPath();
   if(!pts || pts.length < 2) return;
   ctx.moveTo(pts[0][0], pts[0][1]);
   for(let i = 1; i < pts.length - 1; i++){
@@ -211,9 +214,6 @@ function drawMarks(ctx, marks, imgW, imgH, scale, dx, dy, opt){
         ctx.fillStyle = col; ctx.fillText(ln, X(m.x), yy);
       });
       ctx.restore();
-    } else if(m.t === "tag"){
-      const c0 = ptToCanvas(m.x, m.y), rr = (m.r || 0.035) * ed.img.height * ed.view.scale;
-      if(Math.hypot(c0.x - p.x, c0.y - p.y) < Math.max(26, rr * 1.5)) return i;
     } else if(m.t === "icon"){
       const hh = Math.max(8, (m.h || 0.25) * imgH * scale);
       ctx.save();
@@ -326,7 +326,7 @@ function hitBendHandle(e){
   const bp = bendHandlePoint(ed.marks[ed.sel]);
   if(!bp) return false;
   const p = canvasPt(e), c = ptToCanvas(bp[0], bp[1]);
-  return Math.hypot(c.x - p.x, c.y - p.y) < 28;
+  return Math.hypot(c.x - p.x, c.y - p.y) < 14;
 }
 function rotateHandlePoint(m){
   const b = bboxOf(m, imgAspect());
@@ -367,6 +367,7 @@ function clampMark(m){
 
 function moveMark(m, dxn, dyn){
   if(m.t === "arrow"){ m.pts = m.pts.map(q => [q[0] + dxn, q[1] + dyn]); }
+  else if(m.t === "line"){ m.pts = m.pts.map(q => [q[0] + dxn, q[1] + dyn]); }
   else if(m.t === "rect" || m.t === "ellipse"){ m.x1 += dxn; m.y1 += dyn; m.x2 += dxn; m.y2 += dyn; }
   else if(m.t === "line"){ m.pts = m.pts.map(p => [p[0] + dxn, p[1] + dyn]); }
   else { m.x += dxn; m.y += dyn; }
@@ -426,7 +427,7 @@ function edDraw(){
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, v.dx, v.dy, img.width * v.scale, img.height * v.scale);
   const live = ed.marks.concat(ed.drag && ed.drag.preview ? [ed.drag.preview] : []);
-  drawMarks(ctx, live, img.width, img.height, v.scale, v.dx, v.dy, {handles:true, sel:ed.sel});
+  drawMarks(ctx, live, img.width, img.height, v.scale, v.dx, v.dy, {handles:ed.tool === "select", sel:ed.sel});
 }
 function evtToNorm(e){
   const cv = $("edCanvas"), r = cv.getBoundingClientRect(), v = ed.view, img = ed.img;
@@ -446,58 +447,106 @@ function hitRotateHandle(e){
   if(ed.sel < 0 || !ed.marks[ed.sel]) return false;
   const p = canvasPt(e), rp = rotateHandlePoint(ed.marks[ed.sel]);
   const c = ptToCanvas(rp[0], rp[1]);
-  return Math.hypot(c.x - p.x, c.y - p.y) < 30;
+  return Math.hypot(c.x - p.x, c.y - p.y) < 14;
 }
 function hitSizeHandle(e){
   if(ed.sel < 0 || !ed.marks[ed.sel]) return false;
   const p = canvasPt(e), sh = sizeHandlePoint(ed.marks[ed.sel]);
   const c = ptToCanvas(sh[0], sh[1]);
-  return Math.hypot(c.x - p.x, c.y - p.y) < 30;
+  return Math.hypot(c.x - p.x, c.y - p.y) < 14;
 }
 function hitHandle(e){
   if(ed.sel < 0 || !ed.marks[ed.sel]) return -1;
   const p = canvasPt(e), pts = handlePoints(ed.marks[ed.sel]);
   for(let i = 0; i < pts.length; i++){
     const c = ptToCanvas(pts[i][0], pts[i][1]);
-    if(Math.hypot(c.x - p.x, c.y - p.y) < 26) return i;
+    if(Math.hypot(c.x - p.x, c.y - p.y) < 13) return i;
   }
   return -1;
 }
-function hitMark(e){
-  const p = canvasPt(e), img = ed.img;
-  for(let i = ed.marks.length - 1; i >= 0; i--){
-    const m = ed.marks[i];
-    const pts = handlePoints(m).map(q => ptToCanvas(q[0], q[1]));
-    if(m.t === "arrow" && pts.length >= 2){
-      for(let k2 = 1; k2 < pts.length; k2++) if(distToSeg(p, pts[k2 - 1], pts[k2]) < 22) return i;
-    } else if(m.t === "rect" && pts.length === 4){
-      for(let k = 0; k < 4; k++) if(distToSeg(p, pts[k], pts[(k + 1) % 4]) < 22) return i;
-    } else if(m.t === "ellipse"){
-      const cx = (m.x1 + m.x2) / 2, cy = (m.y1 + m.y2) / 2;
-      const rx = Math.abs(m.x2 - m.x1) / 2, ry = Math.abs(m.y2 - m.y1) / 2;
-      let near = false;
-      for(let k = 0; k < 48; k++){
-        const t = k / 48 * Math.PI * 2;
-        const q = ptToCanvas(cx + Math.cos(t) * rx, cy + Math.sin(t) * ry);
-        if(Math.hypot(q.x - p.x, q.y - p.y) < 24){ near = true; break; }
-      }
-      if(near) return i;
-    } else if(m.t === "icon"){
-      const bb = bboxOf(m, imgAspect());
-      const a = ptToCanvas(bb.x1, bb.y1), b2 = ptToCanvas(bb.x2, bb.y2);
-      if(p.x > a.x - 14 && p.x < b2.x + 14 && p.y > a.y - 14 && p.y < b2.y + 14) return i;
-    } else if(pts.length && Math.hypot(pts[0].x - p.x, pts[0].y - p.y) < 34){
-      return i;
+// Hit the visible geometry in CSS pixels, with a small touch margin.
+const iconMasks = new WeakMap();
+function hitIcon(m, p, center, imageHeight){
+  const im = ICON_IMGS[m.k || "ladder"];
+  if(!im) return false;
+  const h = Math.max(8, (m.h || 0.25) * imageHeight), w = h * im.width / im.height;
+  const a = -(m.a || 0), x = p.x - center.x, y = p.y - center.y;
+  const u = x * Math.cos(a) - y * Math.sin(a) + w / 2;
+  const v = x * Math.sin(a) + y * Math.cos(a) + h / 2;
+  if(u < -4 || v < -4 || u > w + 4 || v > h + 4) return false;
+  let mask = iconMasks.get(im);
+  if(!mask){
+    const cv = document.createElement("canvas");
+    cv.width = im.width; cv.height = im.height;
+    const ctx = cv.getContext("2d", {willReadFrequently:true});
+    ctx.drawImage(im, 0, 0);
+    mask = ctx.getImageData(0, 0, cv.width, cv.height).data;
+    iconMasks.set(im, mask);
+  }
+  for(let dy = -4; dy <= 4; dy += 2){
+    for(let dx = -4; dx <= 4; dx += 2){
+      if(dx * dx + dy * dy > 16) continue;
+      const ix = Math.floor((u + dx) * im.width / w), iy = Math.floor((v + dy) * im.height / h);
+      if(ix >= 0 && iy >= 0 && ix < im.width && iy < im.height && mask[(iy * im.width + ix) * 4 + 3] >= 48) return true;
     }
   }
-  return -1;
+  return false;
 }
-function distToSeg(p, a, b){
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const L = dx * dx + dy * dy;
-  let t = L ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / L : 0;
-  t = Math.max(0, Math.min(1, t));
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+function hitMark(e){
+  const p = canvasPt(e), img = ed.img, sc = ed.view.scale;
+  const ctx = $("edCanvas").getContext("2d"), ih = img.height * sc;
+  const lw = Math.max(2.6, Math.max(img.width, img.height) * sc * 0.0068);
+  const pad = e.pointerType === "touch" ? 5 : 3;
+  const pt = (x, y) => ptToCanvas(x, y);
+  const onStroke = (path, w, cap = "round") => {
+    ctx.lineWidth = w + 2 * pad; ctx.lineCap = cap;
+    return ctx.isPointInStroke(path, p.x, p.y);
+  };
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.lineJoin = "round";
+  try {
+    for(let i = ed.marks.length - 1; i >= 0; i--){
+      const m = ed.marks[i], path = new Path2D();
+      if((m.t === "arrow" || m.t === "line") && m.pts && m.pts.length >= 2){
+        const q = m.pts.map(([x, y]) => { const t = pt(x, y); return [t.x, t.y]; });
+        if(m.t === "line"){
+          path.moveTo(...q[0]); q.slice(1).forEach(a => path.lineTo(...a));
+          if(onStroke(path, lw * 0.85)) return i;
+        } else {
+          const bw = Math.max(5, Math.max(img.width, img.height) * sc * 0.0085) * (m["in"] || 1.5);
+          const [x,y] = q[q.length-1], [px,py] = q[q.length-2];
+          const len = Math.hypot(x-px,y-py) || 1, ux = (x-px)/len, uy = (y-py)/len;
+          const head = Math.max(bw * 1.5, Math.min(bw * 2.4, len * 0.35));
+          roundPath(path, q.slice(0,-1).concat([[x-ux*head*.72,y-uy*head*.72]]), bw * 1.25);
+          if(onStroke(path, bw + Math.max(3, bw * 0.24))) return i;
+          const tip = new Path2D(), bx = x-ux*head, by = y-uy*head, hw = bw*1.02;
+          tip.moveTo(x,y); tip.lineTo(bx-uy*hw,by+ux*hw); tip.lineTo(bx+uy*hw,by-ux*hw); tip.closePath();
+          if(ctx.isPointInPath(tip,p.x,p.y) || onStroke(tip, Math.max(1,bw*.09))) return i;
+        }
+      } else if(m.t === "rect" || m.t === "ellipse"){
+        const a = pt(m.x1,m.y1), b = pt(m.x2,m.y2), w = Math.abs(b.x-a.x), h = Math.abs(b.y-a.y);
+        if(m.t === "rect") path.rect(Math.min(a.x,b.x),Math.min(a.y,b.y),w,h);
+        else path.ellipse((a.x+b.x)/2,(a.y+b.y)/2,Math.max(1,w/2),Math.max(1,h/2),0,0,2*Math.PI);
+        if(onStroke(path,lw)) return i;
+      } else if(m.t === "tag"){
+        const c = pt(m.x,m.y), r = Math.max(7,(m.r || 0.035)*ih);
+        path.arc(c.x,c.y,r,0,2*Math.PI);
+        if(onStroke(path,Math.max(3.5,r*.52))) return i;
+      } else if(m.t === "icon"){
+        if(hitIcon(m,p,pt(m.x,m.y),ih)) return i;
+      } else if(m.t === "text"){
+        const c = pt(m.x,m.y), fs = Math.max(9,(m.size || 0.05)*ih), lines = String(m.s || "").split("\n");
+        ctx.font = "800 " + fs + "px Cairo, Tajawal, 'Noto Naskh Arabic', system-ui, sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        if(lines.some((line,j) => {
+          if(!line.trim()) return false;
+          const t = ctx.measureText(line), y = c.y+(j-(lines.length-1)/2)*fs*1.25;
+          return p.x >= c.x-t.actualBoundingBoxLeft-pad && p.x <= c.x+t.actualBoundingBoxRight+pad &&
+                 p.y >= y-t.actualBoundingBoxAscent-pad && p.y <= y+t.actualBoundingBoxDescent+pad;
+        })) return i;
+      }
+    }
+    return -1;
+  } finally { ctx.restore(); }
 }
 function setToolUI(){
   document.querySelectorAll(".ed-tools .tool[data-tool]").forEach(b => {
@@ -505,6 +554,7 @@ function setToolUI(){
     const c = b.getAttribute("data-color");
     const on = (ed.tool === t) && ((t !== "arrow" && t !== "tag") || c === ed.color);
     b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
   });
   const showColors = (ed.tool === "line" || ed.tool === "rect" || ed.tool === "ellipse" || ed.tool === "text");
   $("edColors").classList.toggle("hidden", !showColors);
@@ -532,10 +582,12 @@ function bindEditor(){
     if(!ed.img) return;
     e.preventDefault();
     try { cv.setPointerCapture(e.pointerId); } catch(err){}
+    if(ed.tool !== "select" && ptrs.size > 0) return;
+    if(ptrs.size >= 2) return;
     ptrs.set(e.pointerId, canvasPt(e));
     if(ptrs.size === 2){
       const arr = Array.from(ptrs.values());
-      const mi = ed.sel >= 0 ? ed.sel : ed.marks.length - 1;
+      const mi = ed.sel;
       if(mi >= 0 && ed.marks[mi]){
         ed.sel = mi;
         const m = ed.marks[mi], b = bboxOf(m, imgAspect());
@@ -545,74 +597,41 @@ function bindEditor(){
       }
       return;
     }
-    if(hitBendHandle(e)){
-      const m = ed.marks[ed.sel];
-      const lp = m.pts[m.pts.length - 1];
-      ed.drag = {mode:"bend", id:e.pointerId, mark:m, x1:lp[0], y1:lp[1], x2:lp[0], y2:lp[1], preview:null};
-      edDraw(); return;
-    }
-    if(hitRotateHandle(e)){
-      const m = ed.marks[ed.sel], b = bboxOf(m, imgAspect());
-      const cc = ptToCanvas((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2), cp = canvasPt(e);
-      ed.drag = {mode:"rotate", id:e.pointerId, mark:m, cx:(b.x1 + b.x2) / 2, cy:(b.y1 + b.y2) / 2,
-                 a0:Math.atan2(cp.y - cc.y, cp.x - cc.x), ma0:m.a || 0};
-      edDraw(); return;
-    }
-    if(hitSizeHandle(e)){
-      const m = ed.marks[ed.sel], b = bboxOf(m, imgAspect());
-      const c = ptToCanvas((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2), p0 = canvasPt(e);
-      ed.drag = {mode:"scale", id:e.pointerId, mark:m, orig:clone(m),
-                 cx:(b.x1 + b.x2) / 2, cy:(b.y1 + b.y2) / 2,
-                 d0:Math.max(12, Math.hypot(p0.x - c.x, p0.y - c.y))};
-      edDraw(); return;
-    }
-    const h = hitHandle(e);
-    if(h >= 0 && ed.sel >= 0){
-      ed.drag = {mode:"handle", h:h, id:e.pointerId, mark:ed.marks[ed.sel], start:evtToNorm(e)};
-      edDraw(); return;
-    }
-    if(ed.tool === "text"){ askText(evtToNorm(e)); return; }
-    // استكمال مسار إيرث/داتا: لو اللمسة قريبة من آخر نقطة في مسار بنفس اللون والمقاس
-    if(ed.tool === "arrow"){
-      const pc = evtToNorm(e);
-      let cont0 = -1;
-      for(let i = ed.marks.length - 1; i >= 0; i--){
-        const mm = ed.marks[i];
-        if(mm.t !== "arrow" || mm.c !== ed.color || (mm["in"] || 1.5) !== ed.pipeSize) continue;
-        const lp = mm.pts[mm.pts.length - 1];
-        if(Math.hypot(pc.x - lp[0], pc.y - lp[1]) < 0.12){ cont0 = i; break; }
-      }
-      if(cont0 >= 0){
-        const mm = ed.marks[cont0];
-        const lp = mm.pts[mm.pts.length - 1];
-        ed.sel = cont0;
-        ed.drag = {mode:"extend", id:e.pointerId, mark:mm, x1:lp[0], y1:lp[1], x2:lp[0], y2:lp[1], preview:null};
+    if(ed.tool === "select"){
+      if(hitBendHandle(e)){
+        const m = ed.marks[ed.sel];
+        const lp = m.pts[m.pts.length - 1];
+        ed.drag = {mode:"bend", id:e.pointerId, mark:m, x1:lp[0], y1:lp[1], x2:lp[0], y2:lp[1], preview:null};
         edDraw(); return;
       }
-    }
-    const hit = hitMark(e);
-    if(hit >= 0){
+      if(hitRotateHandle(e)){
+        const m = ed.marks[ed.sel], b = bboxOf(m, imgAspect());
+        const cc = ptToCanvas((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2), cp = canvasPt(e);
+        ed.drag = {mode:"rotate", id:e.pointerId, mark:m, cx:(b.x1 + b.x2) / 2, cy:(b.y1 + b.y2) / 2,
+                   a0:Math.atan2(cp.y - cc.y, cp.x - cc.x), ma0:m.a || 0};
+        edDraw(); return;
+      }
+      if(hitSizeHandle(e)){
+        const m = ed.marks[ed.sel], b = bboxOf(m, imgAspect());
+        const c = ptToCanvas((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2), p0 = canvasPt(e);
+        ed.drag = {mode:"scale", id:e.pointerId, mark:m, orig:clone(m),
+                   cx:(b.x1 + b.x2) / 2, cy:(b.y1 + b.y2) / 2,
+                   d0:Math.max(12, Math.hypot(p0.x - c.x, p0.y - c.y))};
+        edDraw(); return;
+      }
+      const h = hitHandle(e);
+      if(h >= 0 && ed.sel >= 0){
+        ed.drag = {mode:"handle", h:h, id:e.pointerId, mark:ed.marks[ed.sel], start:evtToNorm(e)};
+        edDraw(); return;
+      }
+      const hit = hitMark(e);
       ed.sel = hit;
-      ed.drag = {mode:"move", id:e.pointerId, mark:ed.marks[hit], last:evtToNorm(e)};
-      edDraw(); return;
+      ed.drag = hit >= 0 ? {mode:"move", id:e.pointerId, mark:ed.marks[hit], last:evtToNorm(e)} : null;
+      setToolUI(); edDraw(); return;
     }
-    ed.sel = -1;
     const p = evtToNorm(e);
+    if(ed.tool === "text"){ askText(p); return; }
     if(ed.tool === "arrow"){
-      let cont = -1;
-      for(let i = ed.marks.length - 1; i >= 0; i--){
-        const mm = ed.marks[i];
-        if(mm.t !== "arrow" || mm.c !== ed.color || (mm["in"] || 1.5) !== ed.pipeSize) continue;
-        const lp = mm.pts[mm.pts.length - 1];
-        if(Math.hypot(p.x - lp[0], p.y - lp[1]) < 0.12){ cont = i; break; }
-      }
-      if(cont >= 0){
-        const mm = ed.marks[cont];
-        const lp = mm.pts[mm.pts.length - 1];
-        ed.sel = cont;
-        ed.drag = {mode:"extend", id:e.pointerId, mark:mm, x1:lp[0], y1:lp[1], x2:lp[0], y2:lp[1], preview:null};
-        edDraw(); return;
-      }
       ed.drag = {mode:"arrow", id:e.pointerId, x1:p.x, y1:p.y, x2:p.x, y2:p.y, preview:null};
     } else if(ed.tool === "rect"){
       ed.drag = {mode:"rect", id:e.pointerId, x1:p.x, y1:p.y, x2:p.x, y2:p.y, preview:null};
@@ -671,6 +690,11 @@ function bindEditor(){
       } else if(m.t === "rect"){
         if(d.h === 0){ m.x1 = p.x; m.y1 = p.y; } else if(d.h === 2){ m.x2 = p.x; m.y2 = p.y; }
         else if(d.h === 1){ m.x2 = p.x; m.y1 = p.y; } else { m.x1 = p.x; m.y2 = p.y; }
+      } else if(m.t === "line"){
+        m.pts[d.h === 0 ? 0 : m.pts.length - 1] = [p.x, p.y];
+      } else if(m.t === "ellipse"){
+        if(d.h === 0 || d.h === 3) m.x1 = p.x; else m.x2 = p.x;
+        if(d.h === 0 || d.h === 1) m.y1 = p.y; else m.y2 = p.y;
       } else if(m.t === "ladder"){
         if(d.h === 0){ m.y = p.y; } else { m.h = Math.max(0.06, p.y - m.y); }
       } else { m.x = p.x; m.y = p.y; }
@@ -682,9 +706,6 @@ function bindEditor(){
       d.last = p; ed.dirty = true; edDraw(); return;
     }
     if(d.mode === "bend"){
-      d.x2 = p.x; d.y2 = p.y;
-      d.preview = {t:"arrow", c:d.mark.c, pts:d.mark.pts.concat([[p.x, p.y]]), "in":d.mark["in"] || 1.5};
-    } else if(d.mode === "extend"){
       d.x2 = p.x; d.y2 = p.y;
       d.preview = {t:"arrow", c:d.mark.c, pts:d.mark.pts.concat([[p.x, p.y]]), "in":d.mark["in"] || 1.5};
     } else if(d.mode === "arrow"){
@@ -712,25 +733,21 @@ function bindEditor(){
     if(d.mode === "arrow" && d.preview && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 0.01){
       const s = snapEnd(d.x1, d.y1, d.x2, d.y2);
       ed.marks.push({t:"arrow", c:ed.color, pts:[[d.x1, d.y1], [s.x, s.y]], "in":ed.pipeSize});
-      ed.sel = ed.marks.length - 1; ed.dirty = true;
+      ed.dirty = true;
     } else if(d.mode === "bend" && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 0.01){
       const s = snapEnd(d.x1, d.y1, d.x2, d.y2);
       d.mark.pts = d.mark.pts.concat([[s.x, s.y]]);
       ed.sel = ed.marks.indexOf(d.mark); ed.dirty = true;
       toast("اتعمل كسر — الماسورة بقت متصلة");
-    } else if(d.mode === "extend" && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) > 0.01){
-      const s = snapEnd(d.x1, d.y1, d.x2, d.y2);
-      d.mark.pts = d.mark.pts.concat([[s.x, s.y]]);
-      ed.sel = ed.marks.indexOf(d.mark); ed.dirty = true;
     } else if(d.mode === "rect" && d.preview && Math.abs(d.x2 - d.x1) > 0.02 && Math.abs(d.y2 - d.y1) > 0.02){
       ed.marks.push({t:"rect", c:ed.drawColor, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2});
-      ed.sel = ed.marks.length - 1; ed.dirty = true;
+      ed.dirty = true;
     } else if(d.mode === "ellipse" && d.preview && Math.abs(d.x2 - d.x1) > 0.02 && Math.abs(d.y2 - d.y1) > 0.02){
       ed.marks.push({t:"ellipse", c:ed.drawColor, x1:d.x1, y1:d.y1, x2:d.x2, y2:d.y2});
-      ed.sel = ed.marks.length - 1; ed.dirty = true;
+      ed.dirty = true;
     } else if(d.mode === "line" && d.pts && d.pts.length > 2){
       ed.marks.push({t:"line", c:ed.drawColor, pts:d.pts});
-      ed.sel = ed.marks.length - 1; ed.dirty = true;
+      ed.dirty = true;
     } else if(d.mode === "handle" || d.mode === "move"){
       ed.dirty = true;
     }
@@ -741,6 +758,7 @@ function bindEditor(){
 
   document.querySelectorAll(".ed-tools .tool[data-tool]").forEach(b => {
     b.addEventListener("click", () => {
+      ed.drag = null; ed.pinch = null; ptrs.clear();
       ed.tool = b.getAttribute("data-tool");
       const c = b.getAttribute("data-color");
       if(c) ed.color = c;
@@ -764,7 +782,7 @@ function bindEditor(){
     $("txtDlg").classList.add("hidden");
     if(v && ed.textAt){
       ed.marks.push({t:"text", c:ed.drawColor, x:ed.textAt.x, y:ed.textAt.y, s:v, size:0.045});
-      ed.sel = ed.marks.length - 1; ed.dirty = true; edDraw();
+      ed.dirty = true; edDraw();
     }
     ed.textAt = null;
   });
@@ -790,8 +808,11 @@ function bindEditor(){
   $("iconClose").addEventListener("click", () => $("iconSheet").classList.add("hidden"));
   $("iconSheet").addEventListener("click", e => { if(e.target === $("iconSheet")) $("iconSheet").classList.add("hidden"); });
   $("edSave").addEventListener("click", saveEditorNew);
+  $("edPrev").addEventListener("click", () => stepPhoto(-1));
+  $("edNext").addEventListener("click", () => stepPhoto(1));
   $("edCancel").addEventListener("click", () => {
-    if(ed.dirty && !confirm("تقفل من غير حفظ التعديل؟")) return;
+    if(ed.busy) return;
+    if((batch || ed.dirty) && !confirm(batch ? "تلغي إضافة الصور اللي اخترتها؟" : "تقفل من غير حفظ التعديل؟")) return;
     closeEditorNew();
   });
 }
@@ -824,7 +845,9 @@ function openIconSheet(){
     card.appendChild(cv); card.appendChild(lab);
     card.addEventListener("click", () => {
       ed.marks.push({t:"icon", k:it.k, x:0.5, y:0.5, h:0.26, a:0});
-      ed.sel = ed.marks.length - 1; ed.dirty = true;
+      ed.drag = null; ed.pinch = null; ptrs.clear();
+      ed.tool = "select"; ed.sel = ed.marks.length - 1; ed.dirty = true;
+      setToolUI();
       $("iconSheet").classList.add("hidden");
       edDraw(); toast("اتحطت — اسحبها أو كبّرها أو لفّها");
     });
@@ -834,43 +857,102 @@ function openIconSheet(){
 }
 
 
-  let _cb = null;
-  function openEditor(src, marks, onSave) {
+  let _cb = null, _cancel = null, batch = null;
+  function paintNav(){
+    $("edNav").classList.toggle("hidden", !batch || batch.items.length < 2);
+    $("edPosition").textContent = batch ? "صورة " + toAr(batch.i+1) + " من " + toAr(batch.items.length) : "";
+    $("edPrev").disabled = ed.busy || !batch || batch.i === 0;
+    $("edNext").disabled = ed.busy || !batch || batch.i === batch.items.length-1;
+    $("edSave").disabled = !!ed.busy || !ed.img;
+  }
+  async function loadEditorPhoto(item){
+    ed.busy = true; ed.img = null; ed.drag = null; ed.pinch = null;
+    ed.sel = -1; ed.dirty = false; ptrs.clear();
+    ed.tool = "arrow"; ed.color = "green"; ed.drawColor = "#e0342b";
+    ed.marks = clone(item.marks || []);
+    $("edCanvas").style.visibility = "hidden";
+    setToolUI(); paintNav();
+    try {
+      ed.img = await loadSrc(item.src);
+      $("edCanvas").style.visibility = "";
+      layoutEditor(); edDraw();
+      return true;
+    } catch(e){ toast("الصورة مااتفتحتش"); return false; }
+    finally { ed.busy = false; paintNav(); }
+  }
+  function editorStart(){
     ensureDom();
-    ed.idx = 0; ed.marks = clone(marks || []); ed.tool = 'arrow'; ed.color = 'green';
-    ed.drawColor = '#e0342b'; ed.drag = null; ed.sel = -1; ed.dirty = false; ed.img = null;
-    _cb = onSave || null;
-    try { setToolUI(); } catch (e) { /* تجاهل */ }
-    const t = $('edTitle'); if (t) t.textContent = 'رسم على الصورة';
-    $('editor').classList.remove('hidden');
-    loadSrc(src).then((im) => {
-      ed.img = im;
-      layoutEditor();
-      edDraw();
-    }).catch(() => {
-      $('editor').classList.add('hidden');
-      toast('الصورة مااتفتحتش');
-    });
+    $("edTitle").textContent = "رسم على الصورة";
+    $("editor").classList.remove("hidden");
   }
-  async function saveEditorNew() {
-    if (!ed.img) return;
-    const outW = Math.max(ed.img.width || 0, 600);
-    const outH = Math.round(outW * (ed.img.height / ed.img.width));
-    const c = document.createElement('canvas');
+  async function openEditor(src, marks, onSave){
+    if(window.ServefyEditor.isOpen()) return;
+    _cb = onSave || null; _cancel = null; batch = null;
+    editorStart();
+    if(!await loadEditorPhoto({src, marks})) closeEditorNew();
+  }
+  async function openBatch(photos, onDone, onCancel){
+    if(!photos.length || window.ServefyEditor.isOpen()) return false;
+    batch = { i:0, items:photos.map(p => ({src:p.src, marks:[], dirty:false})), photos };
+    _cb = onDone; _cancel = onCancel;
+    editorStart();
+    if(!await loadEditorPhoto(batch.items[0])) { closeEditorNew(); return false; }
+    return true;
+  }
+  function storeBatchPhoto(){
+    const item = batch.items[batch.i];
+    item.marks = clone(ed.marks); item.dirty = item.dirty || ed.dirty;
+  }
+  async function stepPhoto(delta){
+    if(ed.busy || !batch || ed.drag || ed.pinch) return;
+    const from = batch.i, next = from + delta;
+    if(next < 0 || next >= batch.items.length) return;
+    storeBatchPhoto(); batch.i = next;
+    if(!await loadEditorPhoto(batch.items[next])){
+      batch.i = from;
+      if(!await loadEditorPhoto(batch.items[from])) closeEditorNew();
+    }
+  }
+  function flattenPhoto(img, marks){
+    const outW = Math.max(img.width || 0, 600);
+    const outH = Math.round(outW * (img.height / img.width));
+    const c = document.createElement("canvas");
     c.width = outW; c.height = outH;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, outW, outH);
-    ctx.drawImage(ed.img, 0, 0, outW, outH);
-    drawMarks(ctx, ed.marks, outW, outH, 1, 0, 0, { handles: false, sel: -1 });
-    const src = c.toDataURL('image/jpeg', 0.78);
-    const marks = clone(ed.marks);
-    ed.dirty = false;
-    closeEditorNew();
-    if (_cb) _cb({ src, marks });
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, outW, outH);
+    ctx.drawImage(img, 0, 0, outW, outH);
+    drawMarks(ctx, marks, outW, outH, 1, 0, 0);
+    return c.toDataURL("image/jpeg", 0.78);
   }
-  function closeEditorNew() {
-    const el = $('editor'); if (el) el.classList.add('hidden');
-    ed.drag = null; ed.pinch = null; ed.sel = -1;
+  async function saveEditorNew(){
+    if(!ed.img || ed.busy || ed.drag || ed.pinch) return;
+    const done = _cb;
+    ed.busy = true; paintNav();
+    try {
+      let out;
+      if(batch){
+        storeBatchPhoto();
+        out = [];
+        for(let i = 0; i < batch.items.length; i++){
+          const item = batch.items[i], original = batch.photos[i];
+          if(!item.dirty || !item.marks.length) { out.push(original); continue; }
+          const im = i === batch.i ? ed.img : await loadSrc(item.src);
+          out.push({...original, src:flattenPhoto(im,item.marks), baseSrc:item.src, marks:item.marks, edited:1});
+        }
+      } else {
+        out = {src:ed.dirty ? flattenPhoto(ed.img,ed.marks) : null, marks:clone(ed.marks)};
+      }
+      if(done) await done(out);
+      closeEditorNew(true);
+    } catch(e){ toast("مش قادر أحفظ الصور، جرّب تاني"); }
+    finally { ed.busy = false; paintNav(); }
+  }
+  function closeEditorNew(saved){
+    const cancel = _cancel;
+    const el = $("editor"); if(el) el.classList.add("hidden");
+    ed.drag = null; ed.pinch = null; ed.sel = -1; ptrs.clear();
+    batch = null; _cb = null; _cancel = null;
+    if(!saved && cancel) cancel();
   }
   window.__edClient = (nx, ny) => {
     try {
@@ -893,6 +975,7 @@ function openIconSheet(){
   window.__edMarksInfo = () => (typeof ed !== 'undefined' ? ed.marks.map((m) => ({ t: m.t, pts: (m.pts || []).length })) : []);
   window.ServefyEditor = {
     open: openEditor,
+    openBatch,
     isOpen: () => !!(document.getElementById('editor') && !document.getElementById('editor').classList.contains('hidden')),
   };
 
