@@ -1241,7 +1241,7 @@ function cuFormCanvas(rec){
       txt(String(it[0]), cx[0] + cw[0] / 2, y + rowH / 2, 7.5, "center", cw[0] - 2);
       txt(it[1], cx[1] + cw[1] / 2, y + rowH / 2, 7.5, "center", cw[1] - 2);
       txt(amt, cx[2] + cw[2] / 2, y + rowH / 2, 9, "center", cw[2] - 2);
-      txt(src.note || "", cx[3] + 1, y + rowH / 2, 8, "left", cw[3] - 3);
+      txt(src.note || "", cx[3] + cw[3] / 2, y + rowH / 2, 8, "center", cw[3] - 3);
       line(tL, y + rowH, tL + tW, y + rowH);
       y += rowH;
     });
@@ -2194,7 +2194,7 @@ const CU_FORM_ITEMS = [
   };
   const AR_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
   function toAr(n) { return String(n).replace(/[0-9]/g, (d) => AR_DIGITS[+d]); }
-  function taStyle() { return 'width:100%;' + inpStyle + ';height:auto;padding:10px;font-family:inherit'; }
+  function taStyle() { return 'width:100%;' + inpStyle + ';height:auto;padding:10px;font-family:inherit;text-align:center;direction:rtl'; }
 
   function dateField(value, hint) {
     return '<div class="field"><label>التاريخ</label>' +
@@ -4550,7 +4550,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '54';
+  const APP_VERSION = '55';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
