@@ -2308,6 +2308,7 @@ const CU_FORM_ITEMS = [
     }
     html += '<div class="sec" style="padding:0 14px 24px">' +
       '<button class="btn btn-primary btn-wide" id="nwSave">' + esc(SAVE_LABEL[k] || 'حفظ') + '</button>' +
+      (k === 'survey' ? '<button class="btn btn-soft btn-wide" id="nwSaveNum" style="margin-top:8px">ترقيم وحفظ</button>' : '') +
       (k === 'survey' ? '<button class="btn btn-ghost btn-wide" id="nwExport" style="margin-top:8px">تصدير ملف السيرفي</button>' : '') +
       '<div class="msg" id="nwMsg"></div></div>';
     setHTML($('#nwBody'), html);
@@ -2328,6 +2329,13 @@ const CU_FORM_ITEMS = [
       };
     }
     $('#nwSave').onclick = saveNew;
+    const sn = $('#nwSaveNum');
+    if (sn) sn.onclick = () => {
+      /* «ترقيم وحفظ»: بيطبع رقم كل صورة جوه الصورة نفسها وبعدها يحفظ */
+      state.numOnSave = true;
+      const p = saveNew();
+      p.finally(() => { state.numOnSave = false; });
+    };
     const ex = $('#nwExport');
     if (ex) ex.onclick = exportSurveyFile;
     if (state.editRec) fillForm(state.editRec);
@@ -3131,8 +3139,21 @@ const CU_FORM_ITEMS = [
         if (v) f[inp.getAttribute('data-f')] = v;
       });
       if (!Object.keys(f).length && !notes) { msg.textContent = 'اكتب بيانات السجل الأول'; return; }
-      const photos = (state.newPhotos || []).map((p) => p.src);
-      payload = { v: 1, id: 'srv-' + now.toString(36), date, f, notes, photos, tech_name: (state.user && state.user.name) || '', tech_empno: (state.user && state.user.empno) || '', createdAt: now, updatedAt: now };
+      let photos = (state.newPhotos || []).map((p) => p.src);
+      if (state.numOnSave && photos.length) {
+        const btn0 = $('#nwSaveNum');
+        if (btn0) btn0.disabled = true;
+        if (msg) msg.textContent = 'بيطبع الأرقام على الصور…';
+        const burned = [];
+        for (let pi = 0; pi < photos.length; pi++) burned.push(await burnPhotoNumber(photos[pi], pi + 1));
+        photos = burned;
+        state.photosNumberedNow = true;
+        if (msg) msg.textContent = '';
+        if (btn0) btn0.disabled = false;
+      }
+      const numberedFlag = !!state.photosNumberedNow || !!state.editRec && false;
+      state.photosNumberedNow = false;
+      payload = { v: 1, id: 'srv-' + now.toString(36), date, f, notes, photos, photos_numbered: numberedFlag, tech_name: (state.user && state.user.name) || '', tech_empno: (state.user && state.user.empno) || '', createdAt: now, updatedAt: now };
       title = 'سيرفي' + (f.site ? ' — موقع ' + f.site : ' — ' + fmtDate(date));
       ref = f.site || '';
       recDate = date;
@@ -3272,7 +3293,9 @@ const CU_FORM_ITEMS = [
       html = '<div class="sec" style="padding:12px 14px 2px">' +
         '<button class="btn btn-primary btn-wide" id="rcShareBig">' +
         (r.kind === 'custody' ? 'شارك ورقة التصفية' : 'شارك السجل') +
-        '</button></div>' + html;
+        '</button>' +
+        (r.kind === 'survey' ? '<button class="btn btn-soft btn-wide" id="rcDownload" style="margin-top:8px">تحميل (تقرير PDF + الصور)</button>' : '') +
+        '</div>' + html;
       if (p && p.noteAudio) {
         html += '<div class="sheet"><h3>ملاحظة صوتية</h3>' +
           '<audio controls preload="metadata" style="width:100%" src="' + String(p.noteAudio) + '"></audio></div>';
@@ -3280,10 +3303,424 @@ const CU_FORM_ITEMS = [
       setHTML($('#rcBody'), html);
       const sb = $('#rcShareBig');
       if (sb) sb.onclick = () => { sb.disabled = true; shareRecord(id).finally(() => { sb.disabled = false; }); };
+      const dl = $('#rcDownload');
+      if (dl) dl.onclick = () => { dl.disabled = true; downloadRecordZip(id).finally(() => { dl.disabled = false; }); };
+      try {
+        const shots = Array.prototype.slice.call(document.querySelectorAll('#rcBody .ph-shot'));
+        const plist = (Array.isArray(p.photos) ? p.photos : [])
+          .map((ph) => (typeof ph === 'string' ? ph : (ph && (ph.src || ph.data || ph.url)) || ''))
+          .filter(Boolean);
+        shots.forEach((el) => {
+          el.onclick = () => openPhotoViewer(plist, Number(el.getAttribute('data-i')) || 0);
+        });
+      } catch (e) { /* تجاهل */ }
+
     } catch (e) {
       $('#rcTitle').textContent = 'خطأ';
       setHTML($('#rcBody'), '<div class="empty">' + esc(e.message) + '</div>');
     }
+  }
+
+  /* ---------- الرقم محروق جوه الصورة (مش أوفرلاي) ---------- */
+  const PH_BURN_CACHE = {};
+  function dataUrlToBlob(u) {
+    const m = String(u || '').match(/^data:([^;,]+)?(;base64)?,([\s\S]*)$/);
+    if (!m) return new Blob([], { type: 'image/jpeg' });
+    const type = m[1] || 'image/jpeg';
+    let bin = '';
+    try { bin = m[2] ? atob(m[3]) : decodeURIComponent(m[3]); } catch (e) { bin = ''; }
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: type });
+  }
+  function burnPhotoNumber(src, n) {
+    const key = String(n) + '|' + String(src).length + '|' + String(src).slice(-48);
+    if (PH_BURN_CACHE[key]) return Promise.resolve(PH_BURN_CACHE[key]);
+    return loadImg(src).then((im) => {
+      if (!im) return src;
+      const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+      if (!w || !h) return src;
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const g = cv.getContext('2d');
+      g.drawImage(im, 0, 0, w, h);
+      const S = Math.min(w, h);
+      const rad = Math.max(16, Math.round(S * 0.055));
+      const pad = Math.max(8, Math.round(S * 0.028));
+      const cx = w - pad - rad, cy = pad + rad;
+      g.save();
+      g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(18,60,120,0.95)'; g.fill();
+      g.lineWidth = Math.max(2, Math.round(rad * 0.14)); g.strokeStyle = '#ffffff'; g.stroke();
+      g.fillStyle = '#ffffff';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '800 ' + Math.round(rad * 1.2) + 'px system-ui, Tahoma, Arial, sans-serif';
+      g.fillText(toAr(n), cx, cy + Math.round(rad * 0.05));
+      g.restore();
+      const out = cv.toDataURL('image/jpeg', 0.9);
+      PH_BURN_CACHE[key] = out;
+      return out;
+    }).catch(() => src);
+  }
+  /* ---------- تصدير السجل: ZIP فيه تقرير PDF منسق + الصور بترتيبها ---------- */
+  function bytesFromDataUrl(u) {
+    const m = String(u || '').match(/^data:[^;,]*(;base64)?,([\s\S]*)$/);
+    if (!m) return new Uint8Array(0);
+    let bin = '';
+    try { bin = m[1] ? atob(m[2]) : decodeURIComponent(m[2]); } catch (e) { bin = ''; }
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function canvasJpegBytes(cv, q) { return bytesFromDataUrl(cv.toDataURL('image/jpeg', q || 0.92)); }
+  function crc32(buf) {
+    let c, crc = 0xFFFFFFFF;
+    for (let n = 0; n < buf.length; n++) {
+      c = (crc ^ buf[n]) & 0xFF;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      crc = (crc >>> 8) ^ c;
+    }
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+  function u16(n) { return new Uint8Array([n & 255, (n >>> 8) & 255]); }
+  function u32(n) { return new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]); }
+  function catBytes(list) {
+    let total = 0;
+    list.forEach((x) => { total += x.length; });
+    const out = new Uint8Array(total);
+    let at = 0;
+    list.forEach((x) => { out.set(x, at); at += x.length; });
+    return out;
+  }
+  function buildZip(files) {
+    const enc = new TextEncoder();
+    const parts = [];
+    const central = [];
+    let offset = 0;
+    files.forEach((f) => {
+      const name = enc.encode(f.name);
+      const data = f.data;
+      const crc = crc32(data);
+      const local = catBytes([
+        u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0),
+        u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0), name,
+      ]);
+      parts.push(local, data);
+      central.push(catBytes([
+        u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0),
+        u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0), u16(0),
+        u16(0), u16(0), u32(0), u32(offset), name,
+      ]));
+      offset += local.length + data.length;
+    });
+    const cd = catBytes(central);
+    const end = catBytes([
+      u32(0x06054b50), u16(0), u16(0), u16(files.length), u16(files.length),
+      u32(cd.length), u32(offset), u16(0),
+    ]);
+    return new Blob([catBytes(parts), cd, end], { type: 'application/zip' });
+  }
+  function buildPdfFromJpegs(pages, wPx, hPx) {
+    const enc = new TextEncoder();
+    const chunks = [];
+    const offsets = [];
+    let len = 0;
+    const push = (u8) => { chunks.push(u8); len += u8.length; };
+    const str = (s) => push(enc.encode(s));
+    const startObj = (n) => { offsets[n] = len; str(n + ' 0 obj\n'); };
+    str('%PDF-1.4\n%\u00E2\u00E3\u00CF\u00D3\n');
+    const n = pages.length;
+    const kids = [];
+    for (let i = 0; i < n; i++) kids.push((3 + i * 3) + ' 0 R');
+    startObj(1); str('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+    startObj(2); str('<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + n + ' >>\nendobj\n');
+    for (let i = 0; i < n; i++) {
+      const pageObj = 3 + i * 3, contObj = 4 + i * 3, imgObj = 5 + i * 3;
+      startObj(pageObj);
+      str('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] ' +
+        '/Resources << /XObject << /Im0 ' + imgObj + ' 0 R >> >> /Contents ' + contObj + ' 0 R >>\nendobj\n');
+      const content = 'q 595.28 0 0 841.89 0 0 cm /Im0 Do Q\n';
+      startObj(contObj);
+      str('<< /Length ' + content.length + ' >>\nstream\n' + content + 'endstream\nendobj\n');
+      const jpg = pages[i];
+      startObj(imgObj);
+      str('<< /Type /XObject /Subtype /Image /Width ' + wPx + ' /Height ' + hPx +
+        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.length + ' >>\nstream\n');
+      push(jpg);
+      str('\nendstream\nendobj\n');
+    }
+    const xrefPos = len;
+    let xref = 'xref\n0 ' + (3 + n * 3) + '\n0000000000 65535 f \n';
+    for (let i = 1; i <= 2 + n * 3; i++) {
+      xref += String(offsets[i] || 0).padStart(10, '0') + ' 00000 n \n';
+    }
+    str(xref);
+    str('trailer\n<< /Size ' + (3 + n * 3) + ' /Root 1 0 R >>\nstartxref\n' + xrefPos + '\n%%EOF\n');
+    return new Blob(chunks, { type: 'application/pdf' });
+  }
+
+  /* تقرير السيرفي على صفحات A4 — نص عربي مرسوم بالكانفس عشان يطلع نضيف */
+  async function surveyReportPages(rec) {
+    const p = rec.payload || {};
+    const f = p.f || {};
+    const W = 1240, H = 1754, pad = 64, footH = 70;
+    let logo = null;
+    try { logo = await loadImg('../icon-192.png'); } catch (e) { logo = null; }
+    const pages = [];
+    let cv = null, g = null, y = 0;
+    const newPage = (first) => {
+      cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      g = cv.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+      g.direction = 'rtl';
+      pages.push(cv);
+      y = 0;
+      /* هيدر */
+      if (logo) { const s = 96; g.drawImage(logo, W - pad - s, 44, s, s); }
+      g.fillStyle = IMG_BLUE;
+      g.textAlign = 'right'; g.textBaseline = 'alphabetic';
+      g.font = '800 46px ' + IMG_FONT;
+      g.fillText('ابتكار', W - pad - 116, 92);
+      g.fillStyle = '#6b7787';
+      g.font = '600 22px ' + IMG_FONT;
+      g.fillText('IBTIKAR for Telecommunication Services · 01027754700', W - pad - 116, 126);
+      g.strokeStyle = IMG_BLUE; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(pad, 162); g.lineTo(W - pad, 162); g.stroke();
+      y = 214;
+      if (first) {
+        g.fillStyle = '#0f172a'; g.textAlign = 'right';
+        g.font = '800 44px ' + IMG_FONT;
+        g.fillText('تقرير سيرفي', W - pad, y);
+        y += 46;
+        const site = String(f.site || rec.ref || '').trim();
+        g.fillStyle = IMG_BLUE; g.font = '800 34px ' + IMG_FONT;
+        g.fillText(site ? ('موقع ' + site) : String(rec.title || ''), W - pad, y);
+        y += 40;
+        g.fillStyle = '#6b7787'; g.font = '600 24px ' + IMG_FONT;
+        const meta = [fmtDate(p.date || rec.date)];
+        if (p.coord) meta.push('الكوردينيتور: ' + p.coord);
+        if (p.tech_name) meta.push('الفني: ' + p.tech_name);
+        g.fillText(meta.join('  ·  '), W - pad, y);
+        y += 34;
+        g.strokeStyle = '#dbe3ef'; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(pad, y); g.lineTo(W - pad, y); g.stroke();
+        y += 40;
+      }
+      return g;
+    };
+    const need = (h) => { if (y + h > H - footH - 20) newPage(false); };
+    const section = (title) => {
+      need(92);
+      g.fillStyle = '#eef4ff';
+      g.fillRect(pad, y - 30, W - pad * 2, 56);
+      g.fillStyle = IMG_BLUE; g.textAlign = 'right';
+      g.font = '800 29px ' + IMG_FONT;
+      g.fillText(title, W - pad - 18, y + 8);
+      y += 64;
+    };
+    const row = (label, value) => {
+      const v = String(value === undefined || value === null ? '' : value).trim();
+      if (!v) return;
+      const maxW = W - pad * 2 - 30;
+      g.font = '600 26px ' + IMG_FONT;
+      const lines = wrapLines(g, v, maxW - 330);
+      const h = Math.max(1, lines.length) * 38 + 20;
+      need(h);
+      g.textAlign = 'right'; g.fillStyle = '#6b7787'; g.font = '700 24px ' + IMG_FONT;
+      g.fillText(label, W - pad, y);
+      g.textAlign = 'left'; g.fillStyle = '#111827'; g.font = '700 27px ' + IMG_FONT;
+      lines.forEach((ln, i) => { g.fillText(ln, pad + 8, y + i * 38); });
+      y += h;
+      g.strokeStyle = '#eef2f8'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(pad, y - 16); g.lineTo(W - pad, y - 16); g.stroke();
+    };
+    newPage(true);
+    GROUPS.forEach((grp) => {
+      const rows = grp[1].filter((k) => {
+        const v = f[k];
+        return v !== undefined && v !== null && String(v).trim() !== '';
+      });
+      if (!rows.length) return;
+      section(grp[0]);
+      rows.forEach((k) => {
+        const label = (FIELDS.find((x) => x[0] === k) || [k, k])[1];
+        row(label, f[k]);
+      });
+      y += 10;
+    });
+    if (p.notes) {
+      section('ملاحظات');
+      const lines = wrapLines(g, String(p.notes), W - pad * 2 - 40);
+      need(lines.length * 40 + 40);
+      g.textAlign = 'right'; g.fillStyle = '#111827'; g.font = '600 27px ' + IMG_FONT;
+      lines.forEach((ln, i) => { g.fillText(ln, W - pad - 10, y + i * 40); });
+      y += lines.length * 40 + 20;
+    }
+    /* فوتر على كل صفحة */
+    pages.forEach((page, i) => {
+      const gg = page.getContext('2d');
+      gg.direction = 'rtl';
+      gg.strokeStyle = '#dbe3ef'; gg.lineWidth = 2;
+      gg.beginPath(); gg.moveTo(pad, H - 76); gg.lineTo(W - pad, H - 76); gg.stroke();
+      gg.fillStyle = '#8c99ac'; gg.font = '600 20px ' + IMG_FONT; gg.textAlign = 'right';
+      gg.fillText('ابتكار — سيرفي · by Mohamed Farag', W - pad, H - 40);
+      gg.textAlign = 'left';
+      gg.fillText('صفحة ' + toAr(i + 1) + ' من ' + toAr(pages.length), pad, H - 40);
+    });
+    return pages;
+  }
+
+  /* ---------- مكان التحميل: بيتسأل مرة واحدة وبيتفتكر ---------- */
+  function fsDbOpen() {
+    return new Promise((res, rej) => {
+      try {
+        const r = indexedDB.open('servefy-fs', 1);
+        r.onupgradeneeded = () => { try { r.result.createObjectStore('dirs'); } catch (e) { /* موجود */ } };
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      } catch (e) { rej(e); }
+    });
+  }
+  async function fsDirGet(key) {
+    try {
+      const db = await fsDbOpen();
+      return await new Promise((res) => {
+        const g = db.transaction('dirs', 'readonly').objectStore('dirs').get(key);
+        g.onsuccess = () => res(g.result || null);
+        g.onerror = () => res(null);
+      });
+    } catch (e) { return null; }
+  }
+  async function fsDirSet(key, val) {
+    try {
+      const db = await fsDbOpen();
+      await new Promise((res) => {
+        const tx = db.transaction('dirs', 'readwrite');
+        tx.objectStore('dirs').put(val, key);
+        tx.oncomplete = () => res();
+        tx.onerror = () => res();
+      });
+    } catch (e) { /* تجاهل */ }
+  }
+  async function saveFilesSmart(files, folder, zipBlob) {
+    /* لو المتصفح بيدعم اختيار فولدر: بنفتكره ونكتب جواه على طول. غير كده: ZIP بنفس الشجرة */
+    if (typeof window.showDirectoryPicker === 'function') {
+      try {
+        const key = 'dir:' + ((state.user && state.user.id) || 'anon');
+        let dir = await fsDirGet(key);
+        let ok = false;
+        if (dir && dir.queryPermission) {
+          let perm = 'prompt';
+          try { perm = await dir.queryPermission({ mode: 'readwrite' }); } catch (e) { perm = 'prompt'; }
+          if (perm === 'granted') ok = true;
+          else if (perm === 'prompt') {
+            try { ok = (await dir.requestPermission({ mode: 'readwrite' })) === 'granted'; } catch (e) { ok = false; }
+          }
+        }
+        if (!ok) { dir = await window.showDirectoryPicker({ mode: 'readwrite' }); await fsDirSet(key, dir); }
+        const top = await dir.getDirectoryHandle(folder, { create: true });
+        const inner = await top.getDirectoryHandle('Survey', { create: true });
+        for (let i = 0; i < files.length; i++) {
+          const parts = files[i].name.split('/');
+          const fn = parts[parts.length - 1];
+          const fh = await inner.getFileHandle(fn, { create: true });
+          const w = await fh.createWritable();
+          await w.write(new Blob([files[i].data]));
+          await w.close();
+        }
+        toast('اتحفظ في الفولدر اللي اخترته');
+        return true;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return true;
+        /* أي مشكلة تانية: نكمل بالـZIP */
+      }
+    }
+    downloadBlob(zipBlob, folder + '.zip');
+    toast('اتحمّل ملف ' + folder + '.zip');
+    return false;
+  }
+
+  async function downloadRecordZip(id) {
+    try {
+      const d = await api('/api/records/' + encodeURIComponent(id));
+      const r = d.record || {};
+      const p = r.payload || {};
+      const f = p.f || {};
+      const site = String(f.site || r.ref || '').trim() || String(r.title || 'سجل').replace(/\s+/g, '-');
+      const folder = site.replace(/[\\/:*?"<>|]+/g, '-');
+      toast('بيجهّز الملفات…');
+      const pages = await surveyReportPages(r);
+      const jpegs = pages.map((cv) => canvasJpegBytes(cv, 0.92));
+      const pdf = buildPdfFromJpegs(jpegs, pages[0].width, pages[0].height);
+      const files = [{
+        name: folder + '/Survey/' + folder + ' - تقرير.pdf',
+        data: new Uint8Array(await pdf.arrayBuffer()),
+      }];
+      const photos = (Array.isArray(p.photos) ? p.photos : [])
+        .map((ph) => (typeof ph === 'string' ? ph : (ph && (ph.src || ph.data || ph.url)) || ''))
+        .filter(Boolean);
+      const numbered = !!p.photos_numbered;
+      for (let i = 0; i < photos.length; i++) {
+        const src = numbered ? photos[i] : await burnPhotoNumber(photos[i], i + 1);
+        const n2 = String(i + 1).padStart(2, '0');
+        files.push({ name: folder + '/Survey/' + n2 + '.jpg', data: bytesFromDataUrl(src) });
+      }
+      const zip = buildZip(files);
+      await saveFilesSmart(files, folder, zip);
+    } catch (e) { toast((e && e.message) || 'مش قادر أجهّز الملف'); }
+  }
+
+  /* ---------- عارض الصور: عرض بس (مفيش أدوات تعديل) ---------- */
+  function openPhotoViewer(list, start) {
+    const photos = (list || []).filter(Boolean);
+    if (!photos.length) return;
+    let i = Math.max(0, Math.min(photos.length - 1, Number(start) || 0));
+    const old = document.getElementById('phViewer');
+    if (old) old.remove();
+    const el = document.createElement('div');
+    el.id = 'phViewer';
+    el.className = 'phv';
+    el.innerHTML =
+      '<div class="phv-bar"><button class="phv-x" id="phvClose" type="button" aria-label="قفل">✕</button>' +
+      '<span class="phv-count" id="phvCount"></span></div>' +
+      '<div class="phv-stage" id="phvStage"><img id="phvImg" alt=""></div>' +
+      '<button class="phv-nav phv-prev" id="phvPrev" type="button" aria-label="السابق">›</button>' +
+      '<button class="phv-nav phv-next" id="phvNext" type="button" aria-label="التالي">‹</button>';
+    document.body.appendChild(el);
+    const img = el.querySelector('#phvImg');
+    const cnt = el.querySelector('#phvCount');
+    const paint = () => {
+      img.src = photos[i];
+      cnt.textContent = toAr(i + 1) + ' من ' + toAr(photos.length);
+    };
+    const go = (d) => { const n = i + d; if (n < 0 || n >= photos.length) return; i = n; paint(); };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { close(); }
+      else if (e.key === 'ArrowLeft') { go(1); }
+      else if (e.key === 'ArrowRight') { go(-1); }
+    };
+    const close = () => {
+      document.removeEventListener('keydown', onKey, true);
+      el.remove();
+      document.body.classList.remove('phv-open');
+    };
+    el.querySelector('#phvClose').onclick = close;
+    el.querySelector('#phvPrev').onclick = () => go(-1);
+    el.querySelector('#phvNext').onclick = () => go(1);
+    el.addEventListener('click', (e) => {
+      if (e.target === el || e.target.id === 'phvStage') close();
+    });
+    let sx = 0, sy = 0;
+    el.addEventListener('touchstart', (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; }, { passive: true });
+    el.addEventListener('touchend', (e) => {
+      const t = e.changedTouches[0];
+      const dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) { if (dx < 0) go(1); else go(-1); }
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.body.classList.add('phv-open');
+    paint();
   }
 
   function renderSurvey(p, r) {
@@ -3311,7 +3748,7 @@ const CU_FORM_ITEMS = [
           const src = typeof ph === 'string' ? ph : (ph && (ph.src || ph.data || ph.url)) || '';
           if (!src) return '';
           return '<div style="position:relative;display:inline-block">'
-            + '<img loading="lazy" src="' + esc(src) + '" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">'
+            + '<img loading="lazy" class="ph-shot" data-i="' + i + '" src="' + esc(src) + '" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line);cursor:zoom-in">'
             + '<span class="ph-num">' + toAr(i + 1) + '</span></div>';
         }).join('') + '</div></div>';
     }
@@ -4724,7 +5161,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '62';
+  const APP_VERSION = '64';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');

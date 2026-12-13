@@ -231,3 +231,15 @@ body,.screen,.list,.hub,.tabs{background:#ffffff}
 .photo-tile.photo-target{outline:3px solid #0b60bc;outline-offset:2px}
 .photo-ghost{position:fixed;top:0;left:0;z-index:1000;pointer-events:none;width:76px;height:76px;object-fit:cover;border-radius:9px;border:2px solid #fff;box-shadow:0 4px 14px #09255488}
 .sr-photo-order{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* ---------- عارض الصور ---------- */
+body.phv-open{overflow:hidden}
+.phv{position:fixed;inset:0;z-index:9999;background:#0b0f16;display:flex;align-items:center;justify-content:center;touch-action:pan-y}
+.phv-bar{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;z-index:2}
+.phv-x{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.35);color:#fff;font-size:18px;font-weight:800;cursor:pointer}
+.phv-count{color:#fff;font-weight:800;font-size:15px;background:rgba(0,0,0,.45);border-radius:999px;padding:6px 14px}
+.phv-stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:60px 8px}
+.phv-stage img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.phv-nav{position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.4);color:#fff;font-size:24px;font-weight:800;cursor:pointer;z-index:2}
+.phv-prev{right:10px}
+.phv-next{left:10px}
