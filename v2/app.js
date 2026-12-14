@@ -2654,6 +2654,7 @@ const CU_FORM_ITEMS = [
         safety: t.safety || DIST_DEFAULT_VALUES.safety, members: Array.isArray(t.members) ? t.members : [],
         driver: t.driver === '-' ? '' : (t.driver || ''), plate: t.plate === '-' ? '' : (t.plate || ''),
         tools: t.tools || DIST_DEFAULT_VALUES.tools, install_time: t.install_time === '-' ? '' : (t.install_time || ''),
+        coord: t.coord === '-' ? '' : (t.coord || ''),
       }));
       const dv = p.delivery || {};
       state.distDelivery = { car: dv.car === '-' ? '' : (dv.car || ''), driver: dv.driver === '-' ? '' : (dv.driver || '') };
@@ -5784,7 +5785,7 @@ const CU_FORM_ITEMS = [
     car: ['Rent', 'NA'],
   };
   const DIST_DEFAULT_VALUES = { operator: 'Vodafone', company: 'Stepway', project: 'Fixed Account', safety: 'بلان سيفتي', tools: 'Network Tool', car: '' };
-  const DIST_LABELS = { operator: 'المشغل', company: 'الشركة', project: 'المشروع', safety: 'بلانة السيفتي', tools: 'العدة', car: 'سيارة الدليفري', driver: 'السواق', plate: 'رقم اللوحة' };
+  const DIST_LABELS = { operator: 'المشغل', company: 'الشركة', project: 'المشروع', safety: 'بلانة السيفتي', tools: 'العدة', car: 'سيارة الدليفري', driver: 'السواق', plate: 'رقم اللوحة', coord: 'Project Co-Ordinator' };
   const DIST_MAX_TEAMS = 100;
 
   function distOpts(field) {
@@ -5863,7 +5864,7 @@ const CU_FORM_ITEMS = [
       team_no: String(n), operator: DIST_DEFAULT_VALUES.operator, company: DIST_DEFAULT_VALUES.company,
       project: DIST_DEFAULT_VALUES.project, site: '', work: '', gov: '', city: '',
       safety: DIST_DEFAULT_VALUES.safety, members: [], driver: '', plate: '',
-      tools: DIST_DEFAULT_VALUES.tools, install_time: '',
+      tools: DIST_DEFAULT_VALUES.tools, install_time: '', coord: '',
     };
   }
   function distField(label, key, ti, ph, value) {
@@ -5881,6 +5882,7 @@ const CU_FORM_ITEMS = [
         distField('رقم الموقع', 'site', ti, 'مثال: FA3764', t.site) +
         distField('وقت التركيب', 'install_time', ti, 'مثال: 10:00 ص', t.install_time) +
         '<div class="field"><label>بلانة السيفتي</label>' + distSelect('safety', t.safety, 'data-tf="safety" data-ti="' + ti + '"') + '</div>' +
+        '<div class="field"><label>Project Co-Ordinator</label>' + distSelWithAdd('coord', t.coord, 'data-tf="coord" data-ti="' + ti + '"') + '</div>' +
         '<div class="field"><label>العدة</label>' + distSelect('tools', t.tools, 'data-tf="tools" data-ti="' + ti + '"') + '</div>' +
         distField('المحافظة', 'gov', ti, 'الإسكندرية', t.gov) +
         distField('المدينة', 'city', ti, 'سموحة', t.city) +
@@ -6070,7 +6072,7 @@ const CU_FORM_ITEMS = [
       gov: distVal(t.gov), city: distVal(t.city), safety: distVal(t.safety),
       members: (t.members || []).map((m) => String(m).trim()).filter(Boolean),
       driver: distVal(t.driver), plate: distVal(t.plate), tools: distVal(t.tools),
-      install_time: distVal(t.install_time),
+      install_time: distVal(t.install_time), coord: distVal(t.coord),
     }));
     return {
       v: 1, date: state.distDate || (($('#nwDate') || {}).value || '') || todayISO(),
@@ -6115,7 +6117,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '73';
+  const APP_VERSION = '74';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
