@@ -2257,6 +2257,12 @@ const CU_FORM_ITEMS = [
     if (m < 1) { m = 12; y -= 1; }
     return y + '-' + String(m).padStart(2, '0');
   }
+  function nextMonthOf(month) {
+    const p = String(month || '').split('-');
+    let y = parseInt(p[0], 10), m = parseInt(p[1], 10) + 1;
+    if (m > 12) { m = 1; y += 1; }
+    return y + '-' + String(m).padStart(2, '0');
+  }
   function monthTotals(month, records) {
     const out = { bonusCount: 0, travelDays: 0, extraDays: 0, leaveDays: 0, days: 0 };
     /* يوم واحد بيتحسب مرة واحدة — التكرار في نفس التاريخ ما يضاعفش الحافز ولا البدل */
@@ -2293,13 +2299,33 @@ const CU_FORM_ITEMS = [
     rows.push('<div class="kv"><span class="k">المتوقع يوم ٥ (الأساسي)</span><span class="v">' +
       (base ? money(day5) + ' جنيه' : 'حدد راتبك الأساسي من الإعدادات') + '</span></div>');
     rows.push('<div class="kv"><span class="k">المتوقع يوم ٢٠ (حافز إنتاج وبدلات)</span><span class="v">' + money(day20) + ' جنيه</span></div>');
+    /* متوقع الشهر الجاي — نفس معادلة يوم ٢٠ بس على شغل الشهر اللي بنعرضه */
+    const nxt = nextMonthOf(month);
+    const monthNow = String(todayISO()).slice(0, 7);
+    if (String(month) >= monthNow) {
+      const nxtLabel = 'المتوقع يوم ٢٠ ' + tsMonthName(nxt) + ' (تقديري)';
+      const daysInM = new Date(parseInt(String(month).slice(0, 4), 10), parseInt(String(month).slice(5, 7), 10), 0).getDate();
+      if (cur.days < 3) {
+        rows.push('<div class="kv"><span class="k">' + esc(nxtLabel) + '</span><span class="v">البيانات لسه مش كفاية</span></div>');
+        rows.push('<div class="hint" style="margin:2px 0 0">مسجّل ' + toAr(cur.days) + ' يوم من ' + toAr(daysInM) + ' — لما تكمّل بيانات الشهر الرقم هيظهر هنا.</div>');
+      } else {
+        const nxt20 = Math.round(cur.bonusCount * rates.bonus + a.travelDays * rates.travel + cur.extraDays * extraDayPay);
+        rows.push('<div class="kv"><span class="k">' + esc(nxtLabel) + '</span><span class="v">' + money(nxt20) + ' جنيه</span></div>');
+        rows.push('<div class="hint" style="margin:2px 0 0">محسوب على ' + toAr(cur.days) + ' يوم من ' + toAr(daysInM) + ' — بيتحدّث كل ما تسجّل يوم.</div>');
+        const nb = [];
+        nb.push('حافز إنتاج ' + tsMonthName(month) + ': ' + toAr(cur.bonusCount) + ' × ' + money(rates.bonus) + ' = ' + money(cur.bonusCount * rates.bonus) + ' جنيه');
+        nb.push('بدلات ' + tsMonthName(prev) + ': ' + toAr(a.travelDays) + ' يوم × ' + money(rates.travel) + ' = ' + money(a.travelDays * rates.travel) + ' جنيه');
+        if (cur.extraDays) nb.push('أيام إضافي ' + tsMonthName(month) + ': ' + toAr(cur.extraDays) + (extraDayPay ? (' × ' + money(extraDayPay) + ' = ' + money(cur.extraDays * extraDayPay) + ' جنيه') : ' يوم'));
+        rows.push('<div class="hint" style="margin:2px 0 0">' + nb.join(' · ') + '</div>');
+      }
+    }
     const bits = [];
     if (base && cur.leaveDays) bits.push('خصم ' + toAr(cur.leaveDays) + ' يوم إجازة من الراتب (' + money(deduct) + ' جنيه)');
     bits.push('حافز إنتاج ' + tsMonthName(prev) + ': ' + toAr(a.bonusCount) + ' × ' + money(rates.bonus) + ' = ' + money(a.bonusCount * rates.bonus) + ' جنيه');
     bits.push('بدلات ' + tsMonthName(prevPrev) + ': ' + toAr(b.travelDays) + ' يوم × ' + money(rates.travel) + ' = ' + money(b.travelDays * rates.travel) + ' جنيه');
     if (a.extraDays) bits.push('أيام إضافي ' + tsMonthName(prev) + ': ' + toAr(a.extraDays) + (extraDayPay ? (' × ' + money(extraDayPay) + ' = ' + money(a.extraDays * extraDayPay) + ' جنيه') : ' يوم'));
     box.innerHTML = '<h3>المتوقع <span class="hint" style="font-weight:400">(تقديري — مش جزء من الفورمة المطبوعة)</span></h3>' +
-      rows.join('') + '<div class="hint" style="margin-top:8px">' + bits.join(' · ') + '</div>';
+      rows.join('') + '<div class="hint" style="margin-top:8px">تفاصيل المتوقع الحالي: ' + bits.join(' · ') + '</div>';
   }
 
   async function openMonthView(month) {
@@ -6117,7 +6143,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '74';
+  const APP_VERSION = '75';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
