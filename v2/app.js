@@ -5531,6 +5531,12 @@ const CU_FORM_ITEMS = [
     extra.forEach((v) => { if (base.indexOf(v) < 0) base.push(v); });
     return base;
   }
+  function distMemberOpts() {
+    const out = [];
+    (state.techNames || []).forEach((n) => { const v = String(n == null ? '' : n).trim(); if (v && out.indexOf(v) < 0) out.push(v); });
+    ((state.opts && state.opts.members) || []).forEach((n) => { const v = String(n == null ? '' : n).trim(); if (v && out.indexOf(v) < 0) out.push(v); });
+    return out;
+  }
   async function loadOptions() {
     try {
       const d = await api('/api/options');
@@ -5596,7 +5602,7 @@ const CU_FORM_ITEMS = [
             (t.members && t.members.length ? '' : '<span class="hint">مفيش أفراد لسه</span>') + '</div>' +
           '<div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">' +
             '<select data-madd="' + ti + '" style="' + DIST_INP + 'flex:1;min-width:160px">' +
-              (state.techNames || []).map((n) => '<option>' + esc(n) + '</option>').join('') +
+              distMemberOpts().map((n) => '<option>' + esc(n) + '</option>').join('') +
               '<option value="__add__">＋ إضافة اسم…</option></select>' +
             '<button type="button" class="btn btn-soft" data-maddbtn="' + ti + '" style="width:auto;padding:0 14px;min-height:44px">إضافة</button>' +
           '</div></div>' +
@@ -5749,7 +5755,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '67';
+  const APP_VERSION = '68';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
