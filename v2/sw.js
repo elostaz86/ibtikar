@@ -1,7 +1,7 @@
 /* ابتكار — سيرفس وركر
    القاعدة: أي تحديث للواجهة لازم يغيّر SW_VERSION، وده بيغيّر اسم الكاش
    فالمتصفح مايستخدمش نسخة قديمة من الملفات. */
-const SW_VERSION = 'v2-66';
+const SW_VERSION = 'v2-67';
 const CACHE = 'servefy-' + SW_VERSION;
 const ASSETS = [
   './',
