@@ -901,19 +901,64 @@
   }
   function monthCardsHTML(records) {
     const groups = monthGroups(records);
-    if (!groups.length) return '<div class="empty">مفيش شهور مسجلة لسه.<br>سجّل يوم من «سجل جديد» وهتلاقي الشهر هنا.</div>';
-    return groups.map((g) => {
+    const cur = String(todayISO()).slice(0, 7);
+    const nxt = nextMonthOf(cur);
+    /* الشهر الحالي لازم يبان في القائمة حتى لو مفيش فيه ولا يوم مسجّل */
+    if (!groups.some((g) => g.month === cur)) groups.push({ month: cur, records: [] });
+    groups.sort((x, y) => String(y.month).localeCompare(String(x.month)));
+    /* الشهر اللي لسه مجاش — كارت بره القائمة، فوقها */
+    /* تقدير دفعة الشهر الجاي — نفس معادلة يوم ٢٠ (حافز الشهر الحالي + بدلات اللي قبله + إضافي الشهر الحالي) */
+    const baseSal = Number(state.user && state.user.salary || 0);
+    const rates = (window.__tsRates ? window.__tsRates() : { bonus: 70, travel: 150 });
+    const curT = monthTotals(cur, records);
+    const prevT = monthTotals(prevMonthOf(cur), records);
+    const extraDayPay = baseSal ? Math.round(baseSal / 30) : 0;
+    const daysInCur = new Date(parseInt(cur.slice(0, 4), 10), parseInt(cur.slice(5, 7), 10), 0).getDate();
+    const estLabel = 'تقدير دفعة ٢٠ ' + esc(tsMonthName(nxt));
+    let estHTML = '';
+    const shortName = (m) => String(tsMonthName(m) || '').split(' ')[0];
+    if (curT.days < 3) {
+      estHTML = '<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;width:100%">' +
+        '<div style="width:100%;text-align:right;font-size:13px;color:#334155;font-weight:600">' + estLabel + '</div>' +
+        '<div style="width:100%;text-align:right;font-size:19px;font-weight:800;color:#64748b;line-height:1.35">البيانات لسه مش كفاية</div>' +
+        '<div class="hint" style="width:100%;text-align:right">مسجّل ' + toAr(curT.days) + ' يوم من ' + toAr(daysInCur) + ' — أول ما تكمّل بيانات الشهر الرقم هيظهر هنا</div></div>';
+    } else {
+      const est = Math.round(curT.bonusCount * rates.bonus + prevT.travelDays * rates.travel + curT.extraDays * extraDayPay);
+      estHTML = '<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;width:100%">' +
+        '<div style="width:100%;text-align:right;font-size:13px;color:#334155;font-weight:600">' + estLabel + '</div>' +
+        '<div style="width:100%;text-align:right;font-size:24px;font-weight:800;color:#1d4ed8;line-height:1.3">' + money(est) + ' <span style="font-size:14px;font-weight:600">جنيه</span></div>' +
+        '<div class="hint" style="width:100%;text-align:right">محسوب على ' + toAr(curT.days) + ' يوم من ' + toAr(daysInCur) + ' · بيتحدّث كل ما تسجّل يوم</div>' +
+        '<div class="hint" style="width:100%;text-align:right">حافز ' + shortName(cur) + ' ' + toAr(curT.bonusCount) + ' × ' + money(rates.bonus) + ' = ' + money(curT.bonusCount * rates.bonus) +
+          ' · بدلات ' + shortName(prevMonthOf(cur)) + ' ' + toAr(prevT.travelDays) + ' × ' + money(rates.travel) + ' = ' + money(prevT.travelDays * rates.travel) +
+          (curT.extraDays ? (' · إضافي ' + toAr(curT.extraDays) + ' × ' + money(extraDayPay)) : '') +
+        '</div></div>';
+    }
+    const upCard = '<div class="rec-card rec-upcoming" style="grid-column:1/-1;margin-bottom:6px">' +
+      '<div style="font-size:12px;color:#64748b;margin:0 4px 4px;font-weight:600">الشهر الجاي</div>' +
+      '<div class="item" style="cursor:default;border:1.5px dashed #94a3b8;background:#f8fafc;align-items:flex-start">' +
+        '<span class="ico" style="background:#e2e8f0;color:#475569">◷</span>' +
+        '<span class="txt"><b>تايم شيت ' + esc(tsMonthName(nxt)) +
+          ' <span class="chip-synced" style="background:#eef2ff;color:#3730a3">لسه مجاش</span></b>' +
+          '<span>هيبدأ يوم ١ ' + esc(tsMonthName(nxt)) + ' — هيظهر في قائمة الشهور أول ما يبدأ</span>' +
+          estHTML + '</span>' +
+        '<span class="go" style="opacity:.25">‹</span></div></div>';
+    const cards = groups.map((g) => {
       /* اليوم بيتحسب مرة واحدة حتى لو فيه أكتر من سجل بنفس التاريخ */
       const uniq = dedupeDays(g.records);
       const days = uniq.length;
       const workDays = uniq.filter((r) => ((payloadOf(r).kind) || 'work') === 'work').length;
+      const isCur = g.month === cur;
+      const chip = isCur ? ' <span class="chip-synced" style="background:#dcfce7;color:#166534">الشهر الحالي</span>' : '';
+      const line = days ? (toAr(days) + ' يوم مسجل · ' + toAr(workDays) + ' يوم عمل')
+        : (isCur ? 'مفيش أيام مسجّلة لسه — ابدأ سجّل أول يوم' : 'مفيش أيام مسجّلة');
       return '<div class="rec-card">' +
         '<button class="item" data-month="' + esc(g.month) + '">' +
           '<span class="ico">ت</span>' +
-          '<span class="txt"><b>تايم شيت ' + esc(tsMonthName(g.month)) + '</b>' +
-          '<span>' + toAr(days) + ' يوم مسجل · ' + toAr(workDays) + ' يوم عمل</span></span>' +
+          '<span class="txt"><b>تايم شيت ' + esc(tsMonthName(g.month)) + chip + '</b>' +
+          '<span>' + line + '</span></span>' +
           '<span class="go">‹</span></button></div>';
     }).join('');
+    return upCard + cards;
   }
   function bindMonthCards() {
     $$('#hmList [data-month]').forEach((b) => b.addEventListener('click', () => openMonthView(b.getAttribute('data-month'))));
@@ -2299,26 +2344,6 @@ const CU_FORM_ITEMS = [
     rows.push('<div class="kv"><span class="k">المتوقع يوم ٥ (الأساسي)</span><span class="v">' +
       (base ? money(day5) + ' جنيه' : 'حدد راتبك الأساسي من الإعدادات') + '</span></div>');
     rows.push('<div class="kv"><span class="k">المتوقع يوم ٢٠ (حافز إنتاج وبدلات)</span><span class="v">' + money(day20) + ' جنيه</span></div>');
-    /* متوقع الشهر الجاي — نفس معادلة يوم ٢٠ بس على شغل الشهر اللي بنعرضه */
-    const nxt = nextMonthOf(month);
-    const monthNow = String(todayISO()).slice(0, 7);
-    if (String(month) >= monthNow) {
-      const nxtLabel = 'المتوقع يوم ٢٠ ' + tsMonthName(nxt) + ' (تقديري)';
-      const daysInM = new Date(parseInt(String(month).slice(0, 4), 10), parseInt(String(month).slice(5, 7), 10), 0).getDate();
-      if (cur.days < 3) {
-        rows.push('<div class="kv"><span class="k">' + esc(nxtLabel) + '</span><span class="v">البيانات لسه مش كفاية</span></div>');
-        rows.push('<div class="hint" style="margin:2px 0 0">مسجّل ' + toAr(cur.days) + ' يوم من ' + toAr(daysInM) + ' — لما تكمّل بيانات الشهر الرقم هيظهر هنا.</div>');
-      } else {
-        const nxt20 = Math.round(cur.bonusCount * rates.bonus + a.travelDays * rates.travel + cur.extraDays * extraDayPay);
-        rows.push('<div class="kv"><span class="k">' + esc(nxtLabel) + '</span><span class="v">' + money(nxt20) + ' جنيه</span></div>');
-        rows.push('<div class="hint" style="margin:2px 0 0">محسوب على ' + toAr(cur.days) + ' يوم من ' + toAr(daysInM) + ' — بيتحدّث كل ما تسجّل يوم.</div>');
-        const nb = [];
-        nb.push('حافز إنتاج ' + tsMonthName(month) + ': ' + toAr(cur.bonusCount) + ' × ' + money(rates.bonus) + ' = ' + money(cur.bonusCount * rates.bonus) + ' جنيه');
-        nb.push('بدلات ' + tsMonthName(prev) + ': ' + toAr(a.travelDays) + ' يوم × ' + money(rates.travel) + ' = ' + money(a.travelDays * rates.travel) + ' جنيه');
-        if (cur.extraDays) nb.push('أيام إضافي ' + tsMonthName(month) + ': ' + toAr(cur.extraDays) + (extraDayPay ? (' × ' + money(extraDayPay) + ' = ' + money(cur.extraDays * extraDayPay) + ' جنيه') : ' يوم'));
-        rows.push('<div class="hint" style="margin:2px 0 0">' + nb.join(' · ') + '</div>');
-      }
-    }
     const bits = [];
     if (base && cur.leaveDays) bits.push('خصم ' + toAr(cur.leaveDays) + ' يوم إجازة من الراتب (' + money(deduct) + ' جنيه)');
     bits.push('حافز إنتاج ' + tsMonthName(prev) + ': ' + toAr(a.bonusCount) + ' × ' + money(rates.bonus) + ' = ' + money(a.bonusCount * rates.bonus) + ' جنيه');
@@ -6143,7 +6168,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '75';
+  const APP_VERSION = '76';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
