@@ -5516,7 +5516,7 @@ const CU_FORM_ITEMS = [
   const DIST_INP = 'width:100%;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:#fff';
   const DIST_DEFAULTS = {
     operator: ['Vodafone', 'Etisalat', 'Orange', 'WE'],
-    company: ['Stepway', 'Signtel', 'Barq Systems', 'Network'],
+    company: ['Stepway', 'Signtel', 'Barq Systems'],
     project: ['Fixed Account'],
     safety: ['بلان سيفتي', 'بدون بلان', 'مع رفيق - بدون بلان'],
     tools: ['Network Tool', 'NA'],
@@ -5790,7 +5790,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '69';
+  const APP_VERSION = '70';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
