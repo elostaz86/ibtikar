@@ -962,6 +962,7 @@
     function setProfileName(n, empno) { PROFILE_NAME = String(n || ''); PROFILE_EMPNO = String(empno || ''); }
     function tsAll() {
       const out = {};
+      const stamp = {};
       (RECORDS || []).forEach((r) => {
         if (!r || r.kind !== 'timesheet') return;
         const m = String(r.date || '').slice(0, 7);
@@ -970,10 +971,17 @@
         if (!d) return;
         out[m] = out[m] || {};
         const day = String(d);
+        const key = m + '-' + day;
         const prev = out[m][day];
         const p = payloadOf(r);
-        /* لو فيه سجل صريح لليوم، مايتغطاش بـ«إجازة أسبوعية» افتراضية */
-        if (!prev || String(prev.kind || 'work') === 'off_week' || String(p.kind || 'work') !== 'off_week') out[m][day] = p;
+        const u = Number(r.updated_at || 0);
+        if (!prev) { out[m][day] = p; stamp[key] = u; return; }
+        const prevOff = String(prev.kind || 'work') === 'off_week';
+        const curOff = String(p.kind || 'work') === 'off_week';
+        /* سجل اليوم الصريح مايتغطاش بـ«إجازة أسبوعية» افتراضية */
+        if (prevOff && !curOff) { out[m][day] = p; stamp[key] = u; return; }
+        /* نفس النوع: الأحدث تحديثًا هو اللي يظهر — نفس قاعدة ليستة الأيام */
+        if (prevOff === curOff && u > (stamp[key] || 0)) { out[m][day] = p; stamp[key] = u; }
       });
       return out;
     }
@@ -3467,9 +3475,24 @@ const CU_FORM_ITEMS = [
 
     const editId = state.editId || null;
     if (editId) { try { payload.id = (state.editRec && state.editRec.payload && state.editRec.payload.id) || payload.id; } catch (e) {} }
+    /* يوم تايم شيت متسجل قبل كده: بنحدّث نفس السجل بدل ما نعمل نسخة جديدة */
+    let saveId = editId || payload.id;
+    let mergedDay = false;
+    if (!editId && k === 'timesheet') {
+      try {
+        const ex = await api('/api/records?kind=timesheet');
+        const dayKey = String(recDate || '').slice(0, 10);
+        const dup = (ex.records || []).find((rr) => rr && String(rr.date || '').slice(0, 10) === dayKey);
+        if (dup && dup.id) {
+          saveId = dup.id;
+          mergedDay = true;
+          try { payload.id = (dup.payload && dup.payload.id) || payload.id; } catch (e) {}
+        }
+      } catch (e) { /* لو الفحص فشل، بنحفظ عادي */ }
+    }
     btn.disabled = true;
     try {
-      const body = { kind: k, id: editId || payload.id, date: recDate, ref, title, payload };
+      const body = { kind: k, id: saveId, date: recDate, ref, title, payload };
       let d;
       try {
         d = await api('/api/records', { method: 'POST', body });
@@ -3491,7 +3514,7 @@ const CU_FORM_ITEMS = [
       }
       state.editId = null;
       state.editRec = null;
-      toast(editId ? 'اتحدّث السجل' : (k === 'timesheet' ? 'اليوم اتحفظ' : (k === 'custody' ? 'التصفية اتحفظت' : 'اتحفظ السجل')));
+      toast(editId ? 'اتحدّث السجل' : (mergedDay ? 'اتحدّث اليوم' : (k === 'timesheet' ? 'اليوم اتحفظ' : (k === 'custody' ? 'التصفية اتحفظت' : 'اتحفظ السجل'))));
       state.kind = k;
       state.mode = 'list';
       await refreshMeta();
@@ -5810,7 +5833,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '71';
+  const APP_VERSION = '72';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
