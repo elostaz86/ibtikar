@@ -5523,7 +5523,7 @@ const CU_FORM_ITEMS = [
     car: ['Rent', 'NA'],
   };
   const DIST_DEFAULT_VALUES = { operator: 'Vodafone', company: 'Stepway', project: 'Fixed Account', safety: 'بلان سيفتي', tools: 'Network Tool', car: '' };
-  const DIST_LABELS = { operator: 'المشغل', company: 'الشركة', project: 'المشروع', safety: 'بلانة السيفتي', tools: 'العدة', car: 'سيارة الدليفري' };
+  const DIST_LABELS = { operator: 'المشغل', company: 'الشركة', project: 'المشروع', safety: 'بلانة السيفتي', tools: 'العدة', car: 'سيارة الدليفري', driver: 'السواق', plate: 'رقم اللوحة' };
   const DIST_MAX_TEAMS = 100;
 
   function distOpts(field) {
@@ -5567,28 +5567,35 @@ const CU_FORM_ITEMS = [
       opts.map((o) => '<option' + (o === cur ? ' selected' : '') + '>' + esc(o) + '</option>').join('') +
       '<option value="__add__">＋ إضافة…</option></select>';
   }
-  function distCarOpts(value) {
+  function distSelOptionsHTML(field, value) {
     const cur = String(value == null ? '' : value).trim();
-    const opts = distOpts('car');
+    const opts = distOpts(field).slice();
     if (cur && opts.indexOf(cur) < 0) opts.push(cur);
-    return opts;
-  }
-  function distCarOptionsHTML(value) {
-    const cur = String(value == null ? '' : value).trim();
     return '<option value=""' + (cur ? '' : ' selected') + '>-</option>' +
-      distCarOpts(cur).map((o) => '<option' + (o === cur ? ' selected' : '') + '>' + esc(o) + '</option>').join('') +
+      opts.map((o) => '<option' + (o === cur ? ' selected' : '') + '>' + esc(o) + '</option>').join('') +
       '<option value="__add__">＋ إضافة…</option>';
   }
+  function distSelWithAdd(field, value, attrs) {
+    return '<select ' + (attrs || '') + ' style="' + DIST_INP + '">' + distSelOptionsHTML(field, value) + '</select>';
+  }
+  function refreshDistSelect(sel, field, current) {
+    if (!sel) return;
+    const cur = String(current == null ? '' : current).trim();
+    sel.innerHTML = distSelOptionsHTML(field, cur);
+    sel.value = cur;
+  }
   function distCarSelect(value) {
-    return '<select id="distCar" data-dist="car" style="' + DIST_INP + '">' + distCarOptionsHTML(value) + '</select>';
+    return '<select id="distCar" data-dist="car" style="' + DIST_INP + '">' + distSelOptionsHTML('car', value) + '</select>';
   }
   function refreshCarSelect() {
-    const car = $('#distCar');
-    if (!car) return;
     const cur = String((state.distDelivery && state.distDelivery.car) || '').trim();
-    car.innerHTML = distCarOptionsHTML(cur);
-    car.value = cur;
+    refreshDistSelect($('#distCar'), 'car', cur);
     if (state.distDelivery) state.distDelivery.car = cur;
+  }
+  function refreshDeliveryDriver() {
+    const cur = String((state.distDelivery && state.distDelivery.driver) || '').trim();
+    refreshDistSelect($('#distCarDriver'), 'driver', cur);
+    if (state.distDelivery) state.distDelivery.driver = cur;
   }
   function distNewTeam(n) {
     return {
@@ -5616,8 +5623,8 @@ const CU_FORM_ITEMS = [
         '<div class="field"><label>العدة</label>' + distSelect('tools', t.tools, 'data-tf="tools" data-ti="' + ti + '"') + '</div>' +
         distField('المحافظة', 'gov', ti, 'الإسكندرية', t.gov) +
         distField('المدينة', 'city', ti, 'سموحة', t.city) +
-        distField('السواق', 'driver', ti, 'اسم السواق', t.driver) +
-        distField('رقم لوحة السيارة', 'plate', ti, 'مثال: ٢٤٥٨ أ ب ج', t.plate) +
+        '<div class="field"><label>السواق</label>' + distSelWithAdd('driver', t.driver, 'data-tf="driver" data-ti="' + ti + '"') + '</div>' +
+        '<div class="field"><label>رقم لوحة السيارة</label>' + distSelWithAdd('plate', t.plate, 'data-tf="plate" data-ti="' + ti + '"') + '</div>' +
         '<div class="field" style="grid-column:1/-1"><label>تفاصيل الشغل</label>' +
           '<textarea data-tf="work" data-ti="' + ti + '" rows="2" placeholder="مثال: تركيب بولة + تزريع كابل ٤٠ متر" style="' + DIST_INP + 'height:auto;padding:8px 10px;line-height:1.6">' + esc(t.work || '') + '</textarea></div>' +
         '<div class="field" style="grid-column:1/-1"><label>أفراد التيم</label>' +
@@ -5645,7 +5652,7 @@ const CU_FORM_ITEMS = [
       '</div>' +
       '<div class="sheet"><h3>سيارة الدليفري</h3>' +
         '<div class="field"><label>سيارة الدليفري</label>' + distCarSelect(state.distDelivery.car) + '</div>' +
-        '<div class="field"><label>سائق سيارة الدليفري</label><input id="distCarDriver" placeholder="اسم السائق" value="' + esc(state.distDelivery.driver || '') + '" style="' + DIST_INP + '"></div>' +
+        '<div class="field"><label>سائق سيارة الدليفري</label>' + distSelWithAdd('driver', state.distDelivery.driver, 'id="distCarDriver"') + '</div>' +
       '</div>';
   }
   function paintDistTeams() {
@@ -5662,9 +5669,10 @@ const CU_FORM_ITEMS = [
         if (!t) return;
         if (el.value === '__add__') {
           const v = await addOptionValue(key);
-          el.innerHTML = distOpts(key).map((o) => '<option>' + esc(o) + '</option>').join('') + '<option value="__add__">＋ إضافة…</option>';
-          if (v) { el.value = v; t[key] = v; }
-          else { el.value = t[key] || DIST_DEFAULT_VALUES[key] || ''; }
+          const nv = v || t[key] || DIST_DEFAULT_VALUES[key] || '';
+          el.innerHTML = distSelOptionsHTML(key, nv);
+          el.value = nv;
+          t[key] = nv;
           return;
         }
         t[key] = el.value;
@@ -5725,7 +5733,18 @@ const CU_FORM_ITEMS = [
       car.oninput = () => { state.distDelivery.car = car.value; };
     }
     const cd = $('#distCarDriver');
-    if (cd) cd.oninput = () => { state.distDelivery.driver = cd.value; };
+    if (cd) {
+      cd.onchange = async () => {
+        if (cd.value === '__add__') {
+          const v = await addOptionValue('driver');
+          if (v) state.distDelivery.driver = v;
+          refreshDeliveryDriver();
+          return;
+        }
+        state.distDelivery.driver = cd.value;
+      };
+      cd.oninput = () => { state.distDelivery.driver = cd.value; };
+    }
   }
   function bindDistForm() {
     state.techNames = state.techNames || [];
@@ -5736,7 +5755,7 @@ const CU_FORM_ITEMS = [
         paintDistTeams();
       }).catch(() => { });
     }
-    loadOptions().then(() => { paintDistTeams(); refreshCarSelect(); });
+    loadOptions().then(() => { paintDistTeams(); refreshCarSelect(); refreshDeliveryDriver(); });
   }
   function distVal(v) { const x = String(v == null ? '' : v).trim(); return x || '-'; }
   function distPayload() {
@@ -5790,7 +5809,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '70';
+  const APP_VERSION = '71';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
