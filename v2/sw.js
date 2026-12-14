@@ -7,8 +7,6 @@ const ASSETS = [
   './',
   './index.html?v=67',
   './app.js?v=67',
-  './app.part1.js?v=67',
-  './app.part2.js?v=67',
   './editor.js?v=67',
   './styles.css?v=67',
   './webauthn.js?v=67',
