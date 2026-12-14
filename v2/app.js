@@ -5670,9 +5670,9 @@ const CU_FORM_ITEMS = [
         if (el.value === '__add__') {
           const v = await addOptionValue(key);
           const nv = v || t[key] || DIST_DEFAULT_VALUES[key] || '';
-          el.innerHTML = distSelOptionsHTML(key, nv);
-          el.value = nv;
           t[key] = nv;
+          paintDistTeams();
+          refreshDeliveryDriver();
           return;
         }
         t[key] = el.value;
@@ -5739,6 +5739,7 @@ const CU_FORM_ITEMS = [
           const v = await addOptionValue('driver');
           if (v) state.distDelivery.driver = v;
           refreshDeliveryDriver();
+          paintDistTeams();
           return;
         }
         state.distDelivery.driver = cd.value;
