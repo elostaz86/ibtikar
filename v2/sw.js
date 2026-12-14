@@ -5,11 +5,13 @@ const SW_VERSION = 'v2-67';
 const CACHE = 'servefy-' + SW_VERSION;
 const ASSETS = [
   './',
-  './index.html?v=65',
-  './app.js?v=65',
-  './editor.js?v=65',
-  './styles.css?v=65',
-  './webauthn.js?v=65',
+  './index.html?v=67',
+  './app.js?v=67',
+  './app.part1.js?v=67',
+  './app.part2.js?v=67',
+  './editor.js?v=67',
+  './styles.css?v=67',
+  './webauthn.js?v=67',
   './manifest.json',
   './notif-icon.png'
 ];
@@ -45,7 +47,7 @@ self.addEventListener('fetch', (e) => {
         })
         .catch(() => caches.match(req).then((r) => {
           if (r) return r;
-          return caches.match('./index.html?v=65').then((x) => x || caches.match('./index.html'));
+          return caches.match('./index.html?v=67').then((x) => x || caches.match('./index.html'));
         }))
     );
     return;
