@@ -1251,6 +1251,220 @@ function tsFormCanvas(month, opt){
   });
 }
 
+
+/* ---------- تصدير «خطة التوزيع» كصورة شيت (زي فورمة الشركة الورقية) ---------- */
+function distPlanCanvas(p) {
+  const teams = (p && Array.isArray(p.teams)) ? p.teams : [];
+  const del = (p && p.delivery) || {};
+  const n = Math.max(1, teams.length);
+  const val = (v) => { const x = String(v == null ? '' : v).trim(); return x || '-'; };
+  const C = {
+    label: '#F2F2F2', border: '#000', title: '#92D050', safety: '#00B0F0',
+    coord: '#7030A0', members: '#FFFF66', gray: '#D9D9D9', date: '#FEF7C1', ink: '#000'
+  };
+  const FONT = "'Noto Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif";
+  const M = 24;                 /* هامش خارجي صغير */
+  const TOP_H = 92, TITLE_H = 62, ROW_H = 54, MEM_H = 104, PAD_B = 24;
+  const rows = [
+    ['فريق رقم', 'team_no'], ['اسم المشغل للمشكلة', 'operator'], ['اسم الشركة الشغال لصالحها', 'company'],
+    ['اسم المشروع', 'project'], ['رقم الموقع', 'site'], ['تفاصيل الشغل', 'work'],
+    ['المحافظة', 'gov'], ['اسم المدينة', 'city'], ['وقت التركيب', 'install_time'],
+    ['بلانة السيفتي', 'safety', C.safety], ['Project Co-Ordinator', '__coord__', C.coord],
+    ['أفراد التيم', 'members', C.members, MEM_H],
+    ['رقم لوحة السيارة', 'plate'], ['اسم السائق', 'driver'],
+    ['العدة', 'tools', C.gray], ['سيارة الدليفري', '__car__', C.gray], ['اسم السائق', '__cardriver__']
+  ];
+  let H = M * 2 + TOP_H + TITLE_H + PAD_B;
+  rows.forEach((r) => { H += (r[3] || ROW_H); });
+  const W = 1800;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.textBaseline = 'middle'; g.direction = 'rtl';
+
+  const gridW = W - 2 * M;
+  const cols = n + 1;                       /* عمود العناوين + عمود لكل فريق */
+  const colW = gridW / cols;                /* كل الأعمدة بنفس العرض */
+  const colX = (i) => W - M - (i + 1) * colW;   /* i=0 عمود العناوين على اليمين */
+  const cell = (i, span, y, h, fill) => {
+    const x = colX(i + span - 1);
+    const w = colW * span;
+    if (fill) { g.fillStyle = fill; g.fillRect(x, y, w, h); }
+    g.strokeStyle = C.border; g.lineWidth = 1.4; g.strokeRect(x + .7, y + .7, w - 1.4, h - 1.4);
+    return { x: x, y: y, w: w, h: h };
+  };
+  const fit = (t, maxW, start, bold) => {
+    let fs = start;
+    for (let i = 0; i < 40; i++) {
+      g.font = (bold ? '700 ' : '') + fs + 'px ' + FONT;
+      if (g.measureText(String(t)).width <= maxW || fs <= 10) break;
+      fs -= 1;
+    }
+    return fs;
+  };
+  const put = (t, b, opt) => {
+    const o = opt || {};
+    const str = String(t == null ? '' : t);
+    if (!str) return;
+    const fs = fit(str, b.w - 18, o.size || 24, o.bold);
+    g.font = (o.bold ? '700 ' : '') + fs + 'px ' + FONT;
+    g.fillStyle = o.color || C.ink;
+    g.textAlign = 'center'; g.direction = 'rtl';
+    g.fillText(str, b.x + b.w / 2, b.y + b.h / 2, b.w - 16);
+  };
+  const fmtDMY = (iso) => {
+    const t = String(iso || '').slice(0, 10).split('-');
+    return t.length === 3 ? (t[2] + '/' + t[1] + '/' + t[0]) : String(iso || '');
+  };
+  /* توحيد شكل اللوحة: حروف اللوحة الأول وبعدين الرقم (سواء اتكتبت بالعكس) */
+  const normPlate = (v) => {
+    const str = String(v == null ? '' : v).trim();
+    if (!str || str === '-') return str;
+    const a = str.match(/^(\D+?)\s*(\d+)\s*$/);      /* حروف… ثم رقم */
+    if (a && a[1].trim()) return a[1].trim() + ' ' + a[2];
+    const b2 = str.match(/^(\d+)\s*(\D+?)\s*$/);     /* رقم ثم حروف… */
+    if (b2 && b2[2].trim()) return b2[2].trim() + ' ' + b2[1];
+    return str;
+  };
+  const dateTxt = fmtDMY((p && p.date) || '');
+
+  /* صف فوق: التاريخ + اللوجو — كله جوه الجدول */
+  let y = M;
+  put('التاريخ', cell(0, 1, y, TOP_H, C.label), { bold: true, size: 26 });
+  put(dateTxt, cell(1, 1, y, TOP_H, C.date), { bold: true, size: 26 });
+  const logoBox = cell(2, Math.max(1, n - 1), y, TOP_H, '#fff');
+
+  /* العنوان الأخضر */
+  y += TOP_H;
+  put('خطة توزيع العمل بشركة ابتكار (' + dateTxt + ')', cell(0, cols, y, TITLE_H, C.title), { bold: true, size: 34 });
+
+  /* الصفوف */
+  y += TITLE_H;
+  rows.forEach((r) => {
+    const label = r[0], key = r[1], bg = r[2], hh = r[3] || ROW_H;
+    put(label, cell(0, 1, y, hh, bg || C.label), { bold: true, size: 22, color: bg === C.coord ? '#fff' : C.ink });
+    if (key === '__car__' || key === '__cardriver__') {
+      put(val(key === '__car__' ? del.car : del.driver), cell(1, n, y, hh, bg), { size: 24 });
+    } else {
+      const stNames = {};
+      ((p && Array.isArray(p.statuses)) ? p.statuses : []).forEach((x) => { const nm = String(x.name || '').trim(); if (nm) stNames[nm] = 1; });
+      teams.forEach((t, i) => {
+        const b = cell(i + 1, 1, y, hh, bg);
+        if (key === '__coord__') { put((t && t.coord) ? t.coord : '-', b, { size: 24 }); return; }
+        if (key === 'members') {
+          const arr = (t && Array.isArray(t.members)) ? t.members.map((m) => String(m || '').trim()).filter((nm) => nm && nm !== '-' && !stNames[nm]) : [];
+          if (!arr.length) { put('-', b, { size: 24 }); return; }
+          /* الأسماء على سطور جوه الصف، والخط يصغر لحد ما يدخل */
+          const maxLines = 3;
+          let fs = 22;
+          let lines = [];
+          for (; fs >= 11; fs -= 1) {
+            g.font = fs + 'px ' + FONT;
+            lines = [];
+            let cur = '';
+            for (let k = 0; k < arr.length; k++) {
+              const tst = cur ? (cur + ' · ' + arr[k]) : arr[k];
+              if (g.measureText(tst).width <= b.w - 18) cur = tst;
+              else { if (cur) lines.push(cur); cur = arr[k]; }
+            }
+            if (cur) lines.push(cur);
+            if (lines.length <= maxLines) break;
+          }
+          const lh = Math.min(fs + 8, (b.h - 10) / Math.max(lines.length, 1));
+          g.font = fs + 'px ' + FONT; g.fillStyle = C.ink; g.textAlign = 'center';
+          const y0 = b.y + b.h / 2 - (lines.length - 1) * lh / 2;
+          lines.forEach((ln, k) => g.fillText(ln, b.x + b.w / 2, y0 + k * lh, b.w - 16));
+          return;
+        }
+        const raw = t ? t[key] : '';
+        put(key === 'plate' ? val(normPlate(raw)) : val(raw), b, { size: 24 });
+      });
+    }
+    y += hh;
+  });
+
+  return Promise.resolve(typeof opsLogo === 'function' ? opsLogo() : null).then((logo) => {
+    if (logo) {
+      const lh = logoBox.h - 10;
+      const lw = lh * (logo.width && logo.height ? (logo.width / logo.height) : 1);
+      g.drawImage(logo, logoBox.x + (logoBox.w - lw) / 2, logoBox.y + 5, lw, lh);
+    }
+    return cv;
+  });
+}
+
+/* ---------- ملخص التوزيع كصورة (اسم + فريق/حالة) ---------- */
+function distSummaryCanvas(p) {
+  const teams = (p && Array.isArray(p.teams)) ? p.teams : [];
+  const sts = (p && Array.isArray(p.statuses)) ? p.statuses : [];
+  const AR = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+  const arNum = (n) => String(n).replace(/[0-9]/g, (d) => AR[+d]);
+  const rows = [];
+  /* أي اسم ليه حالة يوم بيتشال من صفوف الفرق خالص */
+  const statusNames = {};
+  sts.forEach((x) => { const nm = String(x.name || '').trim(); if (nm) statusNames[nm] = 1; });
+  /* الفرق بالترتيب الرقمي ١→٤ */
+  const teamRows = teams.slice().sort((a, b) => (parseInt(a.team_no, 10) || 99) - (parseInt(b.team_no, 10) || 99));
+  teamRows.forEach((t) => {
+    const no = parseInt(t.team_no, 10);
+    const label = isFinite(no) ? ('فريق ' + arNum(no)) : ('فريق ' + String(t.team_no || ''));
+    (Array.isArray(t.members) ? t.members : []).forEach((m) => { const nm = String(m || '').trim(); if (nm && nm !== '-' && !statusNames[nm]) rows.push([nm, label]); });
+  });
+  /* بعدين الحالات: أجازه رصيد ثم أمين مخزن */
+  ['أجازه رصيد', 'أمين مخزن'].forEach((st) => {
+    sts.filter((x) => String(x.status || '') === st).forEach((x) => rows.push([String(x.name || ''), st]));
+  });
+
+  const FONT = "'Noto Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif";
+  const M = 30, HEAD_H = 58, ROW_H = 46, TITLE_H = 64;
+  const W = 1100;
+  const H = M * 2 + TITLE_H + HEAD_H + Math.max(rows.length, 1) * ROW_H;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.textBaseline = 'middle'; g.direction = 'rtl';
+  const box = (x, y, w, h, fill) => {
+    if (fill) { g.fillStyle = fill; g.fillRect(x, y, w, h); }
+    g.strokeStyle = '#000'; g.lineWidth = 1.2; g.strokeRect(x + .6, y + .6, w - 1.2, h - 1.2);
+  };
+  const cell = (t, x, y, w, h, o) => {
+    const opt = o || {};
+    let fs = opt.size || 24;
+    g.font = (opt.bold ? '700 ' : '') + fs + 'px ' + FONT;
+    while (g.measureText(String(t)).width > w - 20 && fs > 12) { fs -= 1; g.font = (opt.bold ? '700 ' : '') + fs + 'px ' + FONT; }
+    g.fillStyle = opt.color || '#000';
+    g.textAlign = opt.align || 'center';
+    g.fillText(String(t == null ? '' : t), opt.align === 'right' ? x + w - 12 : x + w / 2, y + h / 2, w - 16);
+  };
+  const d = String((p && p.date) || '').slice(0, 10).split('-');
+  const dateTxt = d.length === 3 ? (d[2] + '/' + d[1] + '/' + d[0]) : '';
+  const title = 'ملخص توزيع العمل' + (dateTxt ? ' — ' + dateTxt : '');
+  g.font = '700 32px ' + FONT; g.fillStyle = '#000'; g.textAlign = 'center';
+  g.fillText(title, W / 2, M + TITLE_H / 2, W - 40);
+
+  const top = M + TITLE_H;
+  const teamW = Math.round((W - 2 * M) * 0.42);
+  const nameW = W - 2 * M - teamW;
+  /* هيدر */
+  box(M + teamW, top, nameW, HEAD_H, '#BDD7EE');
+  cell('الاسم', M + teamW, top, nameW, HEAD_H, { bold: true, size: 26 });
+  box(M, top, teamW, HEAD_H, '#BDD7EE');
+  cell('الفريق', M, top, teamW, HEAD_H, { bold: true, size: 26 });
+  /* الصفوف */
+  let y = top + HEAD_H;
+  if (!rows.length) { box(M, y, W - 2 * M, ROW_H); cell('مفيش أسماء', M, y, W - 2 * M, ROW_H); }
+  rows.forEach((r) => {
+    box(M + teamW, y, nameW, ROW_H);
+    cell(r[0], M + teamW, y, nameW, ROW_H, { size: 24 });
+    box(M, y, teamW, ROW_H);
+    cell(r[1], M, y, teamW, ROW_H, { size: 24 });
+    y += ROW_H;
+  });
+  return Promise.resolve(cv);
+}
+
 function cuFormCanvas(rec){
   const S = 5;                       /* بكسل لكل ملليمتر */
   const W = Math.round(210 * S), H = Math.round(297 * S);
@@ -1605,7 +1819,7 @@ const CU_FORM_ITEMS = [
   [19,"إيجارات"],[14,"مزايا عينية"],[15,"أدوات مكتبية"],[16,"تأمينات"],[17,"جراج"]
 ];
 
-    return { tsFormCanvas, cuFormCanvas, setRecords, setProfileName };
+    return { tsFormCanvas, cuFormCanvas, distPlanCanvas, distSummaryCanvas, setRecords, setProfileName };
   })();
 
   /* ---------- صور المشاركة (كانفس) ---------- */
@@ -1972,6 +2186,19 @@ const CU_FORM_ITEMS = [
     return lines.filter((x) => String(x).trim() !== '').join('\n');
   }
 
+  async function shareDistPlan(id, mode) {
+    try {
+      const d = await api('/api/records/' + encodeURIComponent(id));
+      const p = payloadOf(d.record);
+      const cv = mode === 'summary'
+        ? await RootExport.distSummaryCanvas(p)
+        : await RootExport.distPlanCanvas(p);
+      const blob = await canvasToBlob(cv);
+      if (!blob) { toast('مش قادر أجهّز الصورة'); return; }
+      const base = mode === 'summary' ? 'ملخص-التوزيع-' : 'خطة-توزيع-';
+      await shareImage(blob, base + String(d.record.date || '') + '.png', mode === 'summary' ? 'ملخص التوزيع' : 'خطة توزيع العمل');
+    } catch (e) { toast(e.message || 'مش قادر أجهّز الصورة'); }
+  }
   async function shareRecord(id) {
     try {
       const d = await api('/api/records/' + encodeURIComponent(id));
@@ -1996,6 +2223,8 @@ const CU_FORM_ITEMS = [
           RootExport.setProfileName(ow.name, ow.empno);
           try { cv = await RootExport.tsFormCanvas(String(r.date).slice(0, 7), {}); }
           finally { RootExport.setProfileName('', ''); }
+        } else if (r.kind === 'distribution') {
+          cv = await RootExport.distPlanCanvas(payloadOf(r));
         } else if (r.kind === 'custody') {
           const cu = payloadOf(r);
           const ow = ownerOf(r);
@@ -2350,6 +2579,7 @@ const CU_FORM_ITEMS = [
     state.editRec = null;
     state.distTeams = null;
     state.distDelivery = null;
+    state.distStatuses = [];
     state.distDate = todayISO();
     setRoute('new/' + state.newKind);
     show('scr-new');
@@ -2427,7 +2657,9 @@ const CU_FORM_ITEMS = [
       }));
       const dv = p.delivery || {};
       state.distDelivery = { car: dv.car === '-' ? '' : (dv.car || ''), driver: dv.driver === '-' ? '' : (dv.driver || '') };
+      state.distStatuses = (Array.isArray(p.statuses) ? p.statuses : []).map((x) => ({ name: String(x.name || ''), status: String(x.status || '') })).filter((x) => x.name);
       paintDistTeams();
+      paintStatusList();
       return;
     }
     if (r.kind === 'survey') {
@@ -3560,6 +3792,8 @@ const CU_FORM_ITEMS = [
       else html = renderHandover(p, r);
       /* زرار مشاركة واضح فوق الملخص — بيبعت الورقة نفسها كصورة */
       html = '<div class="sec" style="padding:12px 14px 2px">' +
+        (r.kind === 'distribution' ? '<button class="btn btn-primary btn-wide" id="rcShareDist">شارك خطة اليوم (صورة)</button>' +
+          '<button class="btn btn-soft btn-wide" id="rcShareSum" style="margin-top:8px">شارك الملخص (صورة)</button>' : '') +
         (r.kind === 'distribution' ? '' : '<button class="btn btn-primary btn-wide" id="rcShareBig">' +
         (r.kind === 'custody' ? 'شارك ورقة التصفية' : (r.kind === 'survey' ? 'شارك الملف المضغوط (PDF + صور)' : 'شارك السجل')) +
         '</button>') +
@@ -3573,6 +3807,10 @@ const CU_FORM_ITEMS = [
       setHTML($('#rcBody'), html);
       const sb = $('#rcShareBig');
       if (sb) sb.onclick = () => { sb.disabled = true; shareRecord(id).finally(() => { sb.disabled = false; }); };
+      const sd1 = $('#rcShareDist');
+      if (sd1) sd1.onclick = () => { sd1.disabled = true; shareDistPlan(id, 'plan').finally(() => { sd1.disabled = false; }); };
+      const sd2 = $('#rcShareSum');
+      if (sd2) sd2.onclick = () => { sd2.disabled = true; shareDistPlan(id, 'summary').finally(() => { sd2.disabled = false; }); };
       const dl = $('#rcDownload');
       if (dl) dl.onclick = () => { dl.disabled = true; downloadRecordZip(id).finally(() => { dl.disabled = false; }); };
       const cmpBtn = $('#rcCompare');
@@ -5673,6 +5911,17 @@ const CU_FORM_ITEMS = [
         '<div id="distTeams" class="full"></div>' +
         '<button class="btn btn-soft btn-wide" id="distAddTeam" type="button">＋ فريق</button>' +
       '</div>' +
+      '<div class="sheet"><h3>حالات اليوم</h3>' +
+        '<div class="hint">أي حد حالته «أجازه رصيد» أو «أمين مخزن» النهاردة. الحالات دي مش بتتحسب في أي فريق.</div>' +
+        '<div id="distStatusList" style="margin:8px 0"></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+          '<select id="distStatusName" style="' + DIST_INP + 'flex:1;min-width:150px"></select>' +
+          '<select id="distStatusKind" style="' + DIST_INP + 'flex:1;min-width:120px">' +
+            '<option>أجازه رصيد</option><option>أمين مخزن</option>' +
+          '</select>' +
+          '<button type="button" class="btn btn-soft" id="distStatusAdd" style="width:auto;padding:0 14px;min-height:44px">إضافة</button>' +
+        '</div>' +
+      '</div>' +
       '<div class="sheet"><h3>سيارة الدليفري</h3>' +
         '<div class="field"><label>سيارة الدليفري</label>' + distCarSelect(state.distDelivery.car) + '</div>' +
         '<div class="field"><label>سائق سيارة الدليفري</label>' + distSelWithAdd('driver', state.distDelivery.driver, 'id="distCarDriver"') + '</div>' +
@@ -5770,6 +6019,37 @@ const CU_FORM_ITEMS = [
       cd.oninput = () => { state.distDelivery.driver = cd.value; };
     }
   }
+  function paintStatusList() {
+    const box = $('#distStatusList');
+    if (!box) return;
+    const list = state.distStatuses || [];
+    box.innerHTML = list.length
+      ? list.map((x, i) => '<span class="dist-chip">' + esc(x.name) + ' — ' + esc(x.status) +
+        '<button type="button" data-sdel="' + i + '" style="color:#c33;font-weight:800">✕</button></span>').join('')
+      : '<span class="hint">مفيش حالات النهاردة</span>';
+    const sel = $('#distStatusName');
+    if (sel) {
+      const cur = sel.value;
+      sel.innerHTML = distMemberOpts().map((n) => '<option>' + esc(n) + '</option>').join('');
+      if (cur) sel.value = cur;
+    }
+    box.querySelectorAll('[data-sdel]').forEach((b) => {
+      b.onclick = () => { state.distStatuses.splice(Number(b.getAttribute('data-sdel')), 1); paintStatusList(); };
+    });
+    const add = $('#distStatusAdd');
+    if (add) {
+      add.onclick = () => {
+        const n = $('#distStatusName'), k = $('#distStatusKind');
+        const name = n ? String(n.value || '').trim() : '';
+        const status = k ? String(k.value || '').trim() : '';
+        if (!name) { toast('اختار اسم الأول'); return; }
+        state.distStatuses = state.distStatuses || [];
+        if (state.distStatuses.some((x) => x.name === name)) { toast('الاسم متسجل بالفعل'); return; }
+        state.distStatuses.push({ name, status });
+        paintStatusList();
+      };
+    }
+  }
   function bindDistForm() {
     state.techNames = state.techNames || [];
     paintDistTeams();
@@ -5779,7 +6059,8 @@ const CU_FORM_ITEMS = [
         paintDistTeams();
       }).catch(() => { });
     }
-    loadOptions().then(() => { paintDistTeams(); refreshCarSelect(); refreshDeliveryDriver(); });
+    paintStatusList();
+    loadOptions().then(() => { paintDistTeams(); refreshCarSelect(); refreshDeliveryDriver(); paintStatusList(); });
   }
   function distVal(v) { const x = String(v == null ? '' : v).trim(); return x || '-'; }
   function distPayload() {
@@ -5795,6 +6076,7 @@ const CU_FORM_ITEMS = [
       v: 1, date: state.distDate || (($('#nwDate') || {}).value || '') || todayISO(),
       teams: teams,
       delivery: { car: distVal(state.distDelivery && state.distDelivery.car), driver: distVal(state.distDelivery && state.distDelivery.driver) },
+      statuses: (state.distStatuses || []).map((x) => ({ name: String(x.name || '').trim(), status: String(x.status || '').trim() })).filter((x) => x.name && x.status),
       status: 'draft',
     };
   }
@@ -5833,7 +6115,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '72';
+  const APP_VERSION = '73';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
@@ -5897,6 +6179,18 @@ const CU_FORM_ITEMS = [
   }
   try { window.__checkUpdate = checkUpdate; } catch (e) { /* تجاهل */ }
   try { window.__pendingVersion = getPendingVersion; } catch (e) { /* تجاهل */ }
+  try {
+    window.__makeDistImage = async (id) => {
+      const d = await api('/api/records/' + encodeURIComponent(id));
+      const cv = await RootExport.distPlanCanvas(payloadOf(d.record));
+      return cv.toDataURL('image/png');
+    };
+    window.__makeDistSummaryImage = async (id) => {
+      const d = await api('/api/records/' + encodeURIComponent(id));
+      const cv = await RootExport.distSummaryCanvas(payloadOf(d.record));
+      return cv.toDataURL('image/png');
+    };
+  } catch (e) { /* تجاهل */ }
   try {
     window.__makeRecordImage = async (id) => {
       const d = await api('/api/records/' + encodeURIComponent(id));
