@@ -153,6 +153,7 @@
       else if (act === 'transfer') doTransfer(req);
       else if (act === 'clear') clearSheet(req);
       else if (act === 'log') logSheet(req);
+      else if (act === 'del') deleteRequest(req);
     });
   }
 
@@ -170,6 +171,7 @@
       if (st === 'transferred' && S.accountant) actions.push(['clear', 'تصفية', 'pri']);
     }
     if (S.tab === 'mine' && ['p1', 'p2', 'returned'].includes(st)) actions.push(['edit', 'تعديل', '']);
+    if (S.tab === 'mine' && ['p1', 'p2', 'returned', 'approved'].includes(st)) actions.push(['del', 'حذف الطلب', 'danger']);
     actions.push(['log', 'السجل', 'ghost']);
     return '<div class="card" style="padding:12px;margin-bottom:10px;border:1px solid #dde3ea;border-radius:12px;background:#fff">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
@@ -181,9 +183,24 @@
       (who ? '<div style="font-size:12px;color:#6b7789;margin-top:3px">' + esc(who) + '</div>' : '') +
       '<div style="display:flex;gap:6px;margin-top:9px;flex-wrap:wrap">' +
         actions.map(([a, label, cls]) =>
-          '<button class="btn btn-sm ' + (cls === 'pri' ? 'btn-primary' : (cls === 'ghost' ? 'btn-ghost' : 'btn-soft')) + '" data-act="' + a + '" data-id="' + esc(r.id) + '">' + esc(label) + '</button>'
+          '<button class="btn btn-sm ' + (cls === 'pri' ? 'btn-primary' : (cls === 'ghost' ? 'btn-ghost' : (cls === 'danger' ? 'btn-soft' : 'btn-soft'))) + '"' +
+            (cls === 'danger' ? ' style="color:#c0392b;border-color:#e6b3ac"' : '') +
+            ' data-act="' + a + '" data-id="' + esc(r.id) + '">' + esc(label) + '</button>'
         ).join('') +
       '</div></div>';
+  }
+
+  /* ---------- حذف الطلب ---------- */
+  function deleteRequest(r) {
+    const p = r.payload || {};
+    const msg = 'هتحذف الطلب نهائي من قوايمك وقوايم الموافقين؟\n' +
+      (r.title || 'طلب عهدة') + ' · ' + money(p.approved_total || p.total);
+    let ok = false;
+    try { ok = window.confirm(msg); } catch (e) { ok = true; }
+    if (!ok) return;
+    api('/api/cureq/' + encodeURIComponent(r.id) + '/delete', { method: 'POST', body: {} })
+      .then(() => { toast('الطلب اتحذف'); return load(); })
+      .catch((e) => toast((e && e.message) || 'مش قادر أحذف الطلب'));
   }
 
   /* ---------- فورم طلب جديد ---------- */
