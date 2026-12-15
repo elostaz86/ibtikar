@@ -699,7 +699,11 @@
         '<button class="btn btn-sm btn-ghost" id="pplBack">‹ خطة التوزيع</button>' +
         '<b style="flex:1;text-align:center;font-size:16px;color:var(--blue-d)">توزيع الأفراد</b></div>' +
       '<div class="sheet"><h3>توزيع الأفراد</h3>' +
-        '<div class="field"><label>تاريخ اليوم</label><input type="date" id="pplDate" value="' + esc(st.date) + '" style="' + DIST_INP + '"></div>' +
+        '<div class="field"><label>تاريخ اليوم</label>' +
+          '<div class="row" style="gap:8px;align-items:center">' +
+            dateInputHTML('pplDate', st.date, 'flex:1;' + DIST_INP) +
+            '<button class="btn btn-sm btn-soft" id="pplPick" type="button">📅</button>' +
+          '</div></div>' +
         '<div class="field"><label>عدد الفرق النهاردة</label><input type="number" min="1" max="12" id="pplTeams" value="' + teams + '" style="' + DIST_INP + '"></div>' +
         '<div class="hint">دوس على أرقام الفرق جنب الاسم عشان تضيفه لأكتر من فريق. القائد واحد لكل فريق. الحالة (مخازن/مرضي/على التليفون...) بديل عن التعيين في فريق مش إضافة عليه.</div>' +
       '</div>' +
@@ -707,7 +711,10 @@
       '<button class="btn btn-primary btn-wide" id="pplSave" style="margin-top:10px">حفظ توزيع اليوم</button>' +
       '</div>';
     $('#pplBack').onclick = () => { state.mode = 'hub'; renderHome(); };
-    $('#pplDate').onchange = async (e) => { st.date = e.target.value; await loadPeopleForDate(st.date); renderPeopleStep(); };
+    bindDateFields(document);
+    const ppk = $('#pplPick');
+    if (ppk) ppk.onclick = () => openDatePicker('#pplDate');
+    $('#pplDate').onchange = async () => { const dv = dateVal('#pplDate'); if (!dv) return; st.date = dv; await loadPeopleForDate(st.date); renderPeopleStep(); };
     $('#pplTeams').onchange = (e) => { st.teams = Math.max(1, Math.min(12, Number(e.target.value) || 1)); renderPeopleStep(); };
     $$('#pplRows [data-ppl]').forEach((b) => b.addEventListener('click', () => {
       const nm = b.getAttribute('data-ppl'), tn = Number(b.getAttribute('data-team'));
@@ -776,8 +783,8 @@
               '<button class="btn btn-sm btn-ghost" data-quick="all" style="flex:1">الكل</button>' +
             '</div>' +
             '<div class="row" style="gap:8px;align-items:center;margin-bottom:8px">' +
-              '<input id="cuFrom" type="date" value="' + esc(state.cuFrom || '') + '" style="flex:1;' + inpStyle + '">' +
-              '<input id="cuTo" type="date" value="' + esc(state.cuTo || '') + '" style="flex:1;' + inpStyle + '">' +
+              dateInputHTML('cuFrom', state.cuFrom || '', 'flex:1;' + inpStyle) +
+              dateInputHTML('cuTo', state.cuTo || '', 'flex:1;' + inpStyle) +
               '<button class="btn btn-sm btn-primary" id="cuApply" style="flex:none">تصفية</button>' +
             '</div>' +
             '<div class="alert-card" style="margin:0"><b id="cuTotal">الإجمالي: 0.00</b></div>' +
@@ -791,6 +798,7 @@
           '</div>'
         : '') +
       '<div class="list" id="hmList"></div>';
+    try { bindDateFields(document); } catch (e) { /* تجاهل */ }
     $('#hmBackHub').onclick = () => { state.mode = 'hub'; state.q = ''; setRoute('home'); renderHome(); };
     paintTabs();
     $('#hmExport').addEventListener('click', exportCurrent);
@@ -805,8 +813,8 @@
     const cuApply = $('#cuApply');
     if (cuApply) {
       cuApply.onclick = () => {
-        state.cuFrom = ($('#cuFrom') || {}).value || '';
-        state.cuTo = ($('#cuTo') || {}).value || '';
+        state.cuFrom = dateVal('#cuFrom');
+        state.cuTo = dateVal('#cuTo');
         loadRecords();
       };
     }
@@ -817,9 +825,8 @@
         if (what === 'month') { state.cuFrom = today.slice(0, 7) + '-01'; state.cuTo = today; }
         else if (what === 'year') { state.cuFrom = today.slice(0, 4) + '-01-01'; state.cuTo = today; }
         else { state.cuFrom = ''; state.cuTo = ''; }
-        const f = $('#cuFrom'); const tt = $('#cuTo');
-        if (f) f.value = state.cuFrom;
-        if (tt) tt.value = state.cuTo;
+        setDateVal('#cuFrom', state.cuFrom);
+        setDateVal('#cuTo', state.cuTo);
         loadRecords();
       };
     });
@@ -2704,7 +2711,7 @@ const CU_FORM_ITEMS = [
           openNew('timesheet');
           setTimeout(() => {
             const d = $('#nwDate');
-            if (d) { d.value = oldest; d.dispatchEvent(new Event('change')); }
+            if (d) { setDateVal(d, oldest); d.dispatchEvent(new Event('change')); }
           }, 500);
         } else tsRemindSetNext(tsRemindNextAt(Date.now()));
       });
@@ -2727,21 +2734,103 @@ const CU_FORM_ITEMS = [
   function toAr(n) { return String(n).replace(/[0-9]/g, (d) => AR_DIGITS[+d]); }
   function taStyle() { return 'width:100%;' + inpStyle + ';height:auto;padding:10px;font-family:inherit;text-align:center;direction:rtl'; }
 
+  /* ===== خانة تاريخ ثابتة الشكل على أي جهاز (مش native date) ===== */
+  const DATE_PH = 'يوم/شهر/سنة';
+  function pad2(v) { const n = String(v); return n.length < 2 ? '0' + n : n; }
+  function arToEnDigits(t) {
+    return String(t == null ? '' : t).replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+  }
+  function isoToDisp(iso) {
+    const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(iso || '').trim());
+    return m ? (pad2(m[3]) + '/' + pad2(m[2]) + '/' + m[1]) : '';
+  }
+  function parseDispDate(txt) {
+    const s = arToEnDigits(txt).replace(/\s+/g, '').trim();
+    if (!s) return '';
+    let m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/.exec(s);
+    if (m) {
+      const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+      if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return y + '-' + pad2(mo) + '-' + pad2(d);
+      return '';
+    }
+    m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})$/.exec(s);
+    if (m) {
+      let y = Number(m[3]);
+      if (y < 100) y += 2000;
+      const d = Number(m[1]), mo = Number(m[2]);
+      if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return y + '-' + pad2(mo) + '-' + pad2(d);
+    }
+    return '';
+  }
+  function dateInputHTML(id, iso, style, attrs) {
+    const disp = isoToDisp(iso);
+    return '<input id="' + id + '" type="text" inputmode="numeric" autocomplete="off" data-datefield="1"' +
+      ' dir="ltr" placeholder="' + DATE_PH + '" value="' + esc(disp) + '" data-iso="' + esc(iso || '') + '"' +
+      ' style="text-align:center;letter-spacing:1px;font-variant-numeric:tabular-nums;' + (style || '') + '"' + (attrs ? ' ' + attrs : '') + '>';
+  }
+  function dateEl(sel) { return (typeof sel === 'string') ? $(sel) : sel; }
+  function dateVal(sel) {
+    const el = dateEl(sel);
+    if (!el) return '';
+    const parsed = parseDispDate(el.value);
+    if (parsed) return parsed;
+    return String(el.getAttribute('data-iso') || '');
+  }
+  function setDateVal(sel, iso) {
+    const el = dateEl(sel);
+    if (!el) return;
+    el.value = isoToDisp(iso);
+    el.setAttribute('data-iso', iso || '');
+    el.style.borderColor = '';
+  }
+  function openDatePicker(sel) {
+    const el = dateEl(sel);
+    if (!el) return;
+    const tmp = document.createElement('input');
+    tmp.type = 'date';
+    tmp.value = dateVal(el);
+    tmp.style.position = 'fixed';
+    tmp.style.left = '-9999px';
+    document.body.appendChild(tmp);
+    const done = () => { const v = tmp.value; tmp.remove(); if (v) setDateVal(el, v); };
+    tmp.addEventListener('change', done);
+    try { if (tmp.showPicker) tmp.showPicker(); else tmp.click(); } catch (e) { try { tmp.click(); } catch (e2) { tmp.remove(); } }
+  }
+  function bindDateFields(root) {
+    (root || document).querySelectorAll('input[data-datefield]').forEach((el) => {
+      if (el._dateBound) return;
+      el._dateBound = true;
+      const fix = () => {
+        const raw = String(el.value || '').trim();
+        if (!raw) { el.setAttribute('data-iso', ''); el.style.borderColor = ''; return; }
+        const p = parseDispDate(raw);
+        if (p) { el.value = isoToDisp(p); el.setAttribute('data-iso', p); el.style.borderColor = ''; }
+        else { el.style.borderColor = '#ef4444'; }
+      };
+      el.addEventListener('input', fix);
+      el.addEventListener('change', fix);
+      el.addEventListener('blur', fix);
+    });
+  }
   function dateField(value, hint) {
     return '<div class="field"><label>التاريخ</label>' +
       '<div class="row" style="gap:8px;align-items:center">' +
-        '<input id="nwDate" type="date" value="' + esc(value) + '" style="flex:1;' + inpStyle + '">' +
+        dateInputHTML('nwDate', value, 'flex:1;' + inpStyle) +
         '<button class="btn btn-sm btn-soft" id="nwToday" type="button">اليوم</button>' +
+        '<button class="btn btn-sm btn-soft" id="nwPick" type="button">📅</button>' +
       '</div><div class="hint" id="nwDateHint">' + esc(hint || '') + '</div></div>';
   }
   function bindToday() {
+    bindDateFields(document);
     const b = $('#nwToday');
-    if (b) b.onclick = () => { const d = $('#nwDate'); if (d) d.value = todayISO(); };
+    if (b) b.onclick = () => { setDateVal('#nwDate', todayISO()); const d = $('#nwDate'); if (d) d.dispatchEvent(new Event('change')); };
+    const pk = $('#nwPick');
+    if (pk) pk.onclick = () => openDatePicker('#nwDate');
     const nd = $('#nwDate');
     if (nd && !nd._boundDist) {
       nd._boundDist = true;
       nd.onchange = async () => {
-        state.distDate = nd.value || todayISO();
+        state.distDate = dateVal(nd) || todayISO();
         state.distAffected = [];
         await loadDistPeople(state.distDate);
         computeDistAffected();
@@ -2858,7 +2947,7 @@ const CU_FORM_ITEMS = [
   function fillForm(r) {
     const p = r.payload || {};
     const set = (sel, v) => { const el = $(sel); if (el && v !== undefined && v !== null) el.value = String(v); };
-    set('#nwDate', p.date || r.date);
+    setDateVal('#nwDate', p.date || r.date);
     set('#nwNotes', p.notes || '');
     if (r.kind === 'distribution') {
       state.distDate = p.date || r.date || todayISO();
@@ -3794,7 +3883,7 @@ const CU_FORM_ITEMS = [
   async function exportSurveyFile() {
     const msg = $('#nwMsg');
     msg.textContent = '';
-    const date = ($('#nwDate') ? $('#nwDate').value : '') || todayISO();
+    const date = dateVal('#nwDate') || todayISO();
     const f = {};
     $$('#nwBody [data-f]').forEach((inp) => {
       const v = (inp.value || '').trim();
@@ -3820,7 +3909,7 @@ const CU_FORM_ITEMS = [
     msg.textContent = '';
     const now = Date.now();
     const notes = ($('#nwNotes') ? $('#nwNotes').value : '').trim();
-    const date = ($('#nwDate') ? $('#nwDate').value : '') || todayISO();
+    const date = dateVal('#nwDate') || todayISO();
     let payload, title, ref, recDate;
 
     if (k === 'survey') {
@@ -6239,7 +6328,11 @@ const CU_FORM_ITEMS = [
     state.distDelivery = state.distDelivery || { car: '', driver: '' };
     return '<div id="distPeopleBannerHost">' + distPeopleBanner() + distAffectedBanner() + '</div>' +
       '<div class="sheet"><h3>خطة التوزيع</h3>' +
-        '<div class="field"><label>التاريخ</label><input type="date" id="nwDate" value="' + esc(state.distDate || todayISO()) + '" style="' + DIST_INP + '"></div>' +
+        '<div class="field"><label>التاريخ</label>' +
+          '<div class="row" style="gap:8px;align-items:center">' +
+            dateInputHTML('nwDate', state.distDate || todayISO(), 'flex:1;' + DIST_INP) +
+            '<button class="btn btn-sm btn-soft" id="nwPick" type="button">📅</button>' +
+          '</div></div>' +
         '<div class="hint full">كل فريق في بلوك لوحده. أي خانة تسيبها فاضية بتتسجل «-».</div>' +
       '</div>' +
       '<div class="sheet"><h3>الفرق <span class="hint" id="distCount"></span></h3>' +
@@ -6477,11 +6570,15 @@ const CU_FORM_ITEMS = [
     }
     bindDistPeopleHandlers();
     refreshDistSaveState();
+    bindDateFields(document);
+    const pk2 = $('#nwPick');
+    if (pk2) pk2.onclick = () => openDatePicker('#nwDate');
     const nd = $('#nwDate');
     if (nd) {
-      if (nd.value) state.distDate = nd.value;
+      const dv0 = dateVal(nd);
+      if (dv0) state.distDate = dv0;
       nd.onchange = async () => {
-        state.distDate = nd.value || todayISO();
+        state.distDate = dateVal(nd) || todayISO();
         state.distAffected = [];
         await loadDistPeople(state.distDate);
         computeDistAffected();
@@ -6544,7 +6641,7 @@ const CU_FORM_ITEMS = [
       move: (t.move && typeof t.move === 'object') ? t.move : null,
     }));
     return {
-      v: 1, date: state.distDate || (($('#nwDate') || {}).value || '') || todayISO(),
+      v: 1, date: state.distDate || dateVal('#nwDate') || todayISO(),
       teams: teams,
       delivery: { car: distVal(state.distDelivery && state.distDelivery.car), driver: distVal(state.distDelivery && state.distDelivery.driver) },
       statuses: (state.distStatuses || []).map((x) => ({ name: String(x.name || '').trim(), status: String(x.status || '').trim() })).filter((x) => x.name && x.status),
@@ -6601,7 +6698,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '85';
+  const APP_VERSION = '87';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
