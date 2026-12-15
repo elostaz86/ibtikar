@@ -324,3 +324,6 @@ body.phv-open{overflow:hidden}
 .dist-team h4{margin:0 0 8px;font-size:14px;color:var(--blue-d)}
 .dist-ok{color:var(--green-d);font-weight:800}
 .dist-wait{color:var(--amber);font-weight:800}
+
+/* حقول التاريخ: عشان البلاسهولدر ما يطلعش مقلوب في RTL */
+input[type="date"], input[type="month"], input[type="datetime-local"] { direction: ltr; text-align: right; }
