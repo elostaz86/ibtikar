@@ -584,6 +584,7 @@
 
   function renderHome() {
     const body = $('#hmBody');
+    if (state.mode === 'cureq' && window.CUREQ) return window.CUREQ.render(body);
     if (state.mode === 'hub') return renderHub(body);
     if (state.mode === 'month') return renderMonthView();
     if (state.mode === 'people') return renderPeopleStep();
@@ -762,6 +763,14 @@
       (state.kind === 'custody'
         ? '<div id="cuBar" style="margin-bottom:10px">' +
             '<div class="row" style="gap:8px;margin-bottom:8px">' +
+              '<button class="btn btn-sm btn-primary" id="cuReqOpen" style="flex:1">طلب عهدة</button>' +
+              '<button class="btn btn-sm btn-soft" id="cuReqMine" style="flex:1">طلباتي</button>' +
+              '<button class="btn btn-sm btn-soft" id="cuReqTodo" style="flex:1">المطلوب مني</button>' +
+            '</div>' +
+            (isTech() ? '' : '<div class="row" style="gap:8px;margin-bottom:8px">' +
+              '<button class="btn btn-sm btn-soft" id="cuRemind" style="flex:1">تذكير بتصفية العهدة</button>' +
+            '</div>') +
+            '<div class="row" style="gap:8px;margin-bottom:8px">' +
               '<button class="btn btn-sm btn-soft" data-quick="month" style="flex:1">الشهر الحالي</button>' +
               '<button class="btn btn-sm btn-soft" data-quick="year" style="flex:1">السنة الحالية</button>' +
               '<button class="btn btn-sm btn-ghost" data-quick="all" style="flex:1">الكل</button>' +
@@ -785,6 +794,14 @@
     $('#hmBackHub').onclick = () => { state.mode = 'hub'; state.q = ''; setRoute('home'); renderHome(); };
     paintTabs();
     $('#hmExport').addEventListener('click', exportCurrent);
+    const cuReqOpen = $('#cuReqOpen');
+    if (cuReqOpen) cuReqOpen.onclick = () => { state.mode = 'cureq'; renderHome(); if (window.CUREQ) window.CUREQ.openTab('mine', { newForm: true }); };
+    const cuReqMine = $('#cuReqMine');
+    if (cuReqMine) cuReqMine.onclick = () => { state.mode = 'cureq'; renderHome(); if (window.CUREQ) window.CUREQ.openTab('mine'); };
+    const cuReqTodo = $('#cuReqTodo');
+    if (cuReqTodo) cuReqTodo.onclick = () => { state.mode = 'cureq'; renderHome(); if (window.CUREQ) window.CUREQ.openTab('todo'); };
+    const cuRemind = $('#cuRemind');
+    if (cuRemind) cuRemind.onclick = () => { if (window.CUREQ) window.CUREQ.reminderSheet(); };
     const cuApply = $('#cuApply');
     if (cuApply) {
       cuApply.onclick = () => {
@@ -6604,6 +6621,15 @@ const CU_FORM_ITEMS = [
     requestAnimationFrame(afterPaint);
   }
   try { window.__hideSplash = hideSplash; } catch (e) { /* تجاهل */ }
+  try {
+    window.__IBT = {
+      api: api, toast: toast, esc: esc, state: state,
+      cuItems: () => CU_ITEMS,
+      goHome: () => { state.mode = 'hub'; state.q = ''; renderHome(); },
+      rerender: () => { state.mode = 'cureq'; renderHome(); },
+      openCustodyRecord: () => { state.mode = 'list'; state.kind = 'custody'; renderHome(); loadRecords(); },
+    };
+  } catch (e) { /* تجاهل */ }
 
   /* رجوع من نافذة موافقة جوجل */
   try {
