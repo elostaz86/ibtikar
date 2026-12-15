@@ -5881,6 +5881,18 @@ const CU_FORM_ITEMS = [
     };
     const pushBtn = $('#stPushBtn');
     if (pushBtn) pushBtn.onclick = pushEnable;
+    const pushTestBtn = $('#stPushTest');
+    if (pushTestBtn) pushTestBtn.onclick = async () => {
+      pushTestBtn.disabled = true;
+      toast('بيبعت إشعار تجريبي…');
+      try {
+        const d = await api('/api/push/test', { method: 'POST', body: {} });
+        const r = (d && d.result) || {};
+        const sent = Number(r.sent || 0);
+        toast(sent ? 'اتبعت — استنى الإشعار على التليفون' : ('مش راح: ' + (r.error || (r.errors && r.errors[0]) || 'سبب غير معروف')));
+      } catch (e) { toast(e.message || 'الإرسال فشل'); }
+      pushTestBtn.disabled = false;
+    };
     const iaBtn = $('#stImgAutoBtn');
     if (iaBtn) iaBtn.onclick = async () => {
       const next = phAutoOn() ? 0 : 1;
@@ -6476,7 +6488,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '82';
+  const APP_VERSION = '83';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
