@@ -84,7 +84,7 @@ try {
     /* لو الرسالة فيها notification block، Firebase بيعرضها لوحده — منعرضهاش تاني */
     if (n && (n.title || n.body)) return;
     const body = d.body || d.message || '';
-    self.registration.showNotification('ابتكار', { body, icon: '../icon-192.png', badge: './notif-icon.png', dir: 'rtl', lang: 'ar', data: d });
+    self.registration.showNotification('ابتكار', { body, icon: '../icon-192.png', badge: './notif-icon.png', dir: 'rtl', lang: 'ar', vibrate: [140, 70, 140, 70, 260], data: d });
   });
 } catch (e) { /* مفيش نت أو Firebase مش متاح — نتجاهل */ }
 
