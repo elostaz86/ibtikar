@@ -2872,6 +2872,7 @@ const CU_FORM_ITEMS = [
         tools: t.tools || DIST_DEFAULT_VALUES.tools, install_time: t.install_time === '-' ? '' : (t.install_time || ''),
         coord: t.coord === '-' ? '' : (t.coord || ''),
         dayTeam: Number(t.dayTeam) || 0, manual: Array.isArray(t.manual) ? t.manual : [],
+        move: (t.move && typeof t.move === 'object') ? Object.assign({}, t.move) : null,
       }));
       const dv = p.delivery || {};
       state.distDelivery = { car: dv.car === '-' ? '' : (dv.car || ''), driver: dv.driver === '-' ? '' : (dv.driver || '') };
@@ -4042,21 +4043,25 @@ const CU_FORM_ITEMS = [
       if (sd1) sd1.onclick = () => { sd1.disabled = true; shareDistPlan(id, 'plan').finally(() => { sd1.disabled = false; }); };
       const sd2 = $('#rcShareSum');
       if (sd2) sd2.onclick = () => { sd2.disabled = true; shareDistPlan(id, 'summary').finally(() => { sd2.disabled = false; }); };
-      const rmSend = $('#rcMoveSend');
-      if (rmSend) rmSend.onclick = async () => {
-        const t = String(($('#rcMoveTime') || {}).value || '').trim();
-        const n = String(($('#rcMoveNotes') || {}).value || '').trim();
-        if (!t) { toast('اكتب ميعاد التحرك الأول'); return; }
-        rmSend.disabled = true;
-        try {
-          const d = await sendMoveNow(id, t, n);
-          const sent = Number((d && d.sent) || 0);
-          const un = (d && d.unmatched) || [];
-          toast('اتبعت لـ' + toAr(sent) + ' من التيم' + (un.length ? ' — مش لاقي حساب: ' + un.slice(0, 3).join('، ') : ''));
-          openRecord(id);
-        } catch (e) { toast((e && e.message) || 'الإرسال فشل'); }
-        rmSend.disabled = false;
-      };
+      $$('#rcBody [data-rcmvsend]').forEach((btn) => {
+        btn.onclick = async () => {
+          const ti = Number(btn.getAttribute('data-rcmvsend'));
+          const tm = document.querySelector('#rcBody [data-rcmvtime="' + ti + '"]');
+          const nm = document.querySelector('#rcBody [data-rcmvnotes="' + ti + '"]');
+          const t = String((tm ? tm.value : '') || '').trim();
+          const n = String((nm ? nm.value : '') || '').trim();
+          if (!t) { toast('اكتب ميعاد التحرك الأول'); return; }
+          btn.disabled = true;
+          try {
+            const d = await sendMoveNow(id, ti, t, n);
+            const sent = Number((d && d.sent) || 0);
+            const un = (d && d.unmatched) || [];
+            toast('اتبعت لتيم ' + toAr(ti + 1) + ' — ' + toAr(sent) + ' واحد' + (un.length ? ' · مش لاقي حساب: ' + un.slice(0, 3).join('، ') : ''));
+            openRecord(id);
+          } catch (e) { toast((e && e.message) || 'الإرسال فشل'); }
+          btn.disabled = false;
+        };
+      });
       const dl = $('#rcDownload');
       if (dl) dl.onclick = () => { dl.disabled = true; downloadRecordZip(id).finally(() => { dl.disabled = false; }); };
       const cmpBtn = $('#rcCompare');
@@ -6158,6 +6163,11 @@ const CU_FORM_ITEMS = [
               '<option value="__add__">＋ إضافة اسم…</option></select>' +
             '<button type="button" class="btn btn-soft" data-maddbtn="' + ti + '" style="width:auto;padding:0 14px;min-height:44px">إضافة</button>' +
           '</div></div>' +
+        distTeamMoveFields(t, ti) +
+        '<div class="field" style="grid-column:1/-1">' +
+          '<button type="button" class="btn btn-primary btn-wide" data-mvsend="' + ti + '">إرسال تحرك التيم ده</button>' +
+          '<div class="hint" data-mvstate="' + ti + '">' + esc(distTeamMoveState(t)) + '</div>' +
+        '</div>' +
       '</div></div>';
   }
   /* ===== ربط خطة العمل بتوزيع أفراد نفس اليوم ===== */
@@ -6250,69 +6260,58 @@ const CU_FORM_ITEMS = [
       '<div class="sheet"><h3>سيارة الدليفري</h3>' +
         '<div class="field"><label>سيارة الدليفري</label>' + distCarSelect(state.distDelivery.car) + '</div>' +
         '<div class="field"><label>سائق سيارة الدليفري</label>' + distSelWithAdd('driver', state.distDelivery.driver, 'id="distCarDriver"') + '</div>' +
-      '</div>' +
-      distMoveHTML();
-  }
-
-  /* ===== ميعاد التحرك (الخطوة اللي التيم ليدر بيبعتها للفريق) ===== */
-  function distMoveHTML() {
-    const mv = (state.distMove && typeof state.distMove === 'object') ? state.distMove : {};
-    const time = String(mv.time || '');
-    const notes = String(mv.notes || '');
-    const sentAt = Number(mv.sentAt || 0);
-    const sentTxt = sentAt
-      ? 'اتبعت للفريق ' + esc(fmtDateTime(sentAt)) + (mv.sentByName ? ' — بواسطة ' + esc(mv.sentByName) : '')
-      : 'لسه مابعتش للفريق';
-    return '<div class="sheet"><h3>التحرك</h3>' +
-      '<div class="field"><label>ميعاد التحرك</label>' +
-        '<input type="time" id="distMoveTime" value="' + esc(time) + '" style="' + DIST_INP + '"></div>' +
-      '<div class="field"><label>ملاحظات (اختياري)</label>' +
-        '<textarea id="distMoveNotes" rows="2" placeholder="مثال: التحرك من المخزن الساعة ٨" style="' + DIST_INP + 'height:auto;padding:8px 10px;line-height:1.6">' + esc(notes) + '</textarea></div>' +
-      '<div class="hint" id="distMoveState">' + sentTxt + '</div>' +
-      '<button class="btn btn-primary btn-wide" id="distMoveSend" type="button">إرسال التحرك للفريق</button>' +
-      '<div class="hint">بيوصل إشعار لكل اللي في الخطة، ويتسجل الميعاد والملاحظات جوّه الخطة نفسها.</div>' +
       '</div>';
   }
-  async function sendMoveNow(recId, t, n) {
-    return await api('/api/dist/send-move', { method: 'POST', body: { recordId: recId, time: t, notes: n } });
+
+  /* ===== ميعاد التحرك — لكل تيم لوحده، والقايد بتاع التيم هو اللي بيبعته ===== */
+  function distTeamMoveState(t) {
+    const mv = (t && t.move && typeof t.move === 'object') ? t.move : null;
+    if (!mv) return 'لسه مابعتش لسه';
+    const when = mv.sentAt ? ('اتبعت ' + fmtDateTime(Number(mv.sentAt) || 0)) : 'مكتوب ولسه مابعتش';
+    return (mv.time ? mv.time + ' — ' : '') + when + (mv.sentByName ? ' — بواسطة ' + mv.sentByName : '');
   }
-  function distIsLeader(p) {
+  function distTeamMoveFields(t, ti, prefix) {
+    const mv = (t && t.move && typeof t.move === 'object') ? t.move : {};
+    const p = prefix || 'mv';
+    return '<div class="field"><label>ميعاد تحرك التيم</label>' +
+        '<input type="time" data-' + p + 'time="' + ti + '" value="' + esc(mv.time || '') + '" style="' + DIST_INP + '"></div>' +
+      '<div class="field"><label>ملاحظات التحرك (اختياري)</label>' +
+        '<textarea data-' + p + 'notes="' + ti + '" rows="2" placeholder="تعليمات التيم" style="' + DIST_INP + 'height:auto;padding:8px 10px;line-height:1.6">' + esc(mv.notes || '') + '</textarea></div>';
+  }
+  async function sendMoveNow(recId, teamIndex, t, n) {
+    return await api('/api/dist/send-move', { method: 'POST', body: { recordId: recId, teamIndex: teamIndex, time: t, notes: n } });
+  }
+  function distIsLeaderOf(t) {
     const me = String((state.user && state.user.name) || '').replace(/\s+/g, ' ').trim();
     if (!me) return false;
-    const teams = (p && Array.isArray(p.teams)) ? p.teams : [];
-    return teams.some((t) => String((t && t.coord) || '').replace(/\s+/g, ' ').trim() === me);
+    return String((t && t.coord) || '').replace(/\s+/g, ' ').trim() === me;
   }
-  async function distSendMove() {
-    const btn = $('#distMoveSend');
-    const t = String(($('#distMoveTime') || {}).value || '').trim();
-    const n = String(($('#distMoveNotes') || {}).value || '').trim();
-    if (!t) { toast('اكتب ميعاد التحرك الأول'); return; }
-    if (btn) btn.disabled = true;
+  async function distSendTeamMove(ti, recId) {
+    const t = (state.distTeams || [])[ti];
+    if (!t) return;
+    const tm = ($('#distTeams') ? $('#distTeams').querySelector('[data-mvtime="' + ti + '"]') : null);
+    const nm = ($('#distTeams') ? $('#distTeams').querySelector('[data-mvnotes="' + ti + '"]') : null);
+    const time = String((tm ? tm.value : (t.move && t.move.time)) || '').trim();
+    const notes = String((nm ? nm.value : (t.move && t.move.notes)) || '').trim();
+    if (!time) { toast('اكتب ميعاد تحرك التيم الأول'); return; }
     try {
-      const dp = distPayload();
-      dp.move = { time: t, notes: n };
-      if (state.distMove && state.distMove.sentAt) {
-        dp.move.sentAt = state.distMove.sentAt; dp.move.sentBy = state.distMove.sentBy; dp.move.sentByName = state.distMove.sentByName;
+      let id = recId || state.editId || '';
+      if (!id) {
+        const dp = distPayload();
+        dp.teams[ti].move = { time: time, notes: notes };
+        const saved = await api('/api/records', { method: 'POST', body: { id: '', kind: 'distribution', date: dp.date, ref: dp.date, title: 'خطة التوزيع — ' + fmtDate(dp.date), payload: dp } });
+        id = (saved && saved.id) || '';
+        if (id) state.editId = id;
       }
-      const id = state.editId || '';
-      const title = 'خطة التوزيع — ' + fmtDate(dp.date);
-      const saved = await api('/api/records', { method: 'POST', body: { id: id, kind: 'distribution', date: dp.date, ref: dp.date, title: title, payload: dp } });
-      const recId = (saved && saved.id) || id;
-      if (!recId) throw new Error('مش قادر أحفظ الخطة');
-      state.editId = recId;
-      const d = await sendMoveNow(recId, t, n);
-      state.distMove = (d && d.move) || { time: t, notes: n, sentAt: Date.now(), sentByName: (state.user && state.user.name) || '' };
+      if (!id) throw new Error('مش قادر أحفظ الخطة');
+      const d = await sendMoveNow(id, ti, time, notes);
+      t.move = (d && d.move) || { time: time, notes: notes, sentAt: Date.now(), sentByName: (state.user && state.user.name) || '' };
       const sent = Number((d && d.sent) || 0);
       const un = (d && d.unmatched) || [];
-      toast('اتبعت لـ' + toAr(sent) + ' من الفريق' + (un.length ? ' — مش لاقي حساب: ' + un.slice(0, 3).join('، ') : ''));
-      const st = $('#distMoveState');
-      if (st) st.textContent = 'اتبعت للفريق ' + fmtDateTime(state.distMove.sentAt) + (state.distMove.sentByName ? ' — بواسطة ' + state.distMove.sentByName : '');
-    } catch (e) {
-      toast((e && e.message) || 'الإرسال فشل');
-    }
-    if (btn) btn.disabled = false;
+      toast('اتبعت لتيم ' + toAr(ti + 1) + ' — ' + toAr(sent) + ' واحد' + (un.length ? ' · مش لاقي حساب: ' + un.slice(0, 3).join('، ') : ''));
+      paintDistTeams();
+    } catch (e) { toast((e && e.message) || 'الإرسال فشل'); }
   }
-
   function paintDistTeams() {
     const box = $('#distTeams');
     if (!box) return;
@@ -6337,6 +6336,24 @@ const CU_FORM_ITEMS = [
         t[key] = el.value;
       };
       el.oninput = () => { const t = state.distTeams[ti]; if (t) t[key] = el.value; };
+    });
+    box.querySelectorAll('[data-mvtime],[data-mvnotes]').forEach((el) => {
+      const ti = Number(el.getAttribute('data-mvtime') != null ? el.getAttribute('data-mvtime') : el.getAttribute('data-mvnotes'));
+      el.oninput = () => {
+        const t = state.distTeams[ti];
+        if (!t) return;
+        t.move = t.move || {};
+        if (el.hasAttribute('data-mvtime')) t.move.time = el.value; else t.move.notes = el.value;
+      };
+      el.onchange = el.oninput;
+    });
+    box.querySelectorAll('[data-mvsend]').forEach((b) => {
+      b.onclick = async () => {
+        const ti = Number(b.getAttribute('data-mvsend'));
+        b.disabled = true;
+        await distSendTeamMove(ti);
+        b.disabled = false;
+      };
     });
     box.querySelectorAll('[data-team-del]').forEach((b) => {
       b.onclick = () => {
@@ -6515,16 +6532,6 @@ const CU_FORM_ITEMS = [
     btn.textContent = !state.distPeople ? 'اعمل توزيع الأفراد الأول' : (distConflicts().length ? 'حلّ تعارض توزيع اليوم الأول' : 'حفظ خطة اليوم');
   }
   function distVal(v) { const x = String(v == null ? '' : v).trim(); return x || '-'; }
-  function distMovePayload() {
-    const mv = (state.distMove && typeof state.distMove === 'object') ? state.distMove : {};
-    const timeEl = $('#distMoveTime');
-    const noteEl = $('#distMoveNotes');
-    const time = String((timeEl ? timeEl.value : mv.time) || '').trim();
-    const notes = String((noteEl ? noteEl.value : mv.notes) || '').trim();
-    const out = { time: time, notes: notes };
-    if (mv.sentAt) { out.sentAt = Number(mv.sentAt) || 0; out.sentBy = mv.sentBy || ''; out.sentByName = mv.sentByName || ''; }
-    return (out.time || out.notes || out.sentAt) ? out : null;
-  }
   function distPayload() {
     const teams = (state.distTeams || []).map((t) => ({
       team_no: distVal(t.team_no), operator: distVal(t.operator), company: distVal(t.company),
@@ -6534,6 +6541,7 @@ const CU_FORM_ITEMS = [
       driver: distVal(t.driver), plate: distVal(t.plate), tools: distVal(t.tools),
       install_time: distVal(t.install_time), coord: distVal(t.coord),
       dayTeam: Number(t.dayTeam) || 0,
+      move: (t.move && typeof t.move === 'object') ? t.move : null,
     }));
     return {
       v: 1, date: state.distDate || (($('#nwDate') || {}).value || '') || todayISO(),
@@ -6541,7 +6549,6 @@ const CU_FORM_ITEMS = [
       delivery: { car: distVal(state.distDelivery && state.distDelivery.car), driver: distVal(state.distDelivery && state.distDelivery.driver) },
       statuses: (state.distStatuses || []).map((x) => ({ name: String(x.name || '').trim(), status: String(x.status || '').trim() })).filter((x) => x.name && x.status),
       status: 'draft',
-      move: distMovePayload(),
     };
   }
   function renderDistribution(p, r, surveySites) {
@@ -6567,34 +6574,34 @@ const CU_FORM_ITEMS = [
         '<td>' + esc(t.driver || '-') + '</td>' +
         '<td>' + esc(t.plate || '-') + '</td>' +
         '<td>' + esc(t.tools || '-') + '</td>' +
+        '<td>' + (t.move && t.move.time ? ('<b>' + esc(t.move.time) + '</b>' + (t.move.sentAt ? ' ✓' : '')) : '-') + '</td>' +
         '</tr>';
     }).join('');
     const del = p.delivery || {};
-    const mv = (p.move && typeof p.move === 'object') ? p.move : null;
-    const leader = !r.can_edit && distIsLeader(p);
-    const leaderBox = leader ? ('<div class="sheet"><h3>ميعاد التحرك</h3>' +
-      '<div class="field"><label>ميعاد التحرك</label>' +
-        '<input type="time" id="rcMoveTime" value="' + esc(mv && mv.time ? mv.time : '') + '" style="' + DIST_INP + '"></div>' +
-      '<div class="field"><label>ملاحظات (اختياري)</label>' +
-        '<textarea id="rcMoveNotes" rows="2" placeholder="أي تعليمات للفريق" style="' + DIST_INP + 'height:auto;padding:8px 10px;line-height:1.6">' + esc(mv && mv.notes ? mv.notes : '') + '</textarea></div>' +
-      '<button class="btn btn-primary btn-wide" id="rcMoveSend" type="button">إرسال التحرك للفريق</button>' +
-      '<div class="hint">هيوصل إشعار لكل التيم — السواق منهم — ويتسجل جوّه الخطة.</div></div>') : '';
-    const mvBox = leaderBox + (mv ? ('<div class="sheet" style="display:block"><h3>التحرك</h3>' +
-      '<div style="font-size:20px;font-weight:800;margin:2px 0 6px">' + esc(mv.time || '-') + '</div>' +
-      (mv.notes ? '<div style="margin-bottom:6px">' + esc(mv.notes) + '</div>' : '') +
-      '<div class="hint">' + (mv.sentAt
-        ? 'اتبعت للفريق ' + esc(fmtDateTime(Number(mv.sentAt) || 0)) + (mv.sentByName ? ' — بواسطة ' + esc(mv.sentByName) : '')
-        : 'لسه مابعتش للفريق') + '</div></div>') : '');
-    return mvBox + '<div class="sheet" style="display:block"><h3>خطة التوزيع — ' + esc(fmtDate(p.date || r.date)) + '</h3>' +
+    /* بلوك لكل تيم: القايد بتاعه بس هو اللي بيشوفه ويبعت منه */
+    const leaderBoxes = teams.map((t, i) => {
+      if (!distIsLeaderOf(t)) return '';
+      const mv = (t.move && typeof t.move === 'object') ? t.move : {};
+      return '<div class="sheet"><h3>تحرك الفريق ' + toAr(i + 1) + (t.site && t.site !== '-' ? ' — موقع ' + esc(t.site) : '') + '</h3>' +
+        '<div class="field"><label>ميعاد التحرك</label>' +
+          '<input type="time" data-rcmvtime="' + i + '" value="' + esc(mv.time || '') + '" style="' + DIST_INP + '"></div>' +
+        '<div class="field"><label>ملاحظات (اختياري)</label>' +
+          '<textarea data-rcmvnotes="' + i + '" rows="2" placeholder="أي تعليمات للتيم" style="' + DIST_INP + 'height:auto;padding:8px 10px;line-height:1.6">' + esc(mv.notes || '') + '</textarea></div>' +
+        '<button class="btn btn-primary btn-wide" data-rcmvsend="' + i + '" type="button">إرسال التحرك للتيم ده</button>' +
+        '<div class="hint">هيوصل إشعار لأفراد التيم ده وسواقه بس، ويتسجل جوّه الخطة.</div></div>';
+    }).join('');
+    const movesList = teams.filter((t) => t.move && t.move.time).map((t, i) => '<div class="kv"><span class="k">' + esc(t.team_no || '-') + (t.site && t.site !== '-' ? ' · ' + esc(t.site) : '') + '</span><span class="v"><b>' + esc(t.move.time) + '</b>' + (t.move.sentAt ? ' ✓' : ' (لسه)') + '</span></div>').join('');
+    const movesBox = movesList ? ('<div class="sheet"><h3>تحرك الفرق</h3>' + movesList + '</div>') : '';
+    return leaderBoxes + movesBox + '<div class="sheet" style="display:block"><h3>خطة التوزيع — ' + esc(fmtDate(p.date || r.date)) + '</h3>' +
       '<div class="hint" style="margin-bottom:10px">' + toAr(teams.length) + ' فريق · سيارة الدليفري: ' + esc(del.car || '-') + ' · السائق: ' + esc(del.driver || '-') + '</div>' +
       '<div class="dist-scroll"><table class="dist-table"><thead><tr>' +
-        ['#', 'فريق', 'المشغل', 'الشركة', 'المشروع', 'الموقع', 'السيرفي', 'وقت التركيب', 'تفاصيل الشغل', 'المحافظة', 'المدينة', 'بلانة السيفتي', 'أفراد التيم', 'السواق', 'اللوحة', 'العدة']
+        ['#', 'فريق', 'المشغل', 'الشركة', 'المشروع', 'الموقع', 'السيرفي', 'وقت التركيب', 'تفاصيل الشغل', 'المحافظة', 'المدينة', 'بلانة السيفتي', 'أفراد التيم', 'السواق', 'اللوحة', 'العدة', 'التحرك']
           .map((h) => '<th>' + esc(h) + '</th>').join('') +
-      '</tr></thead><tbody>' + (rows || '<tr><td colspan="16">مفيش فرق</td></tr>') + '</tbody></table></div></div>';
+      '</tr></thead><tbody>' + (rows || '<tr><td colspan="17">مفيش فرق</td></tr>') + '</tbody></table></div></div>';
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '84';
+  const APP_VERSION = '85';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
