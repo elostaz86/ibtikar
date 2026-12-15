@@ -228,5 +228,36 @@ body{font-family:"Cairo","Tajawal","Noto Kufi Arabic",system-ui,-apple-system,"S
 <script src="editor.js?v=78"></script>
 <script src="cureq.js?v=78"></script>
 <script src="app.js?v=78"></script>
+
+<!-- شبكة أمان: لو التطبيق علّق على شاشة اللوجو (كاش سيرفس وركر قديم) بينضّف نفسه ويفتح تاني -->
+<script>
+(function(){
+  try{
+    setTimeout(function(){
+      var sp=document.getElementById('bootSplash');
+      var stuck = sp && getComputedStyle(sp).display!=='none';
+      var open = document.querySelector('.screen.active');
+      if(!stuck || open) return;
+      if(sessionStorage.getItem('ibtikar:heal')) return;
+      sessionStorage.setItem('ibtikar:heal','1');
+      var go=function(){ try{ location.reload(); }catch(e){} };
+      var wipe=function(){
+        try{
+          if(window.caches && caches.keys){ caches.keys().then(function(ks){ return Promise.all(ks.map(function(k){return caches.delete(k);})); }).then(go).catch(go); return; }
+        }catch(e){}
+        go();
+      };
+      try{
+        if(navigator.serviceWorker && navigator.serviceWorker.getRegistrations){
+          navigator.serviceWorker.getRegistrations().then(function(rs){ return Promise.all(rs.map(function(r){ try{return r.unregister();}catch(e){return null;} })); }).then(wipe).catch(wipe);
+          return;
+        }
+      }catch(e){}
+      wipe();
+    }, 9000);
+  }catch(e){}
+})();
+</script>
+
 </body>
 </html>
