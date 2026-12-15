@@ -1,15 +1,16 @@
 /* ابتكار — سيرفس وركر
    القاعدة: أي تحديث للواجهة لازم يغيّر SW_VERSION، وده بيغيّر اسم الكاش
    فالمتصفح مايستخدمش نسخة قديمة من الملفات. */
-const SW_VERSION = 'v2-77';
+const SW_VERSION = 'v2-78';
 const CACHE = 'servefy-' + SW_VERSION;
 const ASSETS = [
   './',
-  './index.html?v=74',
-  './app.js?v=77',
-  './editor.js?v=74',
-  './styles.css?v=74',
-  './webauthn.js?v=74',
+  './index.html?v=78',
+  './app.js?v=78',
+  './cureq.js?v=78',
+  './editor.js?v=78',
+  './styles.css?v=78',
+  './webauthn.js?v=78',
   './manifest.json',
   './notif-icon.png'
 ];
@@ -18,10 +19,13 @@ const ASSETS = [
    يعني النسخة الجديدة بتتحمّل وتستنى، وما بتاخدش السيطرة على الصفحة المفتوحة —
    عشان كده مفيش أي إعادة رسم أو وميض والتطبيق شغال. بتشتغل مع أول فتحة بعد كده. */
 self.addEventListener('install', (e) => {
+  /* النسخة الجديدة بتاخد السيطرة على طول — من غير ما نستنى قفل التطبيق */
+  try { self.skipWaiting(); } catch (err) { /* تجاهل */ }
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).catch(() => {}));
 });
 
 self.addEventListener('activate', (e) => {
+  try { e.waitUntil(self.clients.claim()); } catch (err) { /* تجاهل */ }
   e.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k.indexOf('servefy-') === 0).map((k) => caches.delete(k))))
@@ -45,7 +49,7 @@ self.addEventListener('fetch', (e) => {
         })
         .catch(() => caches.match(req).then((r) => {
           if (r) return r;
-          return caches.match('./index.html?v=74').then((x) => x || caches.match('./index.html'));
+          return caches.match('./index.html?v=78').then((x) => x || caches.match('./index.html'));
         }))
     );
     return;
