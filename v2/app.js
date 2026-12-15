@@ -27,7 +27,7 @@
   const KIND_LABEL = {
     survey: 'السيرفيهات',
     timesheet: 'التايم شيت',
-    custody: 'تصفية العهدة',
+    custody: 'العهدة',
     distribution: 'خطة التوزيع',
     handover: 'التسليمات',
   };
@@ -2930,13 +2930,16 @@ const CU_FORM_ITEMS = [
     el.className = 'picker';
     el.innerHTML = '<div class="picker-box">' +
       '<h3>' + esc(KIND_LABEL[kind] || '') + '</h3>' +
-      (canNew && kind === 'distribution'
+      (kind === 'custody'
+        ? '<button class="btn btn-primary btn-wide" data-pick="cureq">طلب عهدة</button>' +
+          '<button class="btn btn-soft btn-wide" data-pick="new">تصفية العهدة</button>'
+        : canNew && kind === 'distribution'
         ? '<button class="btn btn-primary btn-wide" data-pick="people">توزيع الأفراد</button>' +
           '<button class="btn btn-soft btn-wide" data-pick="new">إنشاء خطة عمل</button>'
         : canNew
         ? '<button class="btn btn-primary btn-wide" data-pick="new">سجل جديد</button>'
         : '<button class="btn btn-disabled btn-wide" disabled>سجل جديد<span class="' + (kind === 'handover' ? 'soon' : 'soon soon-deny') + '">' + (kind === 'handover' ? 'متاح قريبًا' : 'ليس لديك صلاحية') + '</span></button>') +
-      '<button class="btn btn-soft btn-wide" data-pick="saved">السجلات المحفوظة</button>' +
+      '<button class="btn btn-soft btn-wide" data-pick="saved">' + (kind === 'custody' ? 'العهد المحفوظة' : 'السجلات المحفوظة') + '</button>' +
       '<button class="btn btn-ghost btn-wide" data-cancel="1">إلغاء</button>' +
       '</div>';
     document.body.appendChild(el);
@@ -2946,6 +2949,7 @@ const CU_FORM_ITEMS = [
       if (!b) return;
       const what = b.getAttribute('data-pick');
       el.remove();
+      if (what === 'cureq') { state.mode = 'cureq'; renderHome(); if (window.CUREQ) window.CUREQ.openTab('mine', { newForm: true }); return; }
       if (what === 'people') { state.mode = 'people'; state.ppl = null; renderHome(); loadPeopleForDate(todayISO()).then(() => renderPeopleStep()); }
       else if (what === 'new') openNew(kind);
       else {
@@ -6472,7 +6476,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '81';
+  const APP_VERSION = '82';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
