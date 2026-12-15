@@ -14,6 +14,7 @@
     token: localStorage.getItem('srv2.token') || '',
     user: null,
     kind: 'survey',
+    scope: 'mine',
     counts: {},
     records: [],
     q: '',
@@ -514,8 +515,11 @@
   function visibleKinds() {
     if (state.user && state.user.role !== 'admin') {
       /* خطة التوزيع مقفولة على مسؤول النظام بس لحد ما تخلص التجربة */
-      return Object.keys(KIND_LABEL).filter((k) => k !== 'distribution' && (
-        state.user.role !== 'coordinator' ? true : ((state.grants || []).includes(k) || (state.byKind || {})[k] > 0)
+      const selfKinds = ['survey', 'timesheet', 'custody'];
+      const canDist = state.user.role === 'coordinator' && (state.grants || []).includes('distribution');
+      return Object.keys(KIND_LABEL).filter((k) => (k !== 'distribution' || canDist) && (
+        state.user.role !== 'coordinator' ? true
+          : (selfKinds.indexOf(k) >= 0 || (state.grants || []).includes(k) || (state.byKind || {})[k] > 0)
       ));
     }
     if (state.user && state.user.role === 'coordinator') {
@@ -526,19 +530,33 @@
     return Object.keys(KIND_LABEL);
   }
 
+  function tabList() {
+    const out = [];
+    visibleKinds().forEach((k) => out.push({ kind: k, scope: 'mine', label: KIND_LABEL[k] }));
+    /* تاب منفصلة لسجلات الآخرين — بس في الأقسام اللي الحساب ليه صلاحية عليها */
+    if (state.user && state.user.role === 'coordinator') {
+      (state.grants || []).forEach((k) => {
+        if (KIND_LABEL[k] && k !== 'distribution') out.push({ kind: k, scope: 'others', label: (KIND_LABEL[k] || k) + ' — الآخرون' });
+      });
+    }
+    return out;
+  }
   function paintTabs() {
     const tabs = $('#hmTabs');
     if (!tabs) return;
     const back = '<button class="tab" id="hmBackHub">‹ رجوع</button>';
-    tabs.innerHTML = back + visibleKinds().map((k) => {
-      const n = state.counts[k] || 0;
-      return '<button class="tab' + (state.kind === k ? ' on' : '') + '" data-kind="' + k + '">' +
-        esc(KIND_LABEL[k]) + (n ? ' <span style="opacity:.75">(' + n + ')</span>' : '') + '</button>';
+    const curScope = state.scope || 'mine';
+    tabs.innerHTML = back + tabList().map((t) => {
+      const on = state.kind === t.kind && curScope === t.scope;
+      const n = (t.scope === 'mine' && state.kind === t.kind) ? (state.counts[t.kind] || 0) : 0;
+      return '<button class="tab' + (on ? ' on' : '') + '" data-kind="' + esc(t.kind) + '" data-scope="' + t.scope + '">' +
+        esc(t.label) + (n ? ' <span style="opacity:.75">(' + n + ')</span>' : '') + '</button>';
     }).join('');
     const bk = $('#hmBackHub');
     if (bk) bk.onclick = () => { state.mode = 'hub'; state.q = ''; setRoute('home'); renderHome(); };
     $$('#hmTabs .tab[data-kind]').forEach((b) => b.addEventListener('click', () => {
       state.kind = b.getAttribute('data-kind');
+      state.scope = b.getAttribute('data-scope') || 'mine';
       /* الشاشة بتتبني من الأول عشان بلوكات القسم (إجمالي العهدة/تصدير الشهر) ما تفضلش من التاب اللي قبله */
       renderList($('#hmBody'));
       loadRecords();
@@ -568,6 +586,7 @@
     const body = $('#hmBody');
     if (state.mode === 'hub') return renderHub(body);
     if (state.mode === 'month') return renderMonthView();
+    if (state.mode === 'people') return renderPeopleStep();
     return renderList(body);
   }
 
@@ -623,6 +642,103 @@
       hint.textContent = tsHintText(st);
       card.classList.remove('hidden');
     });
+  }
+
+  /* ===== معاينة: خطوة «توزيع الأفراد» لليوم (محلي) ===== */
+  function peopleState() {
+    if (!state.ppl) state.ppl = { date: todayISO(), teams: 3, rows: [] };
+    return state.ppl;
+  }
+  async function loadPeopleForDate(date) {
+    const st = peopleState();
+    try {
+      const d = await api('/api/records?kind=distribution&phase=people');
+      const rec = (d.records || []).filter((r) => String(r.date) === String(date))[0];
+      st.rows = rec && Array.isArray(rec.payload.people) ? rec.payload.people : [];
+      st.teams = rec && rec.payload.teams ? rec.payload.teams : 3;
+      st.recId = rec ? rec.id : '';
+    } catch (e) { st.rows = []; }
+    return st;
+  }
+  async function peopleNames() {
+    const out = [];
+    try {
+      const c = await api('/api/coordinators');
+      (c.coordinators || []).forEach((u) => out.push({ id: u.id, name: u.name }));
+    } catch (e) { /* تجاهل */ }
+    try {
+      const t = await api('/api/techs');
+      (t.techs || t.tech || []).forEach((u) => out.push({ id: u.id, name: u.name }));
+    } catch (e) { /* تجاهل */ }
+    return out;
+  }
+  const PPL_STATUS = ['مخازن', 'إجازة مرضي', 'على التليفون', 'حضور المكتب', 'أجازه رصيد'];
+  async function renderPeopleStep() {
+    const body = $('#hmBody');
+    const st = peopleState();
+    if (!st.names) st.names = await peopleNames();
+    const teams = Math.max(1, Math.min(12, Number(st.teams) || 1));
+    st.teams = teams;
+    const teamNums = Array.from({ length: teams }, (_, i) => i + 1);
+    const rows = st.names.map((p) => {
+      const cur = st.rows.filter((r) => r.name === p.name)[0] || { name: p.name, teams: [], lead: 0, status: '' };
+      const chips = teamNums.map((n) => '<button type="button" class="tab' + ((cur.teams || []).indexOf(n) >= 0 ? ' on' : '') + '" data-ppl="' + esc(p.name) + '" data-team="' + n + '" style="min-width:44px">' + toAr(n) + '</button>').join('');
+      const leadSel = '<select data-ppl-lead="' + esc(p.name) + '" style="' + DIST_INP + '"><option value="0">مش قائد</option>' +
+        teamNums.map((n) => '<option value="' + n + '"' + (Number(cur.lead) === n ? ' selected' : '') + '>قائد فريق ' + toAr(n) + '</option>').join('') + '</select>';
+      const stSel = '<select data-ppl-status="' + esc(p.name) + '" style="' + DIST_INP + '"><option value="">من غير حالة</option>' +
+        PPL_STATUS.map((s) => '<option value="' + esc(s) + '"' + (cur.status === s ? ' selected' : '') + '>' + esc(s) + '</option>').join('') + '</select>';
+      const conflict = (cur.teams || []).length && cur.status;
+      return '<div class="rec-card" style="padding:8px"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">' +
+        '<b style="min-width:120px">' + esc(p.name) + '</b>' + chips +
+        (conflict ? ' <span class="chip-synced" style="background:#fee2e2;color:#991b1b">متعارض: فريق + حالة</span>' : '') +
+        '</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + leadSel + stSel + '</div></div>';
+    }).join('');
+    body.innerHTML = '<div class="hub" style="padding:14px">' +
+      '<div class="row" style="gap:8px;align-items:center;margin-bottom:10px">' +
+        '<button class="btn btn-sm btn-ghost" id="pplBack">‹ خطة التوزيع</button>' +
+        '<b style="flex:1;text-align:center;font-size:16px;color:var(--blue-d)">توزيع الأفراد</b></div>' +
+      '<div class="sheet"><h3>توزيع الأفراد</h3>' +
+        '<div class="field"><label>تاريخ اليوم</label><input type="date" id="pplDate" value="' + esc(st.date) + '" style="' + DIST_INP + '"></div>' +
+        '<div class="field"><label>عدد الفرق النهاردة</label><input type="number" min="1" max="12" id="pplTeams" value="' + teams + '" style="' + DIST_INP + '"></div>' +
+        '<div class="hint">دوس على أرقام الفرق جنب الاسم عشان تضيفه لأكتر من فريق. القائد واحد لكل فريق. الحالة (مخازن/مرضي/على التليفون...) بديل عن التعيين في فريق مش إضافة عليه.</div>' +
+      '</div>' +
+      '<div class="list" id="pplRows">' + (rows || '<div class="empty">مفيش حسابات لسه</div>') + '</div>' +
+      '<button class="btn btn-primary btn-wide" id="pplSave" style="margin-top:10px">حفظ توزيع اليوم</button>' +
+      '</div>';
+    $('#pplBack').onclick = () => { state.mode = 'hub'; renderHome(); };
+    $('#pplDate').onchange = async (e) => { st.date = e.target.value; await loadPeopleForDate(st.date); renderPeopleStep(); };
+    $('#pplTeams').onchange = (e) => { st.teams = Math.max(1, Math.min(12, Number(e.target.value) || 1)); renderPeopleStep(); };
+    $$('#pplRows [data-ppl]').forEach((b) => b.addEventListener('click', () => {
+      const nm = b.getAttribute('data-ppl'), tn = Number(b.getAttribute('data-team'));
+      let row = st.rows.filter((r) => r.name === nm)[0];
+      if (!row) { row = { name: nm, teams: [], lead: 0, status: '' }; st.rows.push(row); }
+      row.teams = row.teams || [];
+      const i = row.teams.indexOf(tn);
+      if (i >= 0) row.teams.splice(i, 1); else row.teams.push(tn);
+      renderPeopleStep();
+    }));
+    $$('#pplRows [data-ppl-lead]').forEach((s) => s.onchange = () => {
+      const nm = s.getAttribute('data-ppl-lead');
+      let row = st.rows.filter((r) => r.name === nm)[0];
+      if (!row) { row = { name: nm, teams: [], lead: 0, status: '' }; st.rows.push(row); }
+      row.lead = Number(s.value) || 0;
+      renderPeopleStep();
+    });
+    $$('#pplRows [data-ppl-status]').forEach((s) => s.onchange = () => {
+      const nm = s.getAttribute('data-ppl-status');
+      let row = st.rows.filter((r) => r.name === nm)[0];
+      if (!row) { row = { name: nm, teams: [], lead: 0, status: '' }; st.rows.push(row); }
+      row.status = s.value;
+      renderPeopleStep();
+    });
+    $('#pplSave').onclick = async () => {
+      const payload = { phase: 'people', teams: teams, people: st.rows.filter((r) => (r.teams && r.teams.length) || r.status) };
+      try {
+        const res = await api('/api/records', { method: 'POST', body: { id: st.recId || '', kind: 'distribution', date: st.date, ref: st.date, title: 'توزيع أفراد ' + st.date, payload: payload } });
+        st.recId = (res && res.id) ? res.id : (st.recId || '');
+        toast('اتحفظ توزيع اليوم');
+      } catch (e) { toast(e.message || 'مش قادر أحفظ'); }
+    };
   }
 
   function renderList(body) {
@@ -746,7 +862,10 @@
     list.innerHTML = '<div class="empty">بيحمّل…</div>';
     try {
       const q = state.q ? '&q=' + encodeURIComponent(state.q) : '';
-      const d = await api('/api/records?kind=' + encodeURIComponent(state.kind) + q);
+      const boss = state.user && (state.user.role === 'admin' || state.user.role === 'manager');
+      /* خطة التوزيع: المصرح له بإدارتها بيشوف كل الخطط، مش سجلاته بس */
+      const sc = (boss || state.kind === 'distribution') ? 'all' : (state.scope || 'mine');
+      const d = await api('/api/records?kind=' + encodeURIComponent(state.kind) + '&scope=' + sc + q);
       if (Array.isArray(d.grants)) state.grants = d.grants;
       if (d.byKind) state.byKind = d.byKind;
       state.records = d.records || [];
@@ -1451,11 +1570,21 @@ function distSummaryCanvas(p) {
   sts.forEach((x) => { const nm = String(x.name || '').trim(); if (nm) statusNames[nm] = 1; });
   /* الفرق بالترتيب الرقمي ١→٤ */
   const teamRows = teams.slice().sort((a, b) => (parseInt(a.team_no, 10) || 99) - (parseInt(b.team_no, 10) || 99));
+  /* الشخص اللي في أكتر من فريق: صف واحد، وخانة الفريق فيها كل أرقام فرقه */
+  const byName = [];
+  const nameIdx = {};
   teamRows.forEach((t) => {
     const no = parseInt(t.team_no, 10);
     const label = isFinite(no) ? ('فريق ' + arNum(no)) : ('فريق ' + String(t.team_no || ''));
-    (Array.isArray(t.members) ? t.members : []).forEach((m) => { const nm = String(m || '').trim(); if (nm && nm !== '-' && !statusNames[nm]) rows.push([nm, label]); });
+    (Array.isArray(t.members) ? t.members : []).forEach((m) => {
+      const nm = String(m || '').trim();
+      if (!nm || nm === '-' || statusNames[nm]) return;
+      if (nameIdx[nm] === undefined) { nameIdx[nm] = byName.length; byName.push({ name: nm, labels: [] }); }
+      const row = byName[nameIdx[nm]];
+      if (row.labels.indexOf(label) < 0) row.labels.push(label);
+    });
   });
+  byName.forEach((r) => rows.push([r.name, r.labels.join('، ')]));
   /* بعدين الحالات: أجازه رصيد ثم أمين مخزن */
   ['أجازه رصيد', 'أمين مخزن'].forEach((st) => {
     sts.filter((x) => String(x.status || '') === st).forEach((x) => rows.push([String(x.name || ''), st]));
@@ -1864,6 +1993,7 @@ const CU_FORM_ITEMS = [
   [19,"إيجارات"],[14,"مزايا عينية"],[15,"أدوات مكتبية"],[16,"تأمينات"],[17,"جراج"]
 ];
 
+    try { window.__cuCanvas = cuFormCanvas; window.__setProfile = setProfileName; window.__sumCanvas = distSummaryCanvas; window.__planCanvas = distPlanCanvas; } catch (e) { /* معاينة */ }
     return { tsFormCanvas, cuFormCanvas, distPlanCanvas, distSummaryCanvas, setRecords, setProfileName };
   })();
 
@@ -2446,9 +2576,11 @@ const CU_FORM_ITEMS = [
     const r = state.user ? state.user.role : 'coordinator';
     /* خطة التوزيع للمسؤول بس دلوقتي */
     if (state.user && state.user.role === 'admin') return ['survey', 'timesheet', 'custody', 'distribution'];
+    /* كوردينيتور ممنوح له إدارة خطة التوزيع */
+    if (r === 'coordinator' && (state.grants || []).includes('distribution')) return ['survey', 'timesheet', 'custody', 'distribution'];
     if (isBossRole()) return ['survey', 'timesheet', 'custody'];
-    if (r === 'tech') return ['survey', 'timesheet', 'custody'];
-    return ['survey', 'custody'];
+    /* كل حساب بيسجّل لنفسه في التلات أقسام — الاطلاع على شغل الناس بالصلاحيات */
+    return ['survey', 'timesheet', 'custody'];
   }
   const SOON_KINDS = { handover: true };
   const TS_REMIND_KEY = 'srv2.tsremind';
@@ -2587,6 +2719,21 @@ const CU_FORM_ITEMS = [
   function bindToday() {
     const b = $('#nwToday');
     if (b) b.onclick = () => { const d = $('#nwDate'); if (d) d.value = todayISO(); };
+    const nd = $('#nwDate');
+    if (nd && !nd._boundDist) {
+      nd._boundDist = true;
+      nd.onchange = async () => {
+        state.distDate = nd.value || todayISO();
+        state.distAffected = [];
+        await loadDistPeople(state.distDate);
+        computeDistAffected();
+        paintDistTeams();
+        const host = $('#distPeopleBannerHost');
+        if (host) host.innerHTML = distPeopleBanner() + distAffectedBanner();
+        bindDistPeopleHandlers();
+        refreshDistSaveState();
+      };
+    }
   }
 
   /* ---------- سجل جديد: نفس فورمات النسخة القديمة ---------- */
@@ -2706,6 +2853,7 @@ const CU_FORM_ITEMS = [
         driver: t.driver === '-' ? '' : (t.driver || ''), plate: t.plate === '-' ? '' : (t.plate || ''),
         tools: t.tools || DIST_DEFAULT_VALUES.tools, install_time: t.install_time === '-' ? '' : (t.install_time || ''),
         coord: t.coord === '-' ? '' : (t.coord || ''),
+        dayTeam: Number(t.dayTeam) || 0, manual: Array.isArray(t.manual) ? t.manual : [],
       }));
       const dv = p.delivery || {};
       state.distDelivery = { car: dv.car === '-' ? '' : (dv.car || ''), driver: dv.driver === '-' ? '' : (dv.driver || '') };
@@ -2765,7 +2913,10 @@ const CU_FORM_ITEMS = [
     el.className = 'picker';
     el.innerHTML = '<div class="picker-box">' +
       '<h3>' + esc(KIND_LABEL[kind] || '') + '</h3>' +
-      (canNew
+      (canNew && kind === 'distribution'
+        ? '<button class="btn btn-primary btn-wide" data-pick="people">توزيع الأفراد</button>' +
+          '<button class="btn btn-soft btn-wide" data-pick="new">إنشاء خطة عمل</button>'
+        : canNew
         ? '<button class="btn btn-primary btn-wide" data-pick="new">سجل جديد</button>'
         : '<button class="btn btn-disabled btn-wide" disabled>سجل جديد<span class="' + (kind === 'handover' ? 'soon' : 'soon soon-deny') + '">' + (kind === 'handover' ? 'متاح قريبًا' : 'ليس لديك صلاحية') + '</span></button>') +
       '<button class="btn btn-soft btn-wide" data-pick="saved">السجلات المحفوظة</button>' +
@@ -2778,9 +2929,11 @@ const CU_FORM_ITEMS = [
       if (!b) return;
       const what = b.getAttribute('data-pick');
       el.remove();
-      if (what === 'new') openNew(kind);
+      if (what === 'people') { state.mode = 'people'; state.ppl = null; renderHome(); loadPeopleForDate(todayISO()).then(() => renderPeopleStep()); }
+      else if (what === 'new') openNew(kind);
       else {
         state.kind = kind;
+        state.scope = 'mine';
         state.mode = 'list';
         state.q = '';
         setRoute('list/' + kind);
@@ -3705,7 +3858,10 @@ const CU_FORM_ITEMS = [
       ref = date;
       recDate = date;
     } else if (k === 'distribution') {
-      if (!state.user || state.user.role !== 'admin') { msg.textContent = 'خطة التوزيع للمسؤول بس دلوقتي'; return; }
+      const canDist = state.user && (state.user.role === 'admin' || state.user.role === 'manager' || (state.user.role === 'coordinator' && (state.grants || []).includes('distribution')));
+      if (!canDist) { msg.textContent = 'مالكش صلاحية خطة التوزيع'; return; }
+      if (!state.distPeople) { msg.textContent = 'مفيش توزيع أفراد لليوم ده — اعمله الأول'; return; }
+      if (distConflicts().length) { msg.textContent = 'توزيع اليوم فيه تعارض (فريق + حالة) — حله الأول'; return; }
       const dp = distPayload();
       if (!dp.teams.length) { msg.textContent = 'ضيف فريق الأول'; return; }
       payload = dp;
@@ -5914,7 +6070,7 @@ const CU_FORM_ITEMS = [
     return {
       team_no: String(n), operator: DIST_DEFAULT_VALUES.operator, company: DIST_DEFAULT_VALUES.company,
       project: DIST_DEFAULT_VALUES.project, site: '', work: '', gov: '', city: '',
-      safety: DIST_DEFAULT_VALUES.safety, members: [], driver: '', plate: '',
+      safety: DIST_DEFAULT_VALUES.safety, members: [], manual: [], dayTeam: 0, driver: '', plate: '',
       tools: DIST_DEFAULT_VALUES.tools, install_time: '', coord: '',
     };
   }
@@ -5941,6 +6097,7 @@ const CU_FORM_ITEMS = [
         '<div class="field"><label>رقم لوحة السيارة</label>' + distSelWithAdd('plate', t.plate, 'data-tf="plate" data-ti="' + ti + '"') + '</div>' +
         '<div class="field" style="grid-column:1/-1"><label>تفاصيل الشغل</label>' +
           '<textarea data-tf="work" data-ti="' + ti + '" rows="2" placeholder="مثال: تركيب بولة + تزريع كابل ٤٠ متر" style="' + DIST_INP + 'height:auto;padding:8px 10px;line-height:1.6">' + esc(t.work || '') + '</textarea></div>' +
+        '<div class="field"><label>فريق توزيع اليوم</label>' + distDayTeamSelect(ti, t.dayTeam) + '</div>' +
         '<div class="field" style="grid-column:1/-1"><label>أفراد التيم</label>' +
           '<div data-members="' + ti + '">' + (t.members || []).map((m, mi) =>
             '<span class="dist-chip">' + esc(m) + '<button type="button" data-mdel="' + ti + '" data-mdi="' + mi + '" style="color:#c33;font-weight:800">✕</button></span>').join('') +
@@ -5953,10 +6110,75 @@ const CU_FORM_ITEMS = [
           '</div></div>' +
       '</div></div>';
   }
+  /* ===== ربط خطة العمل بتوزيع أفراد نفس اليوم ===== */
+  async function loadDistPeople(date) {
+    state.distDate = date || state.distDate || todayISO();
+    try {
+      const d = await api('/api/records?kind=distribution&phase=people');
+      const rec = (d.records || []).filter((r) => String(r.date) === String(state.distDate))[0];
+      state.distPeople = (rec && rec.payload) ? { teams: Number(rec.payload.teams) || 0, people: rec.payload.people || [] } : null;
+    } catch (e) { state.distPeople = null; }
+    return state.distPeople;
+  }
+  function distConflicts() {
+    const dp = state.distPeople;
+    if (!dp) return [];
+    return (dp.people || []).filter((p) => (p.teams && p.teams.length) && p.status);
+  }
+  function distTeamNames(teamNo) {
+    const dp = state.distPeople;
+    if (!dp || !teamNo) return [];
+    return (dp.people || []).filter((p) => (p.teams || []).indexOf(Number(teamNo)) >= 0 && !p.status).map((p) => String(p.name));
+  }
+  function computeDistAffected() {
+    state.distAffected = [];
+    if (!state.distPeople) return;
+    (state.distTeams || []).forEach((t) => {
+      if (!t.dayTeam) return;
+      const auto = distTeamNames(t.dayTeam).slice().sort().join('|');
+      const mine = (t.members || []).filter((m) => (t.manual || []).indexOf(m) < 0).slice().sort().join('|');
+      if (auto !== mine) state.distAffected.push(String(t.site || ('فريق ' + t.team_no) || '—'));
+    });
+  }
+  function distPeopleBanner() {
+    const dp = state.distPeople;
+    const dateTxt = fmtDate(state.distDate);
+    if (!dp) {
+      return '<div class="alert-card" style="border:1.5px solid #f59e0b;background:#fffbeb;text-align:right">' +
+        '<b>مفيش توزيع أفراد لتاريخ ' + esc(dateTxt) + '</b>' +
+        '<div class="hint">خطة العمل بتاخد أسماء الفرق من «توزيع الأفراد» لنفس التاريخ. اعمل توزيع أفراد لليوم ده الأول.</div>' +
+        '<button class="btn btn-soft btn-wide" id="distGoPeople" type="button" style="margin-top:8px">روح لتوزيع الأفراد على نفس التاريخ</button></div>';
+    }
+    const conf = distConflicts();
+    if (conf.length) {
+      return '<div class="alert-card" style="border:1.5px solid #ef4444;background:#fef2f2;text-align:right">' +
+        '<b>توزيع اليوم فيه تعارض — مش هينفع تحفظ الخطة قبل ما يتحل</b>' +
+        '<div class="hint">' + conf.map((p) => esc(p.name) + ' (' + esc(p.status) + ')').join(' · ') +
+          ' — عضو في فريق وعليه حالة في نفس الوقت.</div>' +
+        '<button class="btn btn-soft btn-wide" id="distGoPeople" type="button" style="margin-top:8px">روح لتوزيع الأفراد</button></div>';
+    }
+    return '';
+  }
+  function distAffectedBanner() {
+    const list = state.distAffected || [];
+    if (!list.length) return '';
+    return '<div class="alert-card" style="border:1.5px solid #f59e0b;background:#fffbeb;text-align:right">' +
+      '<b>توزيع اليوم اتغيّر بعد ما المواقع دي اتحفظت</b>' +
+      '<div class="hint">المواقع دي أفرادها في الخطة مش مطابقين لتوزيع النهاردة — راجعها وعدّلها لو محتاجة. مفيش حاجة اتغيرت تلقائيًا.</div>' +
+      '<div style="margin-top:6px">' + list.map((s) => '<span class="dist-chip">' + esc(s) + '</span>').join('') + '</div></div>';
+  }
+  function distDayTeamSelect(ti, cur) {
+    const n = state.distPeople ? Math.max(0, Number(state.distPeople.teams) || 0) : 0;
+    if (!n) return '<select disabled style="' + DIST_INP + '"><option>مفيش توزيع لليوم</option></select>';
+    let out = '<select data-dayteam="' + ti + '" style="' + DIST_INP + '"><option value="0">مش محدد</option>';
+    for (let i = 1; i <= n; i++) out += '<option value="' + i + '"' + (Number(cur) === i ? ' selected' : '') + '>فريق ' + toAr(i) + '</option>';
+    return out + '</select>';
+  }
   function distFormHTML() {
     if (!state.distTeams || !state.distTeams.length) state.distTeams = [distNewTeam(1)];
     state.distDelivery = state.distDelivery || { car: '', driver: '' };
-    return '<div class="sheet"><h3>خطة التوزيع</h3>' +
+    return '<div id="distPeopleBannerHost">' + distPeopleBanner() + distAffectedBanner() + '</div>' +
+      '<div class="sheet"><h3>خطة التوزيع</h3>' +
         '<div class="field"><label>التاريخ</label><input type="date" id="nwDate" value="' + esc(state.distDate || todayISO()) + '" style="' + DIST_INP + '"></div>' +
         '<div class="hint full">كل فريق في بلوك لوحده. أي خانة تسيبها فاضية بتتسجل «-».</div>' +
       '</div>' +
@@ -5984,6 +6206,7 @@ const CU_FORM_ITEMS = [
     const box = $('#distTeams');
     if (!box) return;
     box.innerHTML = (state.distTeams || []).map((t, i) => distTeamHTML(t, i)).join('');
+    try { bindDistPeopleHandlers(); } catch (e) { /* لسه */ }
     const cnt = $('#distCount');
     if (cnt) cnt.textContent = toAr((state.distTeams || []).length) + ' فريق (الحد ' + toAr(DIST_MAX_TEAMS) + ')';
     box.querySelectorAll('[data-tf]').forEach((el) => {
@@ -6034,7 +6257,9 @@ const CU_FORM_ITEMS = [
         }
         if (!v) return;
         t.members = t.members || [];
+        t.manual = t.manual || [];
         if (t.members.indexOf(v) < 0) t.members.push(v);
+        if (t.manual.indexOf(v) < 0) t.manual.push(v);
         paintDistTeams();
       };
     });
@@ -6106,6 +6331,33 @@ const CU_FORM_ITEMS = [
   function bindDistForm() {
     state.techNames = state.techNames || [];
     paintDistTeams();
+    /* توزيع أفراد نفس اليوم — بيحدد أسماء الفرق */
+    if (!state.distPeopleLoaded || state.distPeopleLoadedFor !== state.distDate) {
+      state.distPeopleLoaded = true;
+      state.distPeopleLoadedFor = state.distDate;
+      loadDistPeople(state.distDate).then(() => {
+        computeDistAffected();
+        paintDistTeams();
+        const host = $('#nwBody') || document.body;
+        const b = $('#distPeopleBannerHost');
+        if (b) b.innerHTML = distPeopleBanner() + distAffectedBanner();
+        bindDistPeopleHandlers();
+        refreshDistSaveState();
+      });
+    }
+    bindDistPeopleHandlers();
+    refreshDistSaveState();
+    const nd = $('#nwDate');
+    if (nd) {
+      if (nd.value) state.distDate = nd.value;
+      nd.onchange = async () => {
+        state.distDate = nd.value || todayISO();
+        state.distAffected = [];
+        await loadDistPeople(state.distDate);
+        computeDistAffected();
+        renderNew();
+      };
+    }
     if (!state.techNames.length) {
       api('/api/techs').then((d) => {
         state.techNames = (d.techs || []).map((t) => String(t.name || '')).filter(Boolean);
@@ -6114,6 +6366,40 @@ const CU_FORM_ITEMS = [
     }
     paintStatusList();
     loadOptions().then(() => { paintDistTeams(); refreshCarSelect(); refreshDeliveryDriver(); paintStatusList(); });
+  }
+  function bindDistPeopleHandlers() {
+    const box = $('#distTeams');
+    if (box) {
+      box.querySelectorAll('[data-dayteam]').forEach((s) => {
+        s.onchange = () => {
+          const ti = Number(s.getAttribute('data-dayteam'));
+          const t = state.distTeams[ti];
+          if (!t) return;
+          t.dayTeam = Number(s.value) || 0;
+          const auto = distTeamNames(t.dayTeam);
+          t.manual = t.manual || [];
+          const merged = auto.slice();
+          t.manual.forEach((m) => { if (merged.indexOf(m) < 0) merged.push(m); });
+          t.members = merged;
+          paintDistTeams();
+        };
+      });
+    }
+    const go = $('#distGoPeople');
+    if (go) go.onclick = async () => {
+      state.mode = 'people';
+      state.ppl = { date: state.distDate || todayISO(), teams: 3, rows: [] };
+      await loadPeopleForDate(state.ppl.date);
+      renderPeopleStep();
+    };
+  }
+  function refreshDistSaveState() {
+    const btn = $('#nwSave');
+    if (!btn) return;
+    const blocked = !state.distPeople || distConflicts().length > 0;
+    btn.disabled = !!blocked;
+    btn.classList.toggle('btn-disabled', !!blocked);
+    btn.textContent = !state.distPeople ? 'اعمل توزيع الأفراد الأول' : (distConflicts().length ? 'حلّ تعارض توزيع اليوم الأول' : 'حفظ خطة اليوم');
   }
   function distVal(v) { const x = String(v == null ? '' : v).trim(); return x || '-'; }
   function distPayload() {
@@ -6124,6 +6410,7 @@ const CU_FORM_ITEMS = [
       members: (t.members || []).map((m) => String(m).trim()).filter(Boolean),
       driver: distVal(t.driver), plate: distVal(t.plate), tools: distVal(t.tools),
       install_time: distVal(t.install_time), coord: distVal(t.coord),
+      dayTeam: Number(t.dayTeam) || 0,
     }));
     return {
       v: 1, date: state.distDate || (($('#nwDate') || {}).value || '') || todayISO(),
@@ -6168,7 +6455,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '76';
+  const APP_VERSION = '77';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
