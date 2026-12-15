@@ -1,0 +1,515 @@
+/* ============================================================
+   شاشات طلب العهدة — طلباتي / المطلوب مني / التحويل والتصفية /
+   التذكير بالتصفية / الإشعارات. بتشتغل جوه شاشة الأقسام (#hmBody).
+   ============================================================ */
+(function () {
+  const B = () => window.__IBT || {};
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const money = (n) => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dt = (ts) => {
+    if (!ts) return '—';
+    try { return new Date(Number(ts)).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return '—'; }
+  };
+  const todayISO = () => new Date().toISOString().slice(0, 10);
+
+  let S = { tab: 'mine', list: [], todo: [], acc: [], approvers: [], accountant: false, loaded: false, filterDays: 0, targets: [], picked: {} };
+
+  function api(path, opts) {
+    const f = B().api;
+    if (!f) return Promise.reject(new Error('مش جاهز'));
+    return f(path, opts);
+  }
+  function toast(m) { try { B().toast(m); } catch (e) { /* تجاهل */ } }
+
+  const ST_LABEL = {
+    p1: 'مستني الموافقة الأولى', p2: 'مستني الموافقة التانية',
+    approved: 'معتمد — مستني المحاسب', transferred: 'تم التحويل — مستني التصفية',
+    cleared: 'اتعملت التصفية', returned: 'رجع للتعديل', closed: 'مقفول',
+  };
+  const ST_COLOR = {
+    p1: '#b26a00', p2: '#b26a00', approved: '#123c78', transferred: '#123c78',
+    cleared: '#0f9d4f', returned: '#b23a3a', closed: '#6b7789',
+  };
+
+  /* ---------- نغمة + اهتزاز ---------- */
+  let actx = null;
+  function beep(kind) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      actx = actx || new AC();
+      if (actx.state === 'suspended') actx.resume();
+      const notes = kind === 'error' ? [420, 300] : [660, 880];
+      notes.forEach((f, i) => {
+        const o = actx.createOscillator();
+        const g = actx.createGain();
+        o.type = 'sine';
+        o.frequency.value = f;
+        const t0 = actx.currentTime + i * 0.16;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.18, t0 + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15);
+        o.connect(g); g.connect(actx.destination);
+        o.start(t0); o.stop(t0 + 0.17);
+      });
+    } catch (e) { /* الصوت مش أساسي */ }
+  }
+  function buzz() { try { if (navigator.vibrate) navigator.vibrate([140, 70, 140, 70, 260]); } catch (e) { /* تجاهل */ } }
+  function alertNew() { beep(); buzz(); }
+
+  /* ---------- إشعارات ---------- */
+  let lastUnread = null;
+  async function pollNotifs(quiet) {
+    try {
+      const d = await api('/api/notif');
+      const unread = Number(d.unread || 0);
+      if (!quiet && lastUnread !== null && unread > lastUnread) { alertNew(); toast('عندك إشعار جديد'); }
+      lastUnread = unread;
+      paintBell(unread);
+      return d;
+    } catch (e) { return null; }
+  }
+  function paintBell(n) {
+    const el = document.getElementById('cqBell');
+    if (!el) return;
+    el.innerHTML = 'الإشعارات' + (n ? ' <span style="background:#d33a3a;color:#fff;border-radius:10px;padding:0 6px;font-size:11px">' + n + '</span>' : '');
+  }
+  let pollTimer = null;
+  function startPoll() {
+    if (pollTimer) return;
+    pollTimer = setInterval(() => pollNotifs(false), 45000);
+  }
+
+  /* ---------- تحميل ---------- */
+  async function load() {
+    const [mine, todo, appr] = await Promise.all([
+      api('/api/cureq/list?scope=mine').catch(() => ({ requests: [] })),
+      api('/api/cureq/list?scope=todo').catch(() => ({ requests: [], accountant: false })),
+      api('/api/cureq/approvers').catch(() => ({ approvers: [] })),
+    ]);
+    S.list = mine.requests || [];
+    S.todo = todo.requests || [];
+    S.accountant = !!todo.accountant;
+    S.acc = S.todo.filter((r) => r.status === 'approved' || r.status === 'transferred');
+    S.approvers = appr.approvers || [];
+    S.loaded = true;
+    paint();
+  }
+
+  /* ---------- رسم ---------- */
+  function render(body) {
+    body.innerHTML = '<div id="cqWrap" style="padding:12px 12px 90px"></div>';
+    if (!S.loaded) { load().catch(() => { document.getElementById('cqWrap').innerHTML = '<div class="empty">مش قادر أجيب الطلبات</div>'; }); }
+    else paint();
+    startPoll();
+    pollNotifs(true);
+  }
+
+  function paint() {
+    const wrap = document.getElementById('cqWrap');
+    if (!wrap) return;
+    const tabs = [
+      ['mine', 'طلباتي', S.list.length],
+      ['todo', 'المطلوب مني', S.todo.length],
+    ];
+    if (S.accountant) tabs.push(['acc', 'تحويل وتصفية', S.acc.length]);
+    wrap.innerHTML =
+      '<div class="row" style="display:flex;gap:6px;align-items:center;margin-bottom:10px">' +
+        '<button class="btn btn-sm btn-ghost" id="cqBack" style="flex:none">‹ الأقسام</button>' +
+        '<button class="btn btn-sm btn-soft" id="cqBell" style="flex:none;margin-inline-start:auto">الإشعارات</button>' +
+      '</div>' +
+      '<div class="tabs" style="display:flex;gap:6px;margin-bottom:10px">' +
+        tabs.map(([k, label, n]) =>
+          '<button class="tab' + (S.tab === k ? ' on' : '') + '" data-cqtab="' + k + '">' + esc(label) + (n ? ' (' + n + ')' : '') + '</button>'
+        ).join('') +
+      '</div>' +
+      '<button class="btn btn-primary btn-wide" id="cqNew" style="margin-bottom:12px">+ طلب عهدة جديد</button>' +
+      '<div id="cqBody"></div>';
+    document.getElementById('cqBack').onclick = () => { const b = B(); if (b.goHome) b.goHome(); };
+    document.getElementById('cqBell').onclick = openNotifs;
+    document.getElementById('cqNew').onclick = newForm;
+    wrap.querySelectorAll('[data-cqtab]').forEach((b) => b.onclick = () => { S.tab = b.getAttribute('data-cqtab'); paint(); });
+    paintTab();
+  }
+
+  function paintTab() {
+    const box = document.getElementById('cqBody');
+    if (!box) return;
+    const rows = S.tab === 'mine' ? S.list : (S.tab === 'todo' ? S.todo : S.acc);
+    if (!rows.length) {
+      box.innerHTML = '<div class="empty" style="padding:26px;text-align:center;color:#6b7789">' +
+        (S.tab === 'mine' ? 'مفيش طلبات لسه — ابدأ بطلب جديد' : (S.tab === 'todo' ? 'مفيش حاجة مستنياك' : 'مفيش عهد مستنية تحويل أو تصفية')) + '</div>';
+      return;
+    }
+    box.innerHTML = rows.map(card).join('');
+    box.querySelectorAll('[data-act]').forEach((b) => b.onclick = () => {
+      const id = b.getAttribute('data-id');
+      const act = b.getAttribute('data-act');
+      const req = rows.filter((r) => r.id === id)[0];
+      if (!req) return;
+      if (act === 'approve') approveSheet(req);
+      else if (act === 'reject') rejectSheet(req);
+      else if (act === 'edit') editForm(req);
+      else if (act === 'transfer') doTransfer(req);
+      else if (act === 'clear') clearSheet(req);
+      else if (act === 'log') logSheet(req);
+    });
+  }
+
+  function card(r) {
+    const p = r.payload || {};
+    const st = r.status || p.status || 'p1';
+    const who = [
+      p.a1 ? 'أول: ' + p.a1.name : '',
+      p.a2 ? 'تاني: ' + p.a2.name : '',
+    ].filter(Boolean).join(' · ');
+    const actions = [];
+    if (S.tab === 'todo') {
+      if (st === 'p1' || st === 'p2') { actions.push(['approve', 'موافقة', 'pri'], ['reject', 'رفض', '']); }
+      if (st === 'approved' && S.accountant) actions.push(['transfer', 'تم التحويل', 'pri'], ['clear', 'تصفية', '']);
+      if (st === 'transferred' && S.accountant) actions.push(['clear', 'تصفية', 'pri']);
+    }
+    if (S.tab === 'mine' && ['p1', 'p2', 'returned'].includes(st)) actions.push(['edit', 'تعديل', '']);
+    actions.push(['log', 'السجل', 'ghost']);
+    return '<div class="card" style="padding:12px;margin-bottom:10px;border:1px solid #dde3ea;border-radius:12px;background:#fff">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+        '<b style="font-size:15px">' + esc(r.title || 'طلب عهدة') + '</b>' +
+        '<span style="font-size:12px;font-weight:800;color:' + (ST_COLOR[st] || '#333') + '">' + esc(ST_LABEL[st] || st) + '</span>' +
+      '</div>' +
+      '<div style="font-size:13px;color:#5b6b7a;margin-top:4px">' + esc(r.owner_name || '') + ' · ' + esc(r.date || '') +
+        ' · <b>' + money(p.approved_total || p.total) + '</b></div>' +
+      (who ? '<div style="font-size:12px;color:#6b7789;margin-top:3px">' + esc(who) + '</div>' : '') +
+      '<div style="display:flex;gap:6px;margin-top:9px;flex-wrap:wrap">' +
+        actions.map(([a, label, cls]) =>
+          '<button class="btn btn-sm ' + (cls === 'pri' ? 'btn-primary' : (cls === 'ghost' ? 'btn-ghost' : 'btn-soft')) + '" data-act="' + a + '" data-id="' + esc(r.id) + '">' + esc(label) + '</button>'
+        ).join('') +
+      '</div></div>';
+  }
+
+  /* ---------- فورم طلب جديد ---------- */
+  function itemsTable(items, editable) {
+    const list = items && items.length ? items : B().cuItems().map((n) => ({ name: n, amount: 0, note: '' }));
+    return '<div id="cqItems">' + list.map((it, i) =>
+      '<div class="row" style="display:flex;gap:6px;align-items:center;margin-bottom:6px" data-i="' + i + '">' +
+        '<span style="flex:1;font-size:13px">' + esc(it.name) + '</span>' +
+        (editable
+          ? '<input class="cq-amt" type="number" inputmode="decimal" step="0.01" value="' + (Number(it.amount) || '') + '" placeholder="0" style="width:88px;padding:6px;border:1px solid #dde3ea;border-radius:8px">' +
+            '<input class="cq-note" type="text" value="' + esc(it.note || '') + '" placeholder="ملاحظة" style="width:110px;padding:6px;border:1px solid #dde3ea;border-radius:8px">'
+          : '<b style="width:88px;text-align:center">' + (Number(it.amount) ? money(it.amount) : '—') + '</b>' +
+            '<span style="width:110px;font-size:12px;color:#6b7789">' + esc(it.note || '') + '</span>') +
+      '</div>').join('') + '</div>' +
+      '<div style="display:flex;justify-content:space-between;margin-top:8px;font-weight:800">' +
+        '<span>الإجمالي</span><span id="cqTotal">' + money(list.reduce((a, b) => a + (Number(b.amount) || 0), 0)) + '</span></div>';
+  }
+
+  function readItems() {
+    const out = [];
+    document.querySelectorAll('#cqItems [data-i]').forEach((row) => {
+      const name = row.querySelector('span').textContent;
+      const amt = row.querySelector('.cq-amt');
+      const note = row.querySelector('.cq-note');
+      out.push({ name: name, amount: parseFloat((amt && amt.value || '').replace(/[^0-9.\-]/g, '')) || 0, note: (note && note.value || '').trim() });
+    });
+    return out;
+  }
+  function bindTotals() {
+    const upd = () => {
+      const t = readItems().reduce((a, b) => a + (Number(b.amount) || 0), 0);
+      const el = document.getElementById('cqTotal');
+      if (el) el.textContent = money(t);
+    };
+    document.querySelectorAll('#cqItems .cq-amt').forEach((i) => i.addEventListener('input', upd));
+  }
+
+  function newForm() {
+    const wrap = document.getElementById('cqBody');
+    wrap.innerHTML = '<div class="card" style="padding:14px;border:1px solid #dde3ea;border-radius:12px;background:#fff">' +
+      '<h3 style="margin:0 0 10px">طلب عهدة جديد</h3>' +
+      '<div class="field" style="margin-bottom:8px"><label>الموقع</label><input id="cqSite" placeholder="رقم الموقع" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>' +
+      '<div class="field" style="margin-bottom:8px"><label>IBT-Code</label><input id="cqIbt" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>' +
+      '<div class="field" style="margin-bottom:8px"><label>التاريخ</label><input id="cqDate" type="date" value="' + todayISO() + '" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>' +
+      '<div class="field" style="margin-bottom:8px"><label>الموافق الأول</label><select id="cqA1" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px">' +
+        '<option value="">— اختار —</option>' +
+        S.approvers.map((u) => '<option value="' + esc(u.id) + '">' + esc(u.name) + ' — ' + (u.role === 'manager' ? 'مدير' : 'كوردينيتور') + '</option>').join('') +
+      '</select><div class="hint" style="font-size:12px;color:#6b7789">الموافق التاني هو اللي بيختاره بعد ما يوافق.</div></div>' +
+      '<div style="margin:10px 0 6px;font-weight:800">البنود</div>' + itemsTable(null, true) +
+      '<div class="field" style="margin:10px 0 8px"><label>ملاحظات</label><input id="cqNotes" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>' +
+      '<div id="cqMsg" style="color:#b23a3a;font-size:13px;min-height:18px"></div>' +
+      '<div style="display:flex;gap:8px"><button class="btn btn-ghost" id="cqCancel" style="flex:1">إلغاء</button>' +
+      '<button class="btn btn-primary" id="cqSave" style="flex:2">إرسال الطلب</button></div></div>';
+    bindTotals();
+    document.getElementById('cqCancel').onclick = () => { S.tab = 'mine'; paint(); };
+    document.getElementById('cqSave').onclick = async () => {
+      const msg = document.getElementById('cqMsg');
+      const items = readItems();
+      const body = {
+        site: (document.getElementById('cqSite').value || '').trim(),
+        ibt: (document.getElementById('cqIbt').value || '').trim(),
+        date: document.getElementById('cqDate').value || todayISO(),
+        notes: (document.getElementById('cqNotes').value || '').trim(),
+        a1: document.getElementById('cqA1').value,
+        items,
+      };
+      if (!body.a1) { msg.textContent = 'اختار الموافق الأول'; return; }
+      if (!items.some((i) => i.amount) && !body.site) { msg.textContent = 'اكتب مبلغ أو رقم موقع'; return; }
+      try {
+        await api('/api/cureq/create', { method: 'POST', body });
+        toast('الطلب اتبعت للموافق الأول');
+        beep();
+        S.tab = 'mine';
+        S.loaded = false;
+        await load();
+      } catch (e) { msg.textContent = e.message || 'مش قادر أرسل'; }
+    };
+  }
+
+  function editForm(r) {
+    const p = r.payload || {};
+    const wrap = document.getElementById('cqBody');
+    wrap.innerHTML = '<div class="card" style="padding:14px;border:1px solid #dde3ea;border-radius:12px;background:#fff">' +
+      '<h3 style="margin:0 0 10px">تعديل الطلب</h3>' +
+      '<div class="hint" style="font-size:12px;color:#b26a00;margin-bottom:8px">أي تعديل بيرجّع الموافقتين من الأول.</div>' +
+      '<div class="field" style="margin-bottom:8px"><label>الموقع</label><input id="cqSite" value="' + esc(p.site || '') + '" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>' +
+      '<div style="margin:10px 0 6px;font-weight:800">البنود</div>' + itemsTable(p.items, true) +
+      '<div class="field" style="margin:10px 0 8px"><label>ملاحظات</label><input id="cqNotes" value="' + esc(p.notes || '') + '" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>' +
+      '<div id="cqMsg" style="color:#b23a3a;font-size:13px;min-height:18px"></div>' +
+      '<div style="display:flex;gap:8px"><button class="btn btn-ghost" id="cqCancel" style="flex:1">إلغاء</button>' +
+      '<button class="btn btn-primary" id="cqSave" style="flex:2">حفظ التعديل</button></div></div>';
+    bindTotals();
+    document.getElementById('cqCancel').onclick = () => paint();
+    document.getElementById('cqSave').onclick = async () => {
+      const items = readItems();
+      try {
+        await api('/api/cureq/' + encodeURIComponent(r.id) + '/edit', {
+          method: 'POST',
+          body: { items, notes: (document.getElementById('cqNotes').value || '').trim(), site: (document.getElementById('cqSite').value || '').trim() },
+        });
+        toast('اتعدّل — رجع للموافقة الأولى');
+        S.loaded = false; await load();
+      } catch (e) { document.getElementById('cqMsg').textContent = e.message || 'مش قادر أعدّل'; }
+    };
+  }
+
+  /* ---------- موافقة ---------- */
+  function approveSheet(r) {
+    const p = r.payload || {};
+    const stage1 = (r.status === 'p1');
+    const wrap = document.getElementById('cqBody');
+    wrap.innerHTML = '<div class="card" style="padding:14px;border:1px solid #dde3ea;border-radius:12px;background:#fff">' +
+      '<h3 style="margin:0 0 8px">' + (stage1 ? 'الموافقة الأولى' : 'الموافقة التانية') + '</h3>' +
+      '<div style="font-size:13px;color:#5b6b7a;margin-bottom:10px">' + esc(r.title) + ' · <b>' + money(p.total) + '</b></div>' +
+      (stage1
+        ? '<div class="field" style="margin-bottom:8px"><label>الموافق التاني</label><select id="cqA2" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px">' +
+            '<option value="">— اختار —</option>' +
+            S.approvers.filter((u) => !p.a1 || u.id !== p.a1.id).map((u) => '<option value="' + esc(u.id) + '">' + esc(u.name) + ' — ' + (u.role === 'manager' ? 'مدير' : 'كوردينيتور') + '</option>').join('') +
+          '</select></div>'
+        : '') +
+      '<div class="field" style="margin-bottom:8px"><label>ملاحظة (اختياري)</label><input id="cqNote" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>' +
+      '<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:8px"><input type="checkbox" id="cqDoEdit"> تعديل المبالغ قبل الاعتماد</label>' +
+      '<div id="cqEditBox" style="display:none">' + itemsTable(p.items, true) + '</div>' +
+      '<div id="cqMsg" style="color:#b23a3a;font-size:13px;min-height:18px"></div>' +
+      '<div style="display:flex;gap:8px"><button class="btn btn-ghost" id="cqCancel" style="flex:1">إلغاء</button>' +
+      '<button class="btn btn-primary" id="cqOk" style="flex:2">اعتماد</button></div></div>';
+    bindTotals();
+    document.getElementById('cqCancel').onclick = () => paint();
+    document.getElementById('cqDoEdit').onchange = (e) => {
+      const box = document.getElementById('cqEditBox');
+      box.style.display = e.target.checked ? 'block' : 'none';
+      if (e.target.checked) bindTotals();
+    };
+    document.getElementById('cqOk').onclick = async () => {
+      const body = { note: (document.getElementById('cqNote').value || '').trim() };
+      if (stage1) {
+        body.a2 = document.getElementById('cqA2').value;
+        if (!body.a2) { document.getElementById('cqMsg').textContent = 'اختار الموافق التاني'; return; }
+      }
+      if (document.getElementById('cqDoEdit').checked) body.edits = { items: readItems() };
+      try {
+        await api('/api/cureq/' + encodeURIComponent(r.id) + '/approve', { method: 'POST', body });
+        toast('تم الاعتماد');
+        beep();
+        S.loaded = false; await load();
+      } catch (e) { document.getElementById('cqMsg').textContent = e.message || 'مش قادر أعتمد'; }
+    };
+  }
+
+  function rejectSheet(r) {
+    const wrap = document.getElementById('cqBody');
+    wrap.innerHTML = '<div class="card" style="padding:14px;border:1px solid #dde3ea;border-radius:12px;background:#fff">' +
+      '<h3 style="margin:0 0 8px">رفض الطلب</h3>' +
+      '<div style="font-size:13px;color:#5b6b7a;margin-bottom:10px">' + esc(r.title) + '</div>' +
+      '<div class="field" style="margin-bottom:8px"><label>السبب (اختياري)</label><input id="cqReason" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>' +
+      '<label style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="radio" name="cqAct" value="edit" checked> يرجع لصاحب الطلب يعدّله</label>' +
+      '<label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="radio" name="cqAct" value="close"> يتقفل خلاص</label>' +
+      '<div id="cqMsg" style="color:#b23a3a;font-size:13px;min-height:18px"></div>' +
+      '<div style="display:flex;gap:8px"><button class="btn btn-ghost" id="cqCancel" style="flex:1">إلغاء</button>' +
+      '<button class="btn btn-primary" id="cqOk" style="flex:2">رفض</button></div></div>';
+    document.getElementById('cqCancel').onclick = () => paint();
+    document.getElementById('cqOk').onclick = async () => {
+      const act = (document.querySelector('input[name="cqAct"]:checked') || {}).value || 'edit';
+      try {
+        await api('/api/cureq/' + encodeURIComponent(r.id) + '/reject', {
+          method: 'POST',
+          body: { action: act, reason: (document.getElementById('cqReason').value || '').trim() },
+        });
+        toast(act === 'close' ? 'اتقفل' : 'رجع للتعديل');
+        S.loaded = false; await load();
+      } catch (e) { document.getElementById('cqMsg').textContent = e.message || 'مش قادر'; }
+    };
+  }
+
+  /* ---------- تحويل وتصفية ---------- */
+  async function doTransfer(r) {
+    if (!confirm('تأكيد إن العهدة اتحولت لصاحبها؟')) return;
+    try {
+      await api('/api/cureq/' + encodeURIComponent(r.id) + '/transfer', { method: 'POST', body: {} });
+      toast('تم التحويل');
+      S.loaded = false; await load();
+    } catch (e) { toast(e.message || 'مش قادر'); }
+  }
+
+  function clearSheet(r) {
+    const p = r.payload || {};
+    const wrap = document.getElementById('cqBody');
+    wrap.innerHTML = '<div class="card" style="padding:14px;border:1px solid #dde3ea;border-radius:12px;background:#fff">' +
+      '<h3 style="margin:0 0 8px">تصفية العهدة</h3>' +
+      '<div class="hint" style="font-size:12px;color:#6b7789;margin-bottom:8px">التقسيم على البنود مسموح، والإجمالي لازم يساوي المبلغ المعتمد (' + money(p.approved_total || p.total) + ').</div>' +
+      itemsTable(p.items, true) +
+      '<div class="field" style="margin:10px 0 8px"><label>ملاحظات</label><input id="cqNotes" value="' + esc(p.notes || '') + '" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>' +
+      '<div id="cqMsg" style="color:#b23a3a;font-size:13px;min-height:18px"></div>' +
+      '<div style="display:flex;gap:8px"><button class="btn btn-ghost" id="cqCancel" style="flex:1">إلغاء</button>' +
+      '<button class="btn btn-primary" id="cqOk" style="flex:2">حفظ التصفية</button></div></div>';
+    bindTotals();
+    document.getElementById('cqCancel').onclick = () => paint();
+    document.getElementById('cqOk').onclick = async () => {
+      try {
+        const res = await api('/api/cureq/' + encodeURIComponent(r.id) + '/clear', {
+          method: 'POST',
+          body: { items: readItems(), notes: (document.getElementById('cqNotes').value || '').trim() },
+        });
+        toast('اتعملت التصفية — الورقة جاهزة من سجلات التصفية');
+        beep();
+        S.loaded = false; await load();
+        if (res && res.record_id && B().openCustodyRecord) B().openCustodyRecord(res.record_id);
+      } catch (e) { document.getElementById('cqMsg').textContent = e.message || 'مش قادر'; }
+    };
+  }
+
+  /* ---------- سجل الطلب ---------- */
+  function logSheet(r) {
+    const p = r.payload || {};
+    const rows = (p.log || []).slice().reverse();
+    const rem = (p.reminders || []).slice().reverse();
+    const wrap = document.getElementById('cqBody');
+    wrap.innerHTML = '<div class="card" style="padding:14px;border:1px solid #dde3ea;border-radius:12px;background:#fff">' +
+      '<h3 style="margin:0 0 10px">سجل الطلب</h3>' +
+      rows.map((l) => '<div style="font-size:13px;padding:6px 0;border-bottom:1px solid #eef2f8">' +
+        '<b>' + esc(l.by_name || '') + '</b> · ' + esc(actionLabel(l.action)) +
+        (l.note ? ' — <span style="color:#6b7789">' + esc(l.note) + '</span>' : '') +
+        '<div style="font-size:11px;color:#93a0ad">' + dt(l.at) + '</div></div>').join('') +
+      (rem.length ? '<div style="margin-top:10px;font-weight:800">التذكيرات</div>' + rem.map((x) =>
+        '<div style="font-size:13px;color:#5b6b7a">' + dt(x.at) + ' — ' + esc(x.by_name || '') + '</div>').join('') : '') +
+      '<button class="btn btn-ghost btn-wide" id="cqClose" style="margin-top:12px">رجوع</button></div>';
+    document.getElementById('cqClose').onclick = () => paint();
+  }
+  function actionLabel(a) {
+    return ({
+      create: 'عمل الطلب', approve1: 'وافق (أولى)', approve2: 'وافق (تانية)',
+      manager_edit_approve: 'عدّل واعتمد كم دير', reject_edit: 'رفض ورجّعه للتعديل',
+      reject_close: 'رفض وقفل الطلب', requester_edit: 'عدّل الطلب', transfer: 'عمل التحويل',
+      clear: 'عمل التصفية', reminder_sent: 'اتبعت له تذكير',
+    })[a] || a || '';
+  }
+
+  /* ---------- الإشعارات ---------- */
+  async function openNotifs() {
+    const wrap = document.getElementById('cqBody');
+    wrap.innerHTML = '<div class="empty">بيحمّل…</div>';
+    const d = await pollNotifs(true);
+    const rows = (d && d.notifications) || [];
+    wrap.innerHTML = '<div class="card" style="padding:14px;border:1px solid #dde3ea;border-radius:12px;background:#fff">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
+        '<h3 style="margin:0">الإشعارات</h3>' +
+        '<button class="btn btn-sm btn-soft" id="cqReadAll">تحديد الكل كمقروء</button></div>' +
+      (rows.length ? rows.map((n) =>
+        '<div style="padding:8px 0;border-bottom:1px solid #eef2f8;' + (n.read_at ? 'opacity:.6' : '') + '">' +
+          '<b style="font-size:14px">' + esc(n.title || '') + '</b>' +
+          '<div style="font-size:13px;color:#5b6b7a">' + esc(n.body || '') + '</div>' +
+          '<div style="font-size:11px;color:#93a0ad">' + dt(n.created_at) + '</div></div>').join('')
+        : '<div class="empty">مفيش إشعارات</div>') +
+      '<button class="btn btn-ghost btn-wide" id="cqClose" style="margin-top:12px">رجوع</button></div>';
+    document.getElementById('cqClose').onclick = () => paint();
+    document.getElementById('cqReadAll').onclick = async () => {
+      try { await api('/api/notif/read', { method: 'POST', body: {} }); } catch (e) { /* تجاهل */ }
+      pollNotifs(true);
+      openNotifs();
+    };
+  }
+
+  /* ---------- التذكير ---------- */
+  async function reminderSheet() {
+    const host = document.getElementById('hmBody') || document.getElementById('cqWrap');
+    if (!host) return;
+    const prev = host.innerHTML;
+    host.innerHTML = '<div id="cqRemind" style="padding:12px"><div class="empty">بيحمّل…</div></div>';
+    const box = document.getElementById('cqRemind');
+    const loadT = async (days) => {
+      S.filterDays = days;
+      const d = await api('/api/cureq/targets?days=' + days).catch(() => ({ targets: [] }));
+      S.targets = d.targets || [];
+      S.picked = {};
+      S.targets.forEach((t) => { S.picked[t.user_id] = true; });
+      paintT();
+    };
+    const paintT = () => {
+      box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">' +
+        '<b>تذكير بتصفية العهدة</b><button class="btn btn-sm btn-ghost" id="rmClose">رجوع</button></div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">' +
+          [[0, 'الكل'], [3, 'أكتر من ٣ أيام'], [7, '٧ أيام'], [15, '١٥ يوم']].map(([d, label]) =>
+            '<button class="chip' + (S.filterDays === d ? ' on' : '') + '" data-days="' + d + '" style="padding:6px 12px;border-radius:16px;border:1px solid #dde3ea;background:' + (S.filterDays === d ? '#16202b' : '#eef1f5') + ';color:' + (S.filterDays === d ? '#fff' : '#3b4855') + '">' + label + '</button>').join('') +
+        '</div>' +
+        (S.targets.length ? S.targets.map((t) =>
+          '<label style="display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #eef2f8">' +
+            '<input type="checkbox" data-pick="' + esc(t.user_id) + '"' + (S.picked[t.user_id] ? ' checked' : '') + '>' +
+            '<div style="flex:1"><b>' + esc(t.name || '') + '</b>' +
+              '<div style="font-size:12px;color:#5b6b7a">' + t.count + ' عهدة · ' + money(t.total) +
+              ' · أقدم تحويل ' + dt(t.oldest) + ' · آخر تذكير ' + (t.last_reminder ? dt(t.last_reminder) : 'مفيش') + '</div></div>' +
+          '</label>').join('') : '<div class="empty" style="padding:18px;text-align:center;color:#6b7789">مفيش حد مستني تصفية في المدة دي</div>') +
+        '<div style="display:flex;gap:8px;margin-top:12px">' +
+          '<button class="btn btn-soft" id="rmAll" style="flex:1">اختيار الكل</button>' +
+          '<button class="btn btn-primary" id="rmSend" style="flex:2">إرسال التذكير</button></div>' +
+        '<div id="rmMsg" style="color:#b23a3a;font-size:13px;min-height:18px;margin-top:6px"></div>';
+      document.getElementById('rmClose').onclick = () => {
+        const b = B();
+        if (b && b.openCustodyRecord) b.openCustodyRecord();
+        else host.innerHTML = prev;
+      };
+      box.querySelectorAll('[data-days]').forEach((b) => b.onclick = () => loadT(Number(b.getAttribute('data-days'))));
+      box.querySelectorAll('[data-pick]').forEach((c) => c.onchange = () => { S.picked[c.getAttribute('data-pick')] = c.checked; });
+      document.getElementById('rmAll').onclick = () => { S.targets.forEach((t) => { S.picked[t.user_id] = true; }); paintT(); };
+      document.getElementById('rmSend').onclick = async () => {
+        const ids = Object.keys(S.picked).filter((k) => S.picked[k]);
+        if (!ids.length) { document.getElementById('rmMsg').textContent = 'اختار حد الأول'; return; }
+        try {
+          const r = await api('/api/cureq/remind', { method: 'POST', body: { userIds: ids } });
+          toast('اتبعت التذكير لـ' + ids.length + ' (' + (r.sent || 0) + ' عهدة)');
+          beep();
+          loadT(S.filterDays);
+        } catch (e) { document.getElementById('rmMsg').textContent = e.message || 'مش قادر أبعت'; }
+      };
+    };
+    loadT(0);
+  }
+
+  window.CUREQ = {
+    render, reminderSheet,
+    openTab: (tab, opts) => {
+      S.tab = tab || 'mine';
+      const b = B();
+      if (b && b.state) b.state.mode = 'cureq';
+      render(document.getElementById('hmBody'));
+      if (opts && opts.newForm) setTimeout(newForm, 60);
+    },
+    open: () => window.CUREQ.openTab('mine'),
+  };
+})();
