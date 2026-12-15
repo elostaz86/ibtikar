@@ -579,7 +579,7 @@
   }
 
   function brandBlock() {
-    return '<div class="home-brand"><img src="../icon-192.png" alt="ابتكار"><div><b>ابتكار</b><span>by Mohamed Farag</span></div></div>';
+    return '<div class="home-brand"><img src="../icon-192.png" alt="ابتكار" style="width:150px;height:150px;object-fit:contain"><div><b>ابتكار</b><span>by Mohamed Farag</span></div></div>';
   }
 
   function renderHome() {
@@ -6472,7 +6472,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '80';
+  const APP_VERSION = '81';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
