@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '98';
+  const APP_VERSION = '99';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -465,6 +465,64 @@
   }
 
   /* ---------- الدخول ---------- */
+
+  /* ===== فتح التطبيق بالبصمة (اختياري بالكامل) ===== */
+  const PK_KEY = 'srv2.pkUser';
+  function pkApi() { return window.ServefyPasskey || null; }
+  function pkSupported() { try { return !!(pkApi() && pkApi().supported && pkApi().supported()); } catch (e) { return false; } }
+  function pkFlagFor(username) { try { return localStorage.getItem(PK_KEY) === String(username || ''); } catch (e) { return false; } }
+  function pkSetFlag(username) { try { if (username) localStorage.setItem(PK_KEY, String(username)); else localStorage.removeItem(PK_KEY); } catch (e) { /* تجاهل */ } }
+
+  async function pkEnable() {
+    if (!pkSupported()) { toast('الجهاز أو المتصفح ده مش بيدعم البصمة'); return; }
+    try {
+      const o = await api('/api/passkey/register/options', { method: 'POST', body: {} });
+      const cred = await pkApi().create(o.options);
+      await api('/api/passkey/register/verify', { method: 'POST', body: { challengeId: o.challengeId, response: cred } });
+      pkSetFlag(state.user && state.user.username);
+      if (state.user) state.user.hasPasskey = true;
+      toast('اتفعّل — تقدر تفتح التطبيق بالبصمة');
+      openSettings();
+    } catch (e) {
+      toast((e && e.message) || 'مش قادر أفعّل البصمة — جرّب تاني');
+    }
+  }
+  async function pkDisable() {
+    if (!confirm('هيتوقف فتح التطبيق بالبصمة على الجهاز ده. الباسورد هيفضل شغال عادي. متأكد؟')) return;
+    try {
+      await api('/api/passkey', { method: 'DELETE' });
+      pkSetFlag('');
+      if (state.user) state.user.hasPasskey = false;
+      toast('اتوقف فتح التطبيق بالبصمة');
+      openSettings();
+    } catch (e) { toast((e && e.message) || 'مش قادر أوقفها'); }
+  }
+  async function pkLogin() {
+    const user = ($('#lgUser') && $('#lgUser').value || '').trim();
+    if (!user) { loginError('اكتب اسم المستخدم الأول'); return; }
+    const btn = $('#lgPkBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'بيفتح…'; }
+    try {
+      const o = await api('/api/passkey/login/options', { method: 'POST', body: { username: user } });
+      const cred = await pkApi().get(o.options);
+      const d = await api('/api/passkey/login/verify', { method: 'POST', body: { challengeId: o.challengeId, response: cred } });
+      setToken(d.token);
+      state.user = d.user;
+      afterLogin();
+    } catch (e) {
+      loginError('البصمة ماردتش — ادخل بالباسورد عادي');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'دخول بالبصمة'; }
+    }
+  }
+  function paintPasskeyLogin() {
+    const btn = $('#lgPkBtn');
+    if (!btn) return;
+    const user = ($('#lgUser') && $('#lgUser').value || '').trim();
+    const show = pkSupported() && !!user && pkFlagFor(user);
+    btn.classList.toggle('hidden', !show);
+  }
+
   function loginError(msg) {
     const m = $('#lgMsg');
     m.textContent = msg || '';
@@ -484,6 +542,7 @@
       });
       setToken(d.token);
       state.user = d.user;
+      try { localStorage.setItem('srv2.lastUser', String($('#lgUser').value || '').trim()); } catch (e) { /* تجاهل */ }
       $('#lgPass').value = '';
       afterLogin();
     } catch (e) {
@@ -512,9 +571,25 @@
     goHome();
   }
 
+  function paintPasskeySetting() {
+    const st = $('#stPk');
+    const btn = $('#stPkBtn');
+    if (!st || !btn) return;
+    if (!pkSupported()) {
+      st.textContent = 'مش مدعوم على الجهاز ده';
+      btn.classList.add('hidden');
+      return;
+    }
+    btn.classList.remove('hidden');
+    const on = !!(state.user && state.user.hasPasskey);
+    st.textContent = on ? 'مفعّل' : 'مقفول';
+    btn.textContent = on ? 'إيقاف' : 'تشغيل';
+    btn.onclick = () => { btn.disabled = true; (on ? pkDisable() : pkEnable()).finally(() => { btn.disabled = false; }); };
+  }
   function openSettings() {
     if (!state.user) return;
     setRoute('settings');
+    try { paintPasskeySetting(); } catch (e) { /* تجاهل */ }
     $('#stWho').textContent = state.user.username;
     $('#stName').textContent = state.user.name || '—';
     $('#stUser').textContent = state.user.username;
@@ -6065,6 +6140,17 @@ const CU_FORM_ITEMS = [
   function bind() {
     $('#setupForm').addEventListener('submit', doSetup);
     $('#loginForm').addEventListener('submit', doLogin);
+    try {
+      const pkb = $('#lgPkBtn');
+      if (pkb) pkb.onclick = pkLogin;
+      const lgu = $('#lgUser');
+      if (lgu) {
+        lgu.addEventListener('input', paintPasskeyLogin);
+        lgu.addEventListener('change', paintPasskeyLogin);
+        try { const last = localStorage.getItem('srv2.lastUser') || ''; if (last && !lgu.value) lgu.value = last; } catch (e) { /* تجاهل */ }
+      }
+      paintPasskeyLogin();
+    } catch (e) { /* تجاهل */ }
     $('#hmOut').addEventListener('click', logout);
     $('#hmSettings').addEventListener('click', openSettings);
     $('#nwBack').addEventListener('click', goHome);
