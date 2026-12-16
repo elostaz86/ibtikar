@@ -6085,6 +6085,9 @@ const CU_FORM_ITEMS = [
       } catch (e) { toast(e.message || 'مش قادر أحفظ'); }
     };
     const ratesBtn = $('#stRatesBtn');
+    /* سعر البدل والحافز: مسؤول النظام والمديرين بس */
+    const canRates = !!(state.user && (state.user.role === 'admin' || state.user.role === 'manager'));
+    if (ratesBtn) ratesBtn.classList.toggle('hidden', !canRates);
     if (ratesBtn) ratesBtn.onclick = () => {
       const b = prompt('سعر حافز الإنتاج (جنيه لكل موقع):', String(Number(state.user.bonusRate == null ? 70 : state.user.bonusRate)));
       if (b === null) return;
@@ -6773,7 +6776,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '95';
+  const APP_VERSION = '97';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
