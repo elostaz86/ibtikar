@@ -1,16 +1,16 @@
 /* ابتكار — سيرفس وركر
    القاعدة: أي تحديث للواجهة لازم يغيّر SW_VERSION، وده بيغيّر اسم الكاش
    فالمتصفح مايستخدمش نسخة قديمة من الملفات. */
-const SW_VERSION = 'v2-94';
+const SW_VERSION = 'v2-95';
 const CACHE = 'servefy-' + SW_VERSION;
 const ASSETS = [
   './',
-  './index.html?v=94',
-  './app.js?v=94',
-  './cureq.js?v=94',
-  './editor.js?v=94',
-  './styles.css?v=94',
-  './webauthn.js?v=94',
+  './index.html?v=95',
+  './app.js?v=95',
+  './cureq.js?v=95',
+  './editor.js?v=95',
+  './styles.css?v=95',
+  './webauthn.js?v=95',
   './manifest.json',
   './notif-icon.png'
 ];
@@ -49,7 +49,7 @@ self.addEventListener('fetch', (e) => {
         })
         .catch(() => caches.match(req).then((r) => {
           if (r) return r;
-          return caches.match('./index.html?v=94').then((x) => x || caches.match('./index.html'));
+          return caches.match('./index.html?v=95').then((x) => x || caches.match('./index.html'));
         }))
     );
     return;
