@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '101';
+  const APP_VERSION = '102';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -479,7 +479,7 @@
     } catch (e) { return false; }
   }
   function pkUnavailableText() {
-    return 'البصمة مش متاحة للتطبيق على الجهاز ده دلوقتي. اتأكد إن فيه بصمة أو قفل شاشة متسجل في إعدادات الموبايل، وإن المتصفح محدَّث، وبعدها ارجع فعّلها من هنا. الباسورد شغال عادي.';
+    return 'البصمة مش متاحة للتطبيق على الجهاز ده دلوقتي. اتأكد إن فيه بصمة أو قفل شاشة متسجل في إعدادات الموبايل، وإن خدمة الملء التلقائي (Autofill) متظبطة على Google، وإن المتصفح محدَّث — وبعدها ارجع فعّلها من هنا. الباسورد شغال عادي.';
   }
   function pkFlagFor(username) { try { return localStorage.getItem(PK_KEY) === String(username || ''); } catch (e) { return false; } }
   function pkSetFlag(username) { try { if (username) localStorage.setItem(PK_KEY, String(username)); else localStorage.removeItem(PK_KEY); } catch (e) { /* تجاهل */ } }
@@ -517,7 +517,7 @@
     if (n === 'NotSupportedError') return 'الجهاز أو المتصفح مش بيدعم النوع ده من البصمة — الباسورد شغال عادي';
     if (n === 'SecurityError') return 'المتصفح رافض البصمة على اللينك ده — الباسورد شغال عادي';
     if (n === 'TimeoutError') return 'شاشة البصمة علّقت — قفلتها ومفيش حاجة اتغيرت. جرّب تاني أو ادخل بالباسورد';
-    return 'مش قادر أسجّل البصمة على الجهاز ده. جرّب تحديث المتصفح وGoogle Play Services، أو كمّل بالباسورد عادي — مفيش أي حاجة اتقفلت.';
+    return 'مش قادر أسجّل البصمة على الجهاز ده. أشهر سبب: خدمة الملء التلقائي (Autofill) في إعدادات الموبايل مش على Google — ظبّطها وجرّب تاني. وبرضه اتأكد إن المتصفح وGoogle Play Services محدثين. أو كمّل بالباسورد عادي — مفيش أي حاجة اتقفلت.';
   }
   async function pkDisable() {
     if (!confirm('هيتوقف فتح التطبيق بالبصمة على الجهاز ده. الباسورد هيفضل شغال عادي. متأكد؟')) return;
