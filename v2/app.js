@@ -117,6 +117,7 @@
       }
     } catch (e) { /* تجاهل */ }
     try { prevHash = location.hash; } catch (e) { /* تجاهل */ }
+    try { if (routeIsHome()) setTimeout(() => { try { ensureHomeGuard(); } catch (e) { /* تجاهل */ } }, 60); } catch (e) { /* تجاهل */ }
   }
   function routeIsHome() {
     const h = String(location.hash || '').replace(/^#\/?/, '');
@@ -133,7 +134,14 @@
     if (window.__srvBackGuard) return;
     window.__srvBackGuard = true;
     try { prevHash = location.hash; } catch (e) { /* تجاهل */ }
+    try { ensureHomeGuard(); } catch (e) { /* تجاهل */ }
     setTimeout(ensureHomeGuard, 700);
+    try {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') setTimeout(ensureHomeGuard, 120);
+      });
+      window.addEventListener('pageshow', () => setTimeout(ensureHomeGuard, 120));
+    } catch (e) { /* تجاهل */ }
     window.addEventListener('popstate', () => {
       try {
         if (swallowing) { swallowing = false; return; }
@@ -143,7 +151,13 @@
         const atHome = routeIsHome();
         if (!changed && atHome) {
           const now = Date.now();
-          if (now - lastBackAt < 2000) { lastBackAt = 0; swallowing = true; try { history.back(); } catch (e) { /* تجاهل */ } return; }
+          if (now - lastBackAt < 2000) {
+            lastBackAt = 0;
+            swallowing = true;
+            try { window.close(); } catch (e) { /* تجاهل */ }
+            try { history.back(); } catch (e) { /* تجاهل */ }
+            return;
+          }
           lastBackAt = now;
           toast('اضغط مرة أخرى للخروج');
           try { history.pushState({ srvGuard: 1, d: 0 }, '', location.href); } catch (e) { /* تجاهل */ }
@@ -6754,7 +6768,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '91';
+  const APP_VERSION = '94';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
@@ -6809,6 +6823,14 @@ const CU_FORM_ITEMS = [
       setPendingVersion(remote);
       paintUpdateNote(remote);
       swBackgroundUpdate();
+      /* تحديث تلقائي مرة واحدة لكل نسخة — من غير ما نستنى المستخدم يدوس */
+      try {
+        const done = 'srv2.autoUpd.' + remote;
+        if (!sessionStorage.getItem(done) && !formOpenNow() && document.visibilityState === 'visible') {
+          sessionStorage.setItem(done, '1');
+          setTimeout(() => { hardReload(); }, 2000);
+        }
+      } catch (e) { /* تجاهل */ }
       return 'pending';
     } catch (e) { return 'error'; }
   }
