@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '99';
+  const APP_VERSION = '100';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -470,11 +470,23 @@
   const PK_KEY = 'srv2.pkUser';
   function pkApi() { return window.ServefyPasskey || null; }
   function pkSupported() { try { return !!(pkApi() && pkApi().supported && pkApi().supported()); } catch (e) { return false; } }
+  /* البصمة/الوش لازم يكون متسجل على الجهاز نفسه — مش أي مفتاح خارجي */
+  async function pkPlatformReady() {
+    if (!pkSupported()) return false;
+    try {
+      if (!(window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable)) return false;
+      return !!(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+    } catch (e) { return false; }
+  }
+  function pkUnavailableText() {
+    return 'البصمة مش متاحة للتطبيق على الجهاز ده دلوقتي. اتأكد إن فيه بصمة أو قفل شاشة متسجل في إعدادات الموبايل، وإن المتصفح محدَّث، وبعدها ارجع فعّلها من هنا. الباسورد شغال عادي.';
+  }
   function pkFlagFor(username) { try { return localStorage.getItem(PK_KEY) === String(username || ''); } catch (e) { return false; } }
   function pkSetFlag(username) { try { if (username) localStorage.setItem(PK_KEY, String(username)); else localStorage.removeItem(PK_KEY); } catch (e) { /* تجاهل */ } }
 
   async function pkEnable() {
     if (!pkSupported()) { toast('الجهاز أو المتصفح ده مش بيدعم البصمة'); return; }
+    if (!(await pkPlatformReady())) { toast(pkUnavailableText()); paintPasskeySetting(); return; }
     try {
       const o = await api('/api/passkey/register/options', { method: 'POST', body: {} });
       const cred = await pkApi().create(o.options);
@@ -500,6 +512,7 @@
   async function pkLogin() {
     const user = ($('#lgUser') && $('#lgUser').value || '').trim();
     if (!user) { loginError('اكتب اسم المستخدم الأول'); return; }
+    if (!(await pkPlatformReady())) { loginError('البصمة مش متاحة على الجهاز دلوقتي — ادخل بالباسورد'); paintPasskeyLogin(); return; }
     const btn = $('#lgPkBtn');
     if (btn) { btn.disabled = true; btn.textContent = 'بيفتح…'; }
     try {
@@ -515,11 +528,12 @@
       if (btn) { btn.disabled = false; btn.textContent = 'دخول بالبصمة'; }
     }
   }
-  function paintPasskeyLogin() {
+  async function paintPasskeyLogin() {
     const btn = $('#lgPkBtn');
     if (!btn) return;
     const user = ($('#lgUser') && $('#lgUser').value || '').trim();
-    const show = pkSupported() && !!user && pkFlagFor(user);
+    let show = pkSupported() && !!user && pkFlagFor(user);
+    if (show) show = await pkPlatformReady();
     btn.classList.toggle('hidden', !show);
   }
 
@@ -571,17 +585,34 @@
     goHome();
   }
 
-  function paintPasskeySetting() {
+  async function paintPasskeySetting() {
     const st = $('#stPk');
     const btn = $('#stPkBtn');
+    const hint = $('#stPkHint');
     if (!st || !btn) return;
+    const on = !!(state.user && state.user.hasPasskey);
+    const baseHint = 'اختياري خالص. لو شغّلته، تقدر تفتح التطبيق ببصمة إصبعك أو وشك على الجهاز ده — والباسورد بيفضل شغال في أي وقت كبديل.';
     if (!pkSupported()) {
       st.textContent = 'مش مدعوم على الجهاز ده';
       btn.classList.add('hidden');
+      if (hint) hint.textContent = baseHint;
       return;
     }
+    /* لو البصمة مفعّلة خلاص، بنعرض «إيقاف» على طول؛ وغير كده بنتأكد إن الجهاز فيه بصمة/قفل شاشة متسجل */
+    let ready = on;
+    if (!ready) {
+      st.textContent = 'بيتحقق…';
+      btn.classList.add('hidden');
+      ready = await pkPlatformReady();
+    }
+    if (!ready) {
+      st.textContent = 'مش متاح على الجهاز دلوقتي';
+      btn.classList.add('hidden');
+      if (hint) hint.textContent = pkUnavailableText();
+      return;
+    }
+    if (hint) hint.textContent = baseHint;
     btn.classList.remove('hidden');
-    const on = !!(state.user && state.user.hasPasskey);
     st.textContent = on ? 'مفعّل' : 'مقفول';
     btn.textContent = on ? 'إيقاف' : 'تشغيل';
     btn.onclick = () => { btn.disabled = true; (on ? pkDisable() : pkEnable()).finally(() => { btn.disabled = false; }); };
@@ -589,7 +620,7 @@
   function openSettings() {
     if (!state.user) return;
     setRoute('settings');
-    try { paintPasskeySetting(); } catch (e) { /* تجاهل */ }
+    try { paintPasskeySetting().catch(() => {}); } catch (e) { /* تجاهل */ }
     $('#stWho').textContent = state.user.username;
     $('#stName').textContent = state.user.name || '—';
     $('#stUser').textContent = state.user.username;
@@ -6145,11 +6176,11 @@ const CU_FORM_ITEMS = [
       if (pkb) pkb.onclick = pkLogin;
       const lgu = $('#lgUser');
       if (lgu) {
-        lgu.addEventListener('input', paintPasskeyLogin);
-        lgu.addEventListener('change', paintPasskeyLogin);
+        lgu.addEventListener('input', () => { paintPasskeyLogin().catch(() => {}); });
+        lgu.addEventListener('change', () => { paintPasskeyLogin().catch(() => {}); });
         try { const last = localStorage.getItem('srv2.lastUser') || ''; if (last && !lgu.value) lgu.value = last; } catch (e) { /* تجاهل */ }
       }
-      paintPasskeyLogin();
+      paintPasskeyLogin().catch(() => {});
     } catch (e) { /* تجاهل */ }
     $('#hmOut').addEventListener('click', logout);
     $('#hmSettings').addEventListener('click', openSettings);
