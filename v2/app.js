@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '100';
+  const APP_VERSION = '101';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -484,20 +484,40 @@
   function pkFlagFor(username) { try { return localStorage.getItem(PK_KEY) === String(username || ''); } catch (e) { return false; } }
   function pkSetFlag(username) { try { if (username) localStorage.setItem(PK_KEY, String(username)); else localStorage.removeItem(PK_KEY); } catch (e) { /* تجاهل */ } }
 
+  function pkWithTimeout(p, ms) {
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const t = setTimeout(() => { if (!done) { done = true; const err = new Error('timeout'); err.name = 'TimeoutError'; reject(err); } }, ms || 70000);
+      Promise.resolve(p).then((v) => { if (!done) { done = true; clearTimeout(t); resolve(v); } },
+        (e) => { if (!done) { done = true; clearTimeout(t); reject(e); } });
+    });
+  }
   async function pkEnable() {
     if (!pkSupported()) { toast('الجهاز أو المتصفح ده مش بيدعم البصمة'); return; }
     if (!(await pkPlatformReady())) { toast(pkUnavailableText()); paintPasskeySetting(); return; }
     try {
       const o = await api('/api/passkey/register/options', { method: 'POST', body: {} });
-      const cred = await pkApi().create(o.options);
+      const cred = await pkWithTimeout(pkApi().create(o.options), 70000);
       await api('/api/passkey/register/verify', { method: 'POST', body: { challengeId: o.challengeId, response: cred } });
       pkSetFlag(state.user && state.user.username);
       if (state.user) state.user.hasPasskey = true;
       toast('اتفعّل — تقدر تفتح التطبيق بالبصمة');
       openSettings();
     } catch (e) {
-      toast((e && e.message) || 'مش قادر أفعّل البصمة — جرّب تاني');
+      const info = { name: String((e && e.name) || ''), message: String((e && e.message) || '') };
+      try { api('/api/passkey/fail', { method: 'POST', body: { stage: 'register', name: info.name, message: info.message } }).catch(() => {}); } catch (e2) { /* تجاهل */ }
+      toast(pkErrorText(info));
+      try { paintPasskeySetting(); } catch (e3) { /* تجاهل */ }
     }
+  }
+  function pkErrorText(info) {
+    const n = String((info && info.name) || '');
+    if (n === 'NotAllowedError') return 'البصمة اتلغت أو الوقت عدّى — جرّب تاني وخلي صباعك على الحساس';
+    if (n === 'InvalidStateError') return 'البصمة مسجلة على الجهاز ده خلاص';
+    if (n === 'NotSupportedError') return 'الجهاز أو المتصفح مش بيدعم النوع ده من البصمة — الباسورد شغال عادي';
+    if (n === 'SecurityError') return 'المتصفح رافض البصمة على اللينك ده — الباسورد شغال عادي';
+    if (n === 'TimeoutError') return 'شاشة البصمة علّقت — قفلتها ومفيش حاجة اتغيرت. جرّب تاني أو ادخل بالباسورد';
+    return 'مش قادر أسجّل البصمة على الجهاز ده. جرّب تحديث المتصفح وGoogle Play Services، أو كمّل بالباسورد عادي — مفيش أي حاجة اتقفلت.';
   }
   async function pkDisable() {
     if (!confirm('هيتوقف فتح التطبيق بالبصمة على الجهاز ده. الباسورد هيفضل شغال عادي. متأكد؟')) return;
@@ -517,13 +537,15 @@
     if (btn) { btn.disabled = true; btn.textContent = 'بيفتح…'; }
     try {
       const o = await api('/api/passkey/login/options', { method: 'POST', body: { username: user } });
-      const cred = await pkApi().get(o.options);
+      const cred = await pkWithTimeout(pkApi().get(o.options), 70000);
       const d = await api('/api/passkey/login/verify', { method: 'POST', body: { challengeId: o.challengeId, response: cred } });
       setToken(d.token);
       state.user = d.user;
       afterLogin();
     } catch (e) {
-      loginError('البصمة ماردتش — ادخل بالباسورد عادي');
+      const info = { name: String((e && e.name) || ''), message: String((e && e.message) || '') };
+      try { api('/api/passkey/fail', { method: 'POST', body: { stage: 'login', name: info.name, message: info.message } }).catch(() => {}); } catch (e2) { /* تجاهل */ }
+      loginError(pkErrorText(info) + ' — ادخل بالباسورد عادي');
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = 'دخول بالبصمة'; }
     }
