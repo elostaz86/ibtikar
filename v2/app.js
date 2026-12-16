@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '102';
+  const APP_VERSION = '103';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -541,7 +541,8 @@
       const d = await api('/api/passkey/login/verify', { method: 'POST', body: { challengeId: o.challengeId, response: cred } });
       setToken(d.token);
       state.user = d.user;
-      afterLogin();
+      try { localStorage.setItem('srv2.lastUser', String(user || '').trim()); } catch (e) { /* تجاهل */ }
+      afterLogin({ passkey: true });
     } catch (e) {
       const info = { name: String((e && e.name) || ''), message: String((e && e.message) || '') };
       try { api('/api/passkey/fail', { method: 'POST', body: { stage: 'login', name: info.name, message: info.message } }).catch(() => {}); } catch (e2) { /* تجاهل */ }
@@ -598,13 +599,15 @@
     } catch (e) { /* مش مشكلة */ }
   }
 
-  async function afterLogin() {
+  async function afterLogin(opts) {
+    const viaPasskey = !!(opts && opts.passkey);
     state.mode = 'hub';
     setRoute('home');
     state.q = '';
     state.kind = 'survey';
     await refreshMeta();
     goHome();
+    if (!viaPasskey) setTimeout(() => { pkMaybeAsk().catch(() => {}); }, 2500);
   }
 
   async function paintPasskeySetting() {
@@ -5911,6 +5914,40 @@ const CU_FORM_ITEMS = [
 
 
   try { window.__pushPromptCheck = pushMaybePrompt; } catch (e) { /* تجاهل */ }
+
+  /* ===== اقتراح تشغيل البصمة أول دخول (مرة واحدة لكل حساب على الجهاز) ===== */
+  function pkAskKey(username) { return 'srv2.pkAsked.' + String(username || ''); }
+  function pkAsked(username) { try { return localStorage.getItem(pkAskKey(username)) === '1'; } catch (e) { return true; } }
+  function pkAskMark(username) { try { localStorage.setItem(pkAskKey(username), '1'); } catch (e) { /* تجاهل */ } }
+  async function pkMaybeAsk() {
+    try {
+      if (!state.user || !state.user.username) return;
+      if (document.getElementById('pkAsk')) return;
+      if (state.user.hasPasskey) return;
+      if (pkAsked(state.user.username)) return;
+      if (!pkSupported()) return;
+      if (!(await pkPlatformReady())) return;
+      const el = document.createElement('div');
+      el.id = 'pkAsk';
+      el.className = 'picker';
+      el.innerHTML = '<div class="picker-box">' +
+        '<h3>تحب تفتح التطبيق بالبصمة؟</h3>' +
+        '<p class="hint" style="margin:0 4px 14px;font-size:14px">تقدر تفتح التطبيق ببصمة إصبعك أو وشك على الجهاز ده. الباسورد بيفضل شغال في أي وقت كبديل، وتقدر توقفها من الإعدادات.</p>' +
+        '<button class="btn btn-primary btn-wide" id="pkAskGo">شغّلها</button>' +
+        '<div style="height:8px"></div>' +
+        '<button class="btn btn-ghost btn-wide" id="pkAskLater">مش دلوقتي</button>' +
+        '</div>';
+      document.body.appendChild(el);
+      const uname = state.user.username;
+      el.querySelector('#pkAskLater').onclick = () => { pkAskMark(uname); el.remove(); };
+      el.querySelector('#pkAskGo').onclick = async () => {
+        el.remove();
+        pkAskMark(uname);
+        await pkEnable();
+      };
+    } catch (e) { /* تجاهل */ }
+  }
+
   function pushMaybePrompt() {
     try {
       if (!pushSupported() || !state.user) return;
@@ -7021,6 +7058,7 @@ const CU_FORM_ITEMS = [
     setTimeout(() => { checkUpdate(); }, 900);
   }
   try { window.__checkUpdate = checkUpdate; } catch (e) { /* تجاهل */ }
+  try { window.__pkMaybeAsk = pkMaybeAsk; } catch (e) { /* تجاهل */ }
   try { window.__pendingVersion = getPendingVersion; } catch (e) { /* تجاهل */ }
   try {
     window.__makeDistImage = async (id) => {
