@@ -100,9 +100,60 @@
     const v = Math.round(Number(n || 0) * 100) / 100;
     return v.toLocaleString('ar-EG', { maximumFractionDigits: 2 });
   }
+  /* ---------- التنقل وتاريخ الرجوع (زرار الرجوع في الأندرويد) ---------- */
+  let navDepth = 0;
+  let prevHash = '';
+  let suppressPush = false;
+  let lastBackAt = 0;
+  let swallowing = false;
   function setRoute(hash) {
-    try { history.replaceState(null, '', '#/' + hash); } catch (e) { /* تجاهل */ }
+    const target = '#/' + hash;
+    try {
+      if (suppressPush || location.hash === target) {
+        history.replaceState({ d: navDepth }, '', target);
+      } else {
+        navDepth += 1;
+        history.pushState({ d: navDepth }, '', target);
+      }
+    } catch (e) { /* تجاهل */ }
+    try { prevHash = location.hash; } catch (e) { /* تجاهل */ }
   }
+  function routeIsHome() {
+    const h = String(location.hash || '').replace(/^#\/?/, '');
+    return (!h || h === 'home' || h.indexOf('home') === 0);
+  }
+  function ensureHomeGuard() {
+    try {
+      if (!routeIsHome()) return;
+      if (history.state && history.state.srvGuard) return;
+      history.pushState({ srvGuard: 1, d: 0 }, '', location.href);
+    } catch (e) { /* تجاهل */ }
+  }
+  function backGuardStart() {
+    if (window.__srvBackGuard) return;
+    window.__srvBackGuard = true;
+    try { prevHash = location.hash; } catch (e) { /* تجاهل */ }
+    setTimeout(ensureHomeGuard, 700);
+    window.addEventListener('popstate', () => {
+      try {
+        if (swallowing) { swallowing = false; return; }
+        const nowHash = location.hash;
+        const changed = (nowHash !== prevHash);
+        prevHash = nowHash;
+        const atHome = routeIsHome();
+        if (!changed && atHome) {
+          const now = Date.now();
+          if (now - lastBackAt < 2000) { lastBackAt = 0; swallowing = true; try { history.back(); } catch (e) { /* تجاهل */ } return; }
+          lastBackAt = now;
+          toast('اضغط مرة أخرى للخروج');
+          try { history.pushState({ srvGuard: 1, d: 0 }, '', location.href); } catch (e) { /* تجاهل */ }
+          return;
+        }
+        if (atHome) setTimeout(ensureHomeGuard, 80);
+      } catch (e) { /* تجاهل */ }
+    });
+  }
+
   function parseRoute() {
     const h = String(location.hash || '').replace(/^#\/?/, '');
     const parts = h.split('/').filter(Boolean);
@@ -6046,6 +6097,10 @@ const CU_FORM_ITEMS = [
   }
 
   async function restoreRoute() {
+    suppressPush = true;
+    try { return await restoreRouteInner(); } finally { suppressPush = false; }
+  }
+  async function restoreRouteInner() {
     const r = parseRoute();
     if (!state.user) { setRoute('login'); show('scr-login'); return; }
     if (r.name === 'admin' && isBossRole()) { return openAdmin(r.arg); }
@@ -6079,6 +6134,7 @@ const CU_FORM_ITEMS = [
 
   async function boot() {
     bind();
+    backGuardStart();
     if (state.token) {
       try {
         const d = await api('/api/me');
@@ -6698,7 +6754,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '88';
+  const APP_VERSION = '91';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
