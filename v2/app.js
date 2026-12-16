@@ -2,6 +2,11 @@
 (function () {
   'use strict';
 
+  const APP_VERSION = '98';
+  try {
+    window.__srvLastTouch = Date.now();
+    ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
+  } catch (e) { /* تجاهل */ }
   const DEFAULT_API = 'https://servefy-v2.elostaz86.workers.dev';
   const qs = new URLSearchParams(location.search);
   const API = qs.get('api') || localStorage.getItem('srv2.api') || DEFAULT_API;
@@ -191,6 +196,7 @@
     opts = opts || {};
     const headers = {};
     if (opts.body) headers['content-type'] = 'application/json';
+    headers['x-app-version'] = APP_VERSION;
     if (state.token) headers.authorization = 'Bearer ' + state.token;
     const res = await fetch(API + path, {
       method: opts.method || 'GET',
@@ -1190,6 +1196,20 @@
       show('scr-new');
       renderNew();
     } catch (e) { toast(e.message || 'مش قادر أفتح السجل'); }
+  }
+
+  async function deleteDayRecord(id, rec) {
+    const p = (rec && rec.payload) || {};
+    const label = fmtDate(p.date || (rec && rec.date) || '');
+    if (!confirm('هيتشال سجل يوم ' + label + ' نهائي من التايم شيت. متأكد؟')) return;
+    try {
+      await api('/api/records/' + encodeURIComponent(id), { method: 'DELETE' });
+      toast('سجل اليوم اتمسح');
+      await refreshMeta();
+      const m = String(p.date || (rec && rec.date) || '').slice(0, 7);
+      await goHome();
+      if (/^\d{4}-\d{2}$/.test(m)) { try { await openMonthView(m); return; } catch (e) { /* تجاهل */ } }
+    } catch (e) { toast(e.message || 'مش قادر أمسح السجل'); }
   }
 
   async function deleteRecordUI(id) {
@@ -4225,6 +4245,10 @@ const CU_FORM_ITEMS = [
       if (dl) dl.onclick = () => { dl.disabled = true; downloadRecordZip(id).finally(() => { dl.disabled = false; }); };
       const cmpBtn = $('#rcCompare');
       if (cmpBtn) cmpBtn.onclick = () => openCompare(id, r);
+      const tsEd = $('#tsEditBtn');
+      if (tsEd) tsEd.onclick = () => editRecord(id);
+      const tsDel = $('#tsDelBtn');
+      if (tsDel) tsDel.onclick = () => deleteDayRecord(id, r);
       try {
         const shots = Array.prototype.slice.call(document.querySelectorAll('#rcBody .ph-shot'));
         const plist = (Array.isArray(p.photos) ? p.photos : [])
@@ -4796,6 +4820,12 @@ const CU_FORM_ITEMS = [
     if (eN) out += kvRow('يوم إضافي', (eN > 1 ? toAr(eN) + ' أيام' : 'يوم') + (p.extraWhy ? ' · ' + p.extraWhy : ''));
     out += '</div>';
     if (p.notes) out += '<div class="sheet"><h3>ملاحظات</h3><div class="note">' + esc(p.notes) + '</div></div>';
+    if (r && r.can_edit) {
+      out += '<div class="sec" style="padding:4px 14px 8px">' +
+        '<button class="btn btn-primary btn-wide" id="tsEditBtn" type="button">تعديل سجل اليوم</button>' +
+        '<button class="btn btn-soft btn-wide" id="tsDelBtn" type="button" style="margin-top:8px;color:#c0392b;border-color:#e6b3ac">حذف سجل اليوم</button>' +
+        '</div>';
+    }
     return out;
   }
 
@@ -4817,10 +4847,15 @@ const CU_FORM_ITEMS = [
       if (d.gov) meta.push(d.gov);
       if (b) meta.push('حافز ' + money(b));
       if (t) meta.push('بدل سفر ' + money(t));
-      rows += '<div class="tsrow"><div><b>' + n + '</b> ' + esc(kind) +
+      const dayDate = String(p.month || '') + '-' + pad2(n);
+      const recOfDay = (state.records || []).filter((x) => x && x.kind === 'timesheet' && String(x.date || '').slice(0, 10) === dayDate)[0];
+      rows += '<div class="tsrow" style="display:flex;align-items:center;gap:8px"><div style="flex:1"><b>' + n + '</b> ' + esc(kind) +
         (meta.length ? '<div class="hint" style="font-size:12px">' + esc(meta.join(' · ')) + '</div>' : '') +
         (d.notes ? '<div class="hint" style="font-size:12px">' + esc(d.notes) + '</div>' : '') +
-        '</div></div>';
+        '</div>' +
+        (recOfDay ? ('<button class="ops-btn" data-act="edit" data-id="' + esc(recOfDay.id) + '" type="button">✎</button>' +
+          '<button class="ops-btn del" data-act="del" data-id="' + esc(recOfDay.id) + '" type="button">🗑</button>') : '') +
+        '</div>';
     });
     const m = String(p.month || '').split('-');
     const title = m.length === 2 ? MONTHS_AR[+m[1] - 1] + ' ' + m[0] : String(p.month || '');
@@ -6776,7 +6811,6 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '97';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
@@ -6834,7 +6868,8 @@ const CU_FORM_ITEMS = [
       /* تحديث تلقائي مرة واحدة لكل نسخة — من غير ما نستنى المستخدم يدوس */
       try {
         const done = 'srv2.autoUpd.' + remote;
-        if (!sessionStorage.getItem(done) && !formOpenNow() && document.visibilityState === 'visible') {
+        const idleMs = Date.now() - Number(window.__srvLastTouch || 0);
+        if (!sessionStorage.getItem(done) && !formOpenNow() && document.visibilityState === 'visible' && idleMs > 30000) {
           sessionStorage.setItem(done, '1');
           setTimeout(() => { hardReload(); }, 2000);
         }
