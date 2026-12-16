@@ -123,47 +123,52 @@
     const h = String(location.hash || '').replace(/^#\/?/, '');
     return (!h || h === 'home' || h.indexOf('home') === 0);
   }
+  let guardArmedMem = false;
+  function armGuardNow() {
+    try {
+      history.pushState({ srvGuard: 1, t: Date.now() }, '', location.href);
+      guardArmedMem = true;
+      window.__srvGuardArmed = true;
+    } catch (e) { /* تجاهل */ }
+  }
   function ensureHomeGuard() {
     try {
       if (!routeIsHome()) return;
-      if (history.state && history.state.srvGuard) return;
-      history.pushState({ srvGuard: 1, d: 0 }, '', location.href);
+      if (history.state && history.state.srvGuard) { guardArmedMem = true; return; }
+      armGuardNow();
     } catch (e) { /* تجاهل */ }
   }
   function backGuardStart() {
     if (window.__srvBackGuard) return;
     window.__srvBackGuard = true;
     try { prevHash = location.hash; } catch (e) { /* تجاهل */ }
+    try { guardArmedMem = !!(history.state && history.state.srvGuard) || !!window.__srvGuardArmed; } catch (e) { /* تجاهل */ }
     try { ensureHomeGuard(); } catch (e) { /* تجاهل */ }
-    setTimeout(ensureHomeGuard, 700);
+    setTimeout(ensureHomeGuard, 500);
     try {
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') setTimeout(ensureHomeGuard, 120);
+        if (document.visibilityState === 'visible') { guardArmedMem = false; setTimeout(ensureHomeGuard, 100); }
       });
-      window.addEventListener('pageshow', () => setTimeout(ensureHomeGuard, 120));
+      window.addEventListener('pageshow', () => { guardArmedMem = false; setTimeout(ensureHomeGuard, 100); });
     } catch (e) { /* تجاهل */ }
     window.addEventListener('popstate', () => {
       try {
         if (swallowing) { swallowing = false; return; }
-        const nowHash = location.hash;
-        const changed = (nowHash !== prevHash);
-        prevHash = nowHash;
+        prevHash = location.hash;
         const atHome = routeIsHome();
-        if (!changed && atHome) {
-          const now = Date.now();
-          if (now - lastBackAt < 2000) {
-            lastBackAt = 0;
-            swallowing = true;
-            try { window.close(); } catch (e) { /* تجاهل */ }
-            try { history.back(); } catch (e) { /* تجاهل */ }
-            return;
-          }
-          lastBackAt = now;
-          toast('اضغط مرة أخرى للخروج');
-          try { history.pushState({ srvGuard: 1, d: 0 }, '', location.href); } catch (e) { /* تجاهل */ }
+        if (!atHome) { guardArmedMem = false; return; }  /* رجوع جوه التطبيق: نسيب الشاشة ترسم عادي */
+        const now = Date.now();
+        if (now - lastBackAt < 2000) {
+          lastBackAt = 0;
+          swallowing = true;
+          try { window.close(); } catch (e) { /* تجاهل */ }
+          try { history.back(); } catch (e) { /* تجاهل */ }
           return;
         }
-        if (atHome) setTimeout(ensureHomeGuard, 80);
+        lastBackAt = now;
+        guardArmedMem = false;
+        armGuardNow();  /* الحارس بيترجع يتسلّح فورًا قبل أي حاجة */
+        toast('اضغط مرة أخرى للخروج');
       } catch (e) { /* تجاهل */ }
     });
   }
@@ -6768,7 +6773,7 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- تحديث أوتوماتيك — من غير أي إعادة تحميل ظاهرة ---------- */
-  const APP_VERSION = '94';
+  const APP_VERSION = '95';
   const PENDING_KEY = 'srv2.pendingVersion';
   function formOpenNow() {
     const nw = $('#scr-new');
