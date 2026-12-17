@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '110';
+  const APP_VERSION = '112';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -985,7 +985,7 @@
               '<button class="btn btn-sm btn-soft" id="cuReqTodo" style="flex:1">المطلوب مني</button>' +
             '</div>' +
             (isTech() ? '' : '<div class="row" style="gap:8px;margin-bottom:8px">' +
-              '<button class="btn btn-sm btn-soft" id="cuRemind" style="flex:1">تذكير بتصفية العهدة</button>' +
+              '<button class="btn btn-sm btn-soft" id="cuRemind" style="flex:1">تذكير بتسوية العهدة</button>' +
             '</div>') +
             '<div class="row" style="gap:8px;margin-bottom:8px">' +
               '<button class="btn btn-sm btn-soft" data-quick="month" style="flex:1">الشهر الحالي</button>' +
@@ -995,7 +995,7 @@
             '<div class="row" style="gap:8px;align-items:center;margin-bottom:8px">' +
               dateInputHTML('cuFrom', state.cuFrom || '', 'flex:1;' + inpStyle) +
               dateInputHTML('cuTo', state.cuTo || '', 'flex:1;' + inpStyle) +
-              '<button class="btn btn-sm btn-primary" id="cuApply" style="flex:none">تصفية</button>' +
+              '<button class="btn btn-sm btn-primary" id="cuApply" style="flex:none">اعرض</button>' +
             '</div>' +
             '<div class="alert-card" style="margin:0"><b id="cuTotal">الإجمالي: 0.00</b></div>' +
           '</div>'
@@ -3076,7 +3076,7 @@ const CU_FORM_ITEMS = [
     el.className = 'picker';
     el.innerHTML = '<div class="picker-box">' +
       '<h3>الرقم الوظيفي</h3>' +
-      '<p class="hint" style="margin:0 4px 10px;font-size:14px">اكتب رقمك الوظيفي عشان يظهر في تايم شيت وفورمة تصفية العهدة.</p>' +
+      '<p class="hint" style="margin:0 4px 10px;font-size:14px">اكتب رقمك الوظيفي عشان يظهر في تايم شيت وفورمة تسوية العهدة.</p>' +
       '<div class="field"><input id="empnoInput" inputmode="numeric" maxlength="30" placeholder="مثال: 1024" value="' + esc(state.user.empno || '') + '" style="width:100%"></div>' +
       '<button class="btn btn-primary btn-wide" data-emp="save">حفظ</button>' +
       '<button class="btn btn-ghost btn-wide" data-emp="later">بعدين</button>' +
@@ -3115,7 +3115,7 @@ const CU_FORM_ITEMS = [
     renderNew();
   }
 
-  const SAVE_LABEL = { survey: 'حفظ', timesheet: 'حفظ اليوم', custody: 'حفظ التصفية', distribution: 'حفظ خطة اليوم', handover: 'حفظ' };
+  const SAVE_LABEL = { survey: 'حفظ', timesheet: 'حفظ اليوم', custody: 'حفظ التسوية', distribution: 'حفظ خطة اليوم', handover: 'حفظ' };
 
   function renderNew() {
     const k = state.newKind;
@@ -3130,7 +3130,7 @@ const CU_FORM_ITEMS = [
       html = '<div class="sheet" id="empnoCard"><h3>الرقم الوظيفي</h3>' +
         '<div class="field"><label>رقمك الوظيفي</label><input id="empnoInput" inputmode="numeric" maxlength="30" placeholder="مثال: 1024" value="' + esc(state.user.empno || '') + '"></div>' +
         '<button class="btn btn-soft btn-wide" id="empnoSave">حفظ الرقم الوظيفي</button>' +
-        '<div class="hint" style="margin-top:6px">الرقم بيظهر في تايم شيت وفورمة تصفية العهدة.</div></div>' + html;
+        '<div class="hint" style="margin-top:6px">الرقم بيظهر في تايم شيت وفورمة تسوية العهدة.</div></div>' + html;
     }
     html += '<div class="sec" style="padding:0 14px 24px">' +
       '<button class="btn btn-primary btn-wide" id="nwSave">' + esc(SAVE_LABEL[k] || 'حفظ') + '</button>' +
@@ -3248,7 +3248,7 @@ const CU_FORM_ITEMS = [
       '<h3>' + esc(KIND_LABEL[kind] || '') + '</h3>' +
       (kind === 'custody'
         ? '<button class="btn btn-primary btn-wide" data-pick="cureq">طلب عهدة</button>' +
-          '<button class="btn btn-soft btn-wide" data-pick="new">تصفية العهدة</button>'
+          '<button class="btn btn-soft btn-wide" data-pick="new">تسوية العهدة</button>'
         : canNew && kind === 'distribution'
         ? '<button class="btn btn-primary btn-wide" data-pick="people">توزيع الأفراد</button>' +
           '<button class="btn btn-soft btn-wide" data-pick="new">إنشاء خطة عمل</button>'
@@ -3992,12 +3992,12 @@ const CU_FORM_ITEMS = [
     sync();
   }
 
-  /* ---------- تصفية العهدة ---------- */
+  /* ---------- تسوية العهدة ---------- */
   function custodyFormHTML() {
     return '<div class="sheet"><h3>البيانات</h3>' + dateField(todayISO(), '') +
         '<div class="field"><label>IBT-Code</label><input id="nwIbt" maxlength="30" placeholder="IBT-Code"></div>' +
         '<div class="field"><label>Site ID</label><input id="nwSite" maxlength="30" placeholder="رقم الموقع"></div>' +
-        '<div class="field"><label>الفني (اللي بيتعمله التصفية)</label><select id="nwTech"><option value="">—</option></select><div class="hint" id="nwTechEmp"></div></div>' +
+        '<div class="field"><label>الفني (اللي بيتعمله التسوية)</label><select id="nwTech"><option value="">—</option></select><div class="hint" id="nwTechEmp"></div></div>' +
         '<div class="field"><label>الكوردينيتور</label><select id="nwCoord"><option value="">—</option></select></div>' +
       '</div>' +
       '<div class="sheet"><h3>البنود</h3><div class="cu-list" id="nwItems">' +
@@ -4010,10 +4010,10 @@ const CU_FORM_ITEMS = [
         )).join('') +
       '</div><div class="kv" style="margin-top:10px"><span class="k">إجمالي المبلغ</span><span class="v" id="nwTotal">0.00</span></div></div>' +
       '<div class="sheet"><h3>ملاحظات عامة</h3><div class="field">' +
-        '<textarea id="nwNotes" rows="3" placeholder="أي ملاحظات على التصفية" style="' + taStyle() + '"></textarea></div></div>';
+        '<textarea id="nwNotes" rows="3" placeholder="أي ملاحظات على التسوية" style="' + taStyle() + '"></textarea></div></div>';
   }
 
-  /* قايمة الفنيين — التصفية بتتعمل باسم الفني المختار مش باسم اللي بيعملها */
+  /* قايمة الفنيين — التسوية بتتعمل باسم الفني المختار مش باسم اللي بيعملها */
   function techOptions() {
     const list = (Array.isArray(state.techList) ? state.techList : []).slice();
     const self = state.user ? { id: state.user.id, name: state.user.name, username: state.user.username, empno: state.user.empno, role: state.user.role } : null;
@@ -4227,7 +4227,7 @@ const CU_FORM_ITEMS = [
       const techName = techOpt ? String(techOpt.name || '') : ((state.user && state.user.name) || '');
       const techEmp = techOpt ? String(techOpt.empno || '') : ((state.user && state.user.empno) || '');
       payload = { id: 'cu-' + now.toString(36), date, ibt, site, coord, coord_empno: ((state.coordMap || {})[coord] || ''), tech_id: techId, tech_name: techName, tech_empno: techEmp, items, total, notes, ts: now };
-      title = 'تصفية عهدة' + (site ? ' — موقع ' + site : (ibt ? ' — ' + ibt : ''));
+      title = 'تسوية عهدة' + (site ? ' — موقع ' + site : (ibt ? ' — ' + ibt : ''));
       ref = site || ibt;
       recDate = date;
     } else {
@@ -4300,7 +4300,7 @@ const CU_FORM_ITEMS = [
       }
       state.editId = null;
       state.editRec = null;
-      toast(editId ? 'اتحدّث السجل' : (mergedDay ? 'اتحدّث اليوم' : (k === 'timesheet' ? 'اليوم اتحفظ' : (k === 'custody' ? 'التصفية اتحفظت' : 'اتحفظ السجل'))));
+      toast(editId ? 'اتحدّث السجل' : (mergedDay ? 'اتحدّث اليوم' : (k === 'timesheet' ? 'اليوم اتحفظ' : (k === 'custody' ? 'التسوية اتحفظت' : 'اتحفظ السجل'))));
       state.kind = k;
       state.mode = 'list';
       await refreshMeta();
@@ -4349,7 +4349,7 @@ const CU_FORM_ITEMS = [
         (r.kind === 'distribution' ? '<button class="btn btn-primary btn-wide" id="rcShareDist">شارك خطة اليوم (صورة)</button>' +
           '<button class="btn btn-soft btn-wide" id="rcShareSum" style="margin-top:8px">شارك الملخص (صورة)</button>' : '') +
         (r.kind === 'distribution' ? '' : '<button class="btn btn-primary btn-wide" id="rcShareBig">' +
-        (r.kind === 'custody' ? 'شارك ورقة التصفية' : (r.kind === 'survey' ? 'شارك الملف المضغوط (PDF + صور)' : 'شارك السجل')) +
+        (r.kind === 'custody' ? 'شارك ورقة التسوية' : (r.kind === 'survey' ? 'شارك الملف المضغوط (PDF + صور)' : 'شارك السجل')) +
         '</button>') +
         (r.kind === 'survey' ? '<button class="btn btn-soft btn-wide" id="rcDownload" style="margin-top:8px">تحميل (تقرير PDF + الصور)</button>' : '') +
         (r.kind === 'survey' ? '<button class="btn btn-ghost btn-wide" id="rcCompare" style="margin-top:8px">⇄ قارن بسيرفي تاني لنفس الموقع</button>' : '') +
@@ -5127,7 +5127,7 @@ const CU_FORM_ITEMS = [
       '<div class="kv"><span class="k">' + esc(it.name) + (it.note ? '<br><span style="font-size:12px">' + esc(it.note) + '</span>' : '') +
       '</span><span class="v">' + money(it.amount) + '</span></div>'
     )).join('');
-    return '<div class="sheet"><h3>تصفية عهدة</h3>' +
+    return '<div class="sheet"><h3>تسوية عهدة</h3>' +
       '<div class="kv"><span class="k">التاريخ</span><span class="v">' + esc(fmtDate(p.date)) + '</span></div>' +
       (p.site ? '<div class="kv"><span class="k">رقم الموقع</span><span class="v">' + esc(p.site) + '</span></div>' : '') +
       (p.ibt ? '<div class="kv"><span class="k">IBT-Code</span><span class="v">' + esc(p.ibt) + '</span></div>' : '') +
@@ -5294,7 +5294,7 @@ const CU_FORM_ITEMS = [
       '<div class="field"><select id="pmUser">' + users.map((u) =>
         '<option value="' + esc(u.id) + '"' + (u.id === state.permsUser ? ' selected' : '') + '>' + esc(u.name + ' — ' + u.username) + '</option>').join('') +
       '</select></div>' +
-      '<p class="hint">علّم على الأقسام اللي يشوفها. لو القسم مش متعلّم، مش هيشوف منه أي حاجة خالص.<br>كل كوردينيتور بيقدر كمان يسجل لنفسه سيرفي أو تصفية عهدة، وبيشوف اللي سجله هو دايماً.</p>' +
+      '<p class="hint">علّم على الأقسام اللي يشوفها. لو القسم مش متعلّم، مش هيشوف منه أي حاجة خالص.<br>كل كوردينيتور بيقدر كمان يسجل لنفسه سيرفي أو تسوية عهدة، وبيشوف اللي سجله هو دايماً.</p>' +
       '<div id="pmKinds" style="margin-top:10px">بيحمّل…</div>' +
       '<div style="height:14px"></div><button class="btn btn-primary" id="pmSave">حفظ الصلاحيات</button><div class="msg" id="pmMsg"></div>' +
       '</div></div>';
@@ -5335,7 +5335,7 @@ const CU_FORM_ITEMS = [
 
   function renderImport(box) {
     box.innerHTML = '<div class="sec"><h2>استيراد النسخة الاحتياطية</h2><div class="sheet">' +
-      '<p class="hint">من الأبليكيشن الحالي: الإعدادات ← تصدير، وهيطلع ملف JSON. اختار الملف هنا وهيترفع السيرفيهات والتايم شيت وتصفية العهدة والتسليمات.</p>' +
+      '<p class="hint">من الأبليكيشن الحالي: الإعدادات ← تصدير، وهيطلع ملف JSON. اختار الملف هنا وهيترفع السيرفيهات والتايم شيت وتسوية العهدة والتسليمات.</p>' +
       '<div style="height:12px"></div><input type="file" id="imFile" accept="application/json,.json" style="width:100%">' +
       '<div style="height:12px"></div><button class="btn btn-primary" id="imGo">استورد</button>' +
       '<div class="msg" id="imMsg"></div></div></div>';
@@ -5429,7 +5429,7 @@ const CU_FORM_ITEMS = [
     record_create: 'أنشأ السجل', record_update: 'عدّل السجل', record_delete: 'مسح السجل',
     cureq_create: 'عمل طلب عهدة', cureq_approve1: 'الموافقة الأولى', cureq_approve2: 'الموافقة التانية',
     cureq_reject: 'رفض الطلب', cureq_edit: 'عدّل الطلب', cureq_transfer: 'حوّل المبلغ',
-    cureq_clear: 'عمل التصفية', cureq_delete: 'مسح الطلب',
+    cureq_clear: 'عمل التسوية', cureq_delete: 'مسح الطلب',
     record_assign: 'اتعيّن فني على السجل',
   };
   const HIST_FIELD = {
