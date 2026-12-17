@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '103';
+  const APP_VERSION = '104';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -607,6 +607,7 @@
     state.kind = 'survey';
     await refreshMeta();
     goHome();
+    try { await paintPermGate(); } catch (e) { /* تجاهل */ }
     if (!viaPasskey) setTimeout(() => { pkMaybeAsk().catch(() => {}); }, 2500);
   }
 
@@ -5915,6 +5916,102 @@ const CU_FORM_ITEMS = [
 
   try { window.__pushPromptCheck = pushMaybePrompt; } catch (e) { /* تجاهل */ }
 
+
+  /* ===== شاشة الصلاحيات الإلزامية (إشعارات + موقع) ===== */
+  const GEO_OK_KEY = 'srv2.geoOk';
+  function notifState() {
+    try {
+      if (!('Notification' in window)) return 'unsupported';
+      return Notification.permission || 'prompt';
+    } catch (e) { return 'unsupported'; }
+  }
+  async function geoState() {
+    try {
+      if (!navigator.geolocation) return 'unsupported';
+      if (navigator.permissions && navigator.permissions.query) {
+        try {
+          const st = await navigator.permissions.query({ name: 'geolocation' });
+          if (st && st.state) return st.state;
+        } catch (e) { /* مش مدعوم في المتصفح ده */ }
+      }
+      try { return localStorage.getItem(GEO_OK_KEY) === '1' ? 'granted' : 'prompt'; } catch (e) { return 'prompt'; }
+    } catch (e) { return 'unsupported'; }
+  }
+  function permReady(st) { return st === 'granted' || st === 'unsupported'; }
+  function permRowHTML(key, title, why, st) {
+    const denied = st === 'denied';
+    const ok = st === 'granted';
+    const label = ok ? 'متاح' : (st === 'unsupported' ? 'الجهاز مش بيدعمها' : (denied ? 'مرفوض من المتصفح' : 'مطلوب'));
+    const color = ok ? '#166534' : (denied ? '#b91c1c' : '#92400e');
+    let btn = '';
+    if (!ok && st !== 'unsupported') {
+      btn = '<button class="btn btn-primary btn-wide" data-perm="' + key + '" type="button" style="margin-top:6px">' +
+        (denied ? 'جرب تاني' : (key === 'notif' ? 'اسمح بالإشعارات' : 'اسمح بالموقع')) + '</button>';
+    }
+    return '<div class="sheet" style="margin:0 0 10px;padding:12px">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+        '<b style="font-size:15px">' + esc(title) + '</b>' +
+        '<span style="font-size:12px;font-weight:800;color:' + color + '">' + esc(label) + '</span>' +
+      '</div>' +
+      '<div class="hint" style="margin:4px 0 0;font-size:13px">' + esc(why) + '</div>' +
+      btn + '</div>';
+  }
+  async function paintPermGate() {
+    const gate = $('#permGate');
+    if (!gate) return;
+    const ns = notifState();
+    const gs = await geoState();
+    const need = !permReady(ns) || !permReady(gs);
+    if (!state.user || !state.token || !need) { gate.classList.add('hidden'); return; }
+    const rows = $('#permRows');
+    const note = $('#permNote');
+    let html = '';
+    if (!permReady(ns)) html += permRowHTML('notif', 'الإشعارات', 'عشان يوصلك إشعار التحرك وطلبات العهدة أول ما تحصل.', ns);
+    if (!permReady(gs)) html += permRowHTML('geo', 'الموقع', 'عشان تسجيل حضورك على الموقع يتسجل صح.', gs);
+    if (rows) rows.innerHTML = html;
+    if (note) {
+      if (ns === 'denied' || gs === 'denied') {
+        note.innerHTML = '<b>المتصفح مش هيسأل تاني — لازم تفتح الإذن بنفسك:</b><br>' +
+          '١) دوس على العلامة 🔒 (أو أيقونة الإعدادات) جنب عنوان اللينك فوق.<br>' +
+          '٢) اختار <b>Permissions</b> / «الأذونات».<br>' +
+          '٣) <b>Notifications</b> → <b>Allow</b>، و<b>Location</b> → <b>Allow</b>.<br>' +
+          '٤) ارجع للتطبيق واضغط <b>«جرب تاني»</b>.';
+      } else {
+        note.textContent = 'التطبيق مش هيكمل غير لما الاتنين يتقبلوا. الباسورد والدخول مالهمش علاقة.';
+      }
+    }
+    gate.classList.remove('hidden');
+    (rows ? rows.querySelectorAll('[data-perm]') : []).forEach((b) => {
+      b.onclick = async () => {
+        const k = b.getAttribute('data-perm');
+        b.disabled = true;
+        try {
+          const st = (k === 'notif') ? notifState() : await geoState();
+          if (st === 'denied') {
+            /* المتصفح مش هيسأل تاني — بنشرح الخطوات ونعيد الفحص بس */
+            toast('افتح إعدادات الموقع من العلامة 🔒 جنب اللينك، فعّل الإذن، وبعدين دوس «جرب تاني»');
+          } else if (k === 'notif') {
+            await pushEnable();
+          } else {
+            await askGeoPermission();
+          }
+        } catch (e) { /* تجاهل */ }
+        b.disabled = false;
+        await paintPermGate();
+      };
+    });
+  }
+  async function askGeoPermission() {
+    if (!navigator.geolocation) { toast('الجهاز أو المتصفح مش بيدعم الموقع'); return; }
+    await new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => { try { localStorage.setItem(GEO_OK_KEY, '1'); } catch (e) { /* تجاهل */ } resolve(true); },
+        (err) => { resolve(false); },
+        { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }
+      );
+    });
+  }
+
   /* ===== اقتراح تشغيل البصمة أول دخول (مرة واحدة لكل حساب على الجهاز) ===== */
   function pkAskKey(username) { return 'srv2.pkAsked.' + String(username || ''); }
   function pkAsked(username) { try { return localStorage.getItem(pkAskKey(username)) === '1'; } catch (e) { return true; } }
@@ -6378,6 +6475,7 @@ const CU_FORM_ITEMS = [
         try { bkAuto(); } catch (e) { /* تجاهل */ }
         try { offCount(); offFlush(); } catch (e) { /* تجاهل */ }
         /* مؤجلة بعد ما الشاشة تستقر — عشان مفيش أي حاجة ترسم أو تطلب إذن في أول ثانية */
+        try { paintPermGate().catch(() => {}); } catch (e) { /* تجاهل */ }
         try { setTimeout(() => { pushRefresh(); }, 3500); } catch (e) { /* تجاهل */ }
         try { setTimeout(() => { pushMaybePrompt(); }, 6000); } catch (e) { /* تجاهل */ }
         try { setTimeout(() => { summaryAutoCheck(); }, 9000); } catch (e) { /* تجاهل */ }
@@ -7059,6 +7157,7 @@ const CU_FORM_ITEMS = [
   }
   try { window.__checkUpdate = checkUpdate; } catch (e) { /* تجاهل */ }
   try { window.__pkMaybeAsk = pkMaybeAsk; } catch (e) { /* تجاهل */ }
+  try { window.__paintPermGate = paintPermGate; } catch (e) { /* تجاهل */ }
   try { window.__pendingVersion = getPendingVersion; } catch (e) { /* تجاهل */ }
   try {
     window.__makeDistImage = async (id) => {
@@ -7180,7 +7279,10 @@ const CU_FORM_ITEMS = [
   });
   /* مفيش أي reload أوتوماتيك بعد كده — بنسجّل النسخة الجديدة بس */
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') checkUpdate();
+    if (document.visibilityState === 'visible') {
+      checkUpdate();
+      try { paintPermGate().catch(() => {}); } catch (e) { /* تجاهل */ }
+    }
   });
   window.addEventListener('focus', () => { if (!formOpenNow()) checkUpdate(); });
 })();
