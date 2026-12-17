@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '122';
+  const APP_VERSION = '124';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -5175,24 +5175,40 @@ const CU_FORM_ITEMS = [
   }
 
   /* ===== الاستخدام (مسؤول النظام بس) — زرار بيفتحه وقت ما يحب ===== */
+  /* أرقام لاتينية في الشاشة دي بالظبط: ٥ العربي بيتقري ٠ على الموبايل، وده لبّس علينا */
+  function arPlural(n, one, two, few, many) {
+    const x = Math.round(Number(n) || 0);
+    if (x === 1) return one;
+    if (x === 2) return two;
+    if (x >= 3 && x <= 10) return few;
+    return many;
+  }
   function fmtMinAr(m) {
     const n = Math.max(0, Math.round(Number(m) || 0));
-    if (n < 60) return toAr(n) + ' د';
+    if (n < 60) return String(n) + ' ' + arPlural(n, 'دقيقة', 'دقيقتين', 'دقايق', 'دقيقة');
     const h = Math.floor(n / 60);
     const r = n % 60;
-    return toAr(h) + ' س' + (r ? ' ' + toAr(r) + ' د' : '');
+    return String(h) + ' ' + arPlural(h, 'ساعة', 'ساعتين', 'ساعات', 'ساعة') + (r ? ' و' + String(r) + ' ' + arPlural(r, 'دقيقة', 'دقيقتين', 'دقايق', 'دقيقة') : '');
+  }
+  function fmtSess(n) {
+    const x = Math.round(Number(n) || 0);
+    return String(x) + ' ' + arPlural(x, 'جلسة', 'جلستين', 'جلسات', 'جلسة');
+  }
+  function fmtDays(n) {
+    const x = Math.round(Number(n) || 0);
+    return String(x) + ' ' + arPlural(x, 'يوم', 'يومين', 'أيام', 'يوم');
   }
   function fmtClock(ms) {
     const d = new Date(Number(ms) || 0);
     if (!Number(ms) || isNaN(d.getTime())) return '—';
     const h24 = d.getHours();
     const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-    return toAr(h12) + ':' + toAr(String(d.getMinutes()).padStart(2, '0')) + (h24 < 12 ? ' ص' : ' م');
+    return String(h12) + ':' + String(d.getMinutes()).padStart(2, '0') + (h24 < 12 ? ' ص' : ' م');
   }
   function fmtDayAr(day) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || ''));
     if (!m) return String(day || '—');
-    return toAr(m[3]) + ' ' + (MONTHS_AR[Number(m[2]) - 1] || m[2]);
+    return String(Number(m[3])) + ' ' + (MONTHS_AR[Number(m[2]) - 1] || m[2]);
   }
   async function renderUsage(box) {
     if (!state.usageFrom) {
@@ -5245,18 +5261,25 @@ const CU_FORM_ITEMS = [
           const t = tmap[u.id];
           const days = (dayMap[u.id] || []).slice().sort((a, b) => String(b.day).localeCompare(String(a.day)));
           if (!t && !days.length) return;
-          html += '<div style="padding:10px 0;border-bottom:1px solid #eef0f3">' +
+          html += '<div style="grid-column:1/-1;width:100%;padding:10px 0;border-bottom:1px solid #eef0f3">' +
             '<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">' +
             '<b>' + esc(u.name || u.username || '—') + '</b>' +
             '<b style="color:#0b6b3a">' + esc(fmtMinAr((t || {}).active_min || 0)) + '</b></div>' +
             '<div class="hint" style="font-size:12.5px">' + esc(ROLE_LABEL[u.role] || u.role || '') +
-            ' · ' + toAr(Number((t || {}).days || 0)) + ' يوم · ' + toAr(Number((t || {}).sessions || 0)) + ' جلسة' +
+            ' · ' + fmtDays((t || {}).days || 0) + ' · ' + fmtSess((t || {}).sessions || 0) +
             ' · آخر نشاط: ' + esc(fmtDateTime((t || {}).last_seen || 0)) + '</div>' +
             days.map((r) => '<div class="hint" style="font-size:12.5px;opacity:.85">' +
               esc(fmtDayAr(r.day)) + ' · من ' + esc(fmtClock(r.first_seen)) + ' لـ ' + esc(fmtClock(r.last_seen)) +
-              ' · ' + esc(fmtMinAr(r.active_min)) + ' · ' + toAr(Number(r.sessions || 0)) + ' جلسة</div>').join('') +
+              ' · ' + esc(fmtMinAr(r.active_min)) + ' · ' + esc(fmtSess(r.sessions || 0)) + '</div>').join('') +
             '</div>';
         });
+      }
+      const idle = users.filter((u) => !tmap[u.id] || !Number((tmap[u.id] || {}).active_min || 0));
+      if (idle.length) {
+        html += '<div style="grid-column:1/-1;width:100%;padding:10px 0"><b style="font-size:13.5px">حسابات مافيش لها نشاط في الفترة دي (' + idle.length + ')</b>' +
+          idle.map((u) => '<div class="hint" style="font-size:12.5px">' + esc(u.name || u.username) + ' · ' + esc(ROLE_LABEL[u.role] || u.role || '') +
+            ' · ' + (u.last_login_at ? ('آخر دخول: ' + esc(fmtDateTime(u.last_login_at))) : 'لسه مادخلش خالص') + '</div>').join('') +
+          '</div>';
       }
       html += '</div></div>';
       out.innerHTML = html;
