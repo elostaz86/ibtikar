@@ -1,6 +1,6 @@
 /* ============================================================
-   شاشات طلب العهدة — طلباتي / المطلوب مني / التحويل والتصفية /
-   التذكير بالتصفية / الإشعارات. بتشتغل جوه شاشة الأقسام (#hmBody).
+   شاشات طلب العهدة — طلباتي / المطلوب مني / التحويل والتسوية /
+   التذكير بالتسوية / الإشعارات. بتشتغل جوه شاشة الأقسام (#hmBody).
    ============================================================ */
 (function () {
   const B = () => window.__IBT || {};
@@ -50,10 +50,10 @@
     p1: 'مستني الموافقة الأولى', p2: 'مستني الموافقة التانية',
     approved: 'معتمد — مستني التحويل من المحاسب',
     transferred: 'اتحوّل — مستني تأكيد استلامك للمبلغ',
-    received: 'استلمت المبلغ — مستني تصفيتك',
-    clearing: 'التصفية اترفعت — مستني تسوية المحاسب',
+    received: 'استلمت المبلغ — مستني تسويتك',
+    clearing: 'التسوية اترفعت — مستني اعتماد المحاسب',
     settled: 'تم التسوية',
-    cleared: 'اتعملت التصفية', returned: 'رجع للتعديل', closed: 'مقفول',
+    cleared: 'تم التسوية', returned: 'رجع للتعديل', closed: 'مقفول',
   };
   const ST_COLOR = {
     p1: '#b26a00', p2: '#b26a00', approved: '#123c78', transferred: '#123c78',
@@ -143,7 +143,7 @@
       ['mine', 'طلباتي', S.list.length],
       ['todo', 'المطلوب مني', S.todo.length],
     ];
-    if (S.accountant) tabs.push(['acc', 'تحويل وتصفية', S.acc.length]);
+    if (S.accountant) tabs.push(['acc', 'تحويل وتسوية', S.acc.length]);
     wrap.innerHTML =
       '<div class="row" style="display:flex;gap:6px;align-items:center;margin-bottom:10px">' +
         '<button class="btn btn-sm btn-ghost" id="cqBack" style="flex:none">‹ الأقسام</button>' +
@@ -184,7 +184,7 @@
     const rows = S.tab === 'mine' ? S.list : (S.tab === 'todo' ? S.todo : S.acc);
     if (!rows.length) {
       box.innerHTML = '<div class="empty" style="padding:26px;text-align:center;color:#6b7789">' +
-        (S.tab === 'mine' ? 'مفيش طلبات لسه — ابدأ بطلب جديد' : (S.tab === 'todo' ? 'مفيش حاجة مستنياك' : 'مفيش عهد مستنية تحويل أو تصفية')) + '</div>';
+        (S.tab === 'mine' ? 'مفيش طلبات لسه — ابدأ بطلب جديد' : (S.tab === 'todo' ? 'مفيش حاجة مستنياك' : 'مفيش عهد مستنية تحويل أو تسوية')) + '</div>';
       return;
     }
     box.innerHTML = rows.map(card).join('');
@@ -224,7 +224,7 @@
     if (S.tab === 'mine' && st === 'transferred') {
       actions.push(['received', 'تم استلام المبلغ', 'pri'], ['notrec', 'لم يتم استلام المبلغ', '']);
     }
-    if (S.tab === 'mine' && st === 'received') actions.push(['clear', 'تصفية العهدة', 'pri']);
+    if (S.tab === 'mine' && st === 'received') actions.push(['clear', 'تسوية العهدة', 'pri']);
     if (S.tab === 'mine' && ['p1', 'p2', 'returned'].includes(st)) actions.push(['edit', 'تعديل', '']);
     if (S.tab === 'mine' && ['p1', 'p2', 'returned', 'approved'].includes(st)) actions.push(['del', 'حذف الطلب', 'danger']);
     if (r.photo_count) actions.push(['photos', 'الصور (' + toArNum(r.photo_count) + ')', 'ghost']);
@@ -492,7 +492,7 @@
     if (!ok) return;
     try {
       await api('/api/cureq/' + encodeURIComponent(r.id) + '/received', { method: 'POST', body: {} });
-      toast('اتأكد الاستلام — اعمل تصفية العهدة دلوقتي');
+      toast('اتأكد الاستلام — اعمل تسوية العهدة دلوقتي');
       beep();
       S.loaded = false; await load();
     } catch (e) { toast((e && e.message) || 'مش قادر أسجل الاستلام'); }
@@ -527,7 +527,7 @@
     } catch (e) { toast((e && e.message) || 'مش قادر'); }
   }
 
-  /* ---------- تحويل وتصفية ---------- */
+  /* ---------- تحويل وتسوية ---------- */
   async function doTransfer(r) {
     if (!confirm('تأكيد إن العهدة اتحولت لصاحبها؟')) return;
     try {
@@ -541,22 +541,29 @@
     const p = r.payload || {};
     const wrap = document.getElementById('cqBody');
     wrap.innerHTML = '<div class="card" style="padding:14px;border:1px solid #dde3ea;border-radius:12px;background:#fff">' +
-      '<h3 style="margin:0 0 8px">تصفية العهدة</h3>' +
+      '<h3 style="margin:0 0 8px">تسوية العهدة</h3>' +
       '<div class="hint" style="font-size:12px;color:#6b7789;margin-bottom:8px">التقسيم على البنود مسموح، والإجمالي لازم يساوي المبلغ المعتمد (' + money(p.approved_total || p.total) + ').</div>' +
       itemsTable(p.items, true) +
       '<div class="field" style="margin:10px 0 8px"><label>ملاحظات</label><input id="cqNotes" value="' + esc(p.notes || '') + '" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>' +
       '<div id="cqMsg" style="color:#b23a3a;font-size:13px;min-height:18px"></div>' +
       '<div style="display:flex;gap:8px"><button class="btn btn-ghost" id="cqCancel" style="flex:1">إلغاء</button>' +
-      '<button class="btn btn-primary" id="cqOk" style="flex:2">حفظ التصفية</button></div></div>';
+      '<button class="btn btn-primary" id="cqOk" style="flex:2">حفظ التسوية</button></div></div>';
     bindTotals();
     document.getElementById('cqCancel').onclick = () => paint();
     document.getElementById('cqOk').onclick = async () => {
       try {
+        const itemsNow = readItems();
+        const totNow = itemsNow.reduce((a, b) => a + (Number(b.amount) || 0), 0);
+        const apprNow = Number(p.approved_total || p.total || 0);
+        if (Math.abs(totNow - apprNow) > 0.009) {
+          document.getElementById('cqMsg').textContent = 'الإجمالي لازم يساوي المبلغ المعتمد (' + money(apprNow) + ') — عدّل البنود الأول';
+          return;
+        }
         const res = await api('/api/cureq/' + encodeURIComponent(r.id) + '/clear', {
           method: 'POST',
           body: { items: readItems(), notes: (document.getElementById('cqNotes').value || '').trim() },
         });
-        toast('اتعملت التصفية — الورقة جاهزة من سجلات التصفية');
+        toast('اتعملت التسوية — الورقة جاهزة من سجلات التسوية');
         beep();
         S.loaded = false; await load();
         if (res && res.record_id && B().openCustodyRecord) B().openCustodyRecord(res.record_id);
@@ -586,7 +593,9 @@
       create: 'عمل الطلب', approve1: 'وافق (أولى)', approve2: 'وافق (تانية)',
       manager_edit_approve: 'عدّل واعتمد كم دير', reject_edit: 'رفض ورجّعه للتعديل',
       reject_close: 'رفض وقفل الطلب', requester_edit: 'عدّل الطلب', transfer: 'عمل التحويل',
-      clear: 'عمل التصفية', reminder_sent: 'اتبعت له تذكير',
+      clear: 'عمل التسوية', reminder_sent: 'اتبعت له تذكير',
+      clear_rejected: 'حاول تسوية بمبلغ مش مطابق — اترفضت', received: 'أكد استلام المبلغ',
+      not_received: 'قال إن المبلغ ماوصلش', settle: 'عمل التسوية', settle_reject: 'رفض التسوية',
     })[a] || a || '';
   }
 
@@ -632,7 +641,7 @@
     };
     const paintT = () => {
       box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">' +
-        '<b>تذكير بتصفية العهدة</b><button class="btn btn-sm btn-ghost" id="rmClose">رجوع</button></div>' +
+        '<b>تذكير بتسوية العهدة</b><button class="btn btn-sm btn-ghost" id="rmClose">رجوع</button></div>' +
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">' +
           [[0, 'الكل'], [3, 'أكتر من ٣ أيام'], [7, '٧ أيام'], [15, '١٥ يوم']].map(([d, label]) =>
             '<button class="chip' + (S.filterDays === d ? ' on' : '') + '" data-days="' + d + '" style="padding:6px 12px;border-radius:16px;border:1px solid #dde3ea;background:' + (S.filterDays === d ? '#16202b' : '#eef1f5') + ';color:' + (S.filterDays === d ? '#fff' : '#3b4855') + '">' + label + '</button>').join('') +
@@ -643,7 +652,7 @@
             '<div style="flex:1"><b>' + esc(t.name || '') + '</b>' +
               '<div style="font-size:12px;color:#5b6b7a">' + t.count + ' عهدة · ' + money(t.total) +
               ' · أقدم تحويل ' + dt(t.oldest) + ' · آخر تذكير ' + (t.last_reminder ? dt(t.last_reminder) : 'مفيش') + '</div></div>' +
-          '</label>').join('') : '<div class="empty" style="padding:18px;text-align:center;color:#6b7789">مفيش حد مستني تصفية في المدة دي</div>') +
+          '</label>').join('') : '<div class="empty" style="padding:18px;text-align:center;color:#6b7789">مفيش حد مستني تسوية في المدة دي</div>') +
         '<div style="display:flex;gap:8px;margin-top:12px">' +
           '<button class="btn btn-soft" id="rmAll" style="flex:1">اختيار الكل</button>' +
           '<button class="btn btn-primary" id="rmSend" style="flex:2">إرسال التذكير</button></div>' +
