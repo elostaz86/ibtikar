@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '104';
+  const APP_VERSION = '107';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -4248,6 +4248,15 @@ const CU_FORM_ITEMS = [
       }
     } catch (e) { /* تجاهل */ }
 
+    /* رفع شغل السيرفيه / التسليم: لازم إذن الموقع، والإحداثيات لو جت تتسجل مع السجل */
+    if (k === 'survey' || k === 'handover') {
+      const g = await ensureGeoForAction();
+      if (!g.ok) { msg.textContent = 'محتاجين إذن الموقع قبل الرفع — اسمح بالموقع وجرب تاني'; btn.disabled = false; return; }
+      payload.geo = g.coords || null;
+      payload.geo_ok = !!g.coords;
+      payload.geo_at = Date.now();
+    }
+
     const editId = state.editId || null;
     if (editId) { try { payload.id = (state.editRec && state.editRec.payload && state.editRec.payload.id) || payload.id; } catch (e) {} }
     /* يوم تايم شيت متسجل قبل كده: بنحدّث نفس السجل بدل ما نعمل نسخة جديدة */
@@ -5961,23 +5970,25 @@ const CU_FORM_ITEMS = [
     if (!gate) return;
     const ns = notifState();
     const gs = await geoState();
-    const need = !permReady(ns) || !permReady(gs);
+    /* البوابة مربوطة بحالة الصلاحية على الجهاز نفسه — مفيش علامة محفوظة قديمة */
+    const needGeo = !permReady(gs);
+    const need = !permReady(ns) || needGeo;
     if (!state.user || !state.token || !need) { gate.classList.add('hidden'); return; }
     const rows = $('#permRows');
     const note = $('#permNote');
     let html = '';
-    if (!permReady(ns)) html += permRowHTML('notif', 'الإشعارات', 'عشان يوصلك إشعار التحرك وطلبات العهدة أول ما تحصل.', ns);
-    if (!permReady(gs)) html += permRowHTML('geo', 'الموقع', 'عشان تسجيل حضورك على الموقع يتسجل صح.', gs);
+    if (!permReady(ns)) html += permRowHTML('notif', 'الإشعارات', 'عشان يوصلك إشعار التحرك وطلبات العهدة أول ما تحصل، حتى والتطبيق مقفول.', ns);
+    if (needGeo) html += permRowHTML('geo', 'الموقع', 'عشان نرفع شغل السيرفيه بإحداثيات الموقع. قبوله مرة واحدة كفاية — وبعد كده بيتطلب بس وقت الرفع.', gs);
     if (rows) rows.innerHTML = html;
     if (note) {
-      if (ns === 'denied' || gs === 'denied') {
+      if (ns === 'denied' || (needGeo && gs === 'denied')) {
         note.innerHTML = '<b>المتصفح مش هيسأل تاني — لازم تفتح الإذن بنفسك:</b><br>' +
           '١) دوس على العلامة 🔒 (أو أيقونة الإعدادات) جنب عنوان اللينك فوق.<br>' +
           '٢) اختار <b>Permissions</b> / «الأذونات».<br>' +
           '٣) <b>Notifications</b> → <b>Allow</b>، و<b>Location</b> → <b>Allow</b>.<br>' +
           '٤) ارجع للتطبيق واضغط <b>«جرب تاني»</b>.';
       } else {
-        note.textContent = 'التطبيق مش هيكمل غير لما الاتنين يتقبلوا. الباسورد والدخول مالهمش علاقة.';
+        note.textContent = 'التطبيق مش هيكمل غير لما الإشعارات والموقع يكونوا مسموحين على الجهاز. لو الإذن مقبول عندك أصلاً مش هنسألك. بعد كده مفيش حجب — الموقع بيتطلب بس وقت رفع السيرفيه أو التسليم. الباسورد والدخول مالهمش علاقة.';
       }
     }
     gate.classList.remove('hidden');
@@ -6001,6 +6012,71 @@ const CU_FORM_ITEMS = [
       };
     });
   }
+
+  /* الموقع بيتطلب وقت رفع الشغل بس — مش حجب على كل التطبيق */
+  function geoSheetHTML(st) {
+    const denied = st === 'denied';
+    return '<div class="picker-box">' +
+      '<h3>محتاجين إذن الموقع</h3>' +
+      '<p class="hint" style="margin:0 4px 12px;font-size:14px">عشان نرفع شغل السيرفيه بإحداثيات الموقع. لو الـGPS نفسه مش جاي، الرفع هيكمل عادي من غير إحداثيات.</p>' +
+      (denied
+        ? '<div class="hint" style="margin:0 4px 12px;font-size:13px"><b>المتصفح مش هيسأل تاني:</b><br>١) دوس على العلامة 🔒 جنب اللينك.<br>٢) Permissions / الأذونات.<br>٣) Location → Allow.<br>٤) ارجع واضغط «جرب تاني».</div>'
+        : '') +
+      '<button class="btn btn-primary btn-wide" id="geoAllowBtn" type="button">' + (denied ? 'جرب تاني' : 'اسمح بالموقع') + '</button>' +
+      '<div style="height:8px"></div>' +
+      '<button class="btn btn-ghost btn-wide" id="geoCancelBtn" type="button">إلغاء</button>' +
+      '</div>';
+  }
+  async function ensureGeoForAction() {
+    const st = await geoState();
+    if (st === 'unsupported') return { ok: true, coords: null };
+    if (st === 'granted') {
+      const c = await geoTryGet();
+      return { ok: true, coords: c };
+    }
+    /* prompt أو denied: لازم المستخدم يدوس بنفسه */
+    const choice = await new Promise((resolve) => {
+      const el = document.createElement('div');
+      el.id = 'geoAsk';
+      el.className = 'picker';
+      el.innerHTML = geoSheetHTML(st);
+      document.body.appendChild(el);
+      const close = (v) => { el.remove(); resolve(v); };
+      const allow = el.querySelector('#geoAllowBtn');
+      const cancel = el.querySelector('#geoCancelBtn');
+      cancel.onclick = () => close('cancel');
+      allow.onclick = async () => {
+        allow.disabled = true;
+        const now = await geoState();
+        if (now === 'denied') { close('denied'); return; }
+        const c = await geoTryGet();
+        const after = await geoState();
+        if (after === 'denied') { close('denied'); return; }
+        close(c ? 'ok' : 'ok');  /* الإذن اتقبل — الإحداثيات ممكن تكون جت أو لأ */
+      };
+    });
+    if (choice === 'cancel') return { ok: false, coords: null };
+    if (choice === 'denied') { toast('الإذن لسه مرفوض — افتح إعدادات الموقع من العلامة 🔒 وبعدين جرب تاني'); return { ok: false, coords: null }; }
+    const c = await geoTryGet();
+    return { ok: true, coords: c };
+  }
+  function geoTryGet() {
+    return new Promise((resolve) => {
+      try {
+        if (!navigator.geolocation) return resolve(null);
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            try { localStorage.setItem(GEO_OK_KEY, '1'); } catch (e) { /* تجاهل */ }
+            const c = pos.coords;
+            resolve({ lat: c.latitude, lon: c.longitude, acc: Math.round(Number(c.accuracy) || 0) });
+          },
+          () => resolve(null),
+          { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+        );
+      } catch (e) { resolve(null); }
+    });
+  }
+
   async function askGeoPermission() {
     if (!navigator.geolocation) { toast('الجهاز أو المتصفح مش بيدعم الموقع'); return; }
     await new Promise((resolve) => {
@@ -7158,6 +7234,7 @@ const CU_FORM_ITEMS = [
   try { window.__checkUpdate = checkUpdate; } catch (e) { /* تجاهل */ }
   try { window.__pkMaybeAsk = pkMaybeAsk; } catch (e) { /* تجاهل */ }
   try { window.__paintPermGate = paintPermGate; } catch (e) { /* تجاهل */ }
+  try { window.__ensureGeo = ensureGeoForAction; } catch (e) { /* تجاهل */ }
   try { window.__pendingVersion = getPendingVersion; } catch (e) { /* تجاهل */ }
   try {
     window.__makeDistImage = async (id) => {
