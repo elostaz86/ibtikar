@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '108';
+  const APP_VERSION = '109';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -4355,6 +4355,8 @@ const CU_FORM_ITEMS = [
         (r.kind === 'survey' ? '<button class="btn btn-ghost btn-wide" id="rcCompare" style="margin-top:8px">⇄ قارن بسيرفي تاني لنفس الموقع</button>' : '') +
         ((r.kind === 'survey' || r.kind === 'handover') && r.can_edit
           ? '<button class="btn btn-soft btn-wide" id="rcEditSurvey" style="margin-top:8px">تعديل البيانات والملاحظات</button>' : '') +
+        (isBossRole() && (r.kind === 'survey' || r.kind === 'handover')
+          ? '<button class="btn btn-soft btn-wide" id="rcAssignTech" style="margin-top:8px">إعادة فتح / تعيين فني</button>' : '') +
         '</div>' + html;
       if (p && p.noteAudio) {
         html += '<div class="sheet"><h3>ملاحظة صوتية</h3>' +
@@ -4407,6 +4409,8 @@ const CU_FORM_ITEMS = [
       if (cmpBtn) cmpBtn.onclick = () => openCompare(id, r);
       const esBtn = $('#rcEditSurvey');
       if (esBtn) esBtn.onclick = () => editSurveyData(r, p);
+      const asBtn = $('#rcAssignTech');
+      if (asBtn) asBtn.onclick = () => assignTechSheet(r);
       const tsEd = $('#tsEditBtn');
       if (tsEd) tsEd.onclick = () => editRecord(id);
       const tsDel = $('#tsDelBtn');
@@ -4928,6 +4932,44 @@ const CU_FORM_ITEMS = [
     paint();
   }
 
+  /* إعادة فتح سجل قديم وتعيين فني تاني عليه — نفس صلاحيات صاحب السجل، وكل حركة بتتسجل باسمه */
+  async function assignTechSheet(r) {
+    let techs = [];
+    try {
+      const d = await api('/api/techs');
+      techs = d.techs || [];
+    } catch (e) { toast('مش قادر أجيب قايمة الفنيين'); return; }
+    const pl = r.payload || {};
+    const assigned = Array.isArray(pl.assigned) ? pl.assigned.map((a) => a && a.id) : [];
+    const avail = techs.filter((t) => t.id !== r.owner_id && assigned.indexOf(t.id) < 0);
+    const el = document.createElement('div');
+    el.className = 'picker';
+    el.innerHTML = '<div class="picker-box" style="max-height:86vh;overflow:auto">' +
+      '<h3>إعادة فتح / تعيين فني</h3>' +
+      '<div class="hint" style="margin:0 4px 10px">الفني اللي هتعيّنه هيبقى له نفس صلاحيات صاحب السجل — يعدّل ويضيف ويحذف، وكل حركة بتتسجل باسمه ووقته في سجل التعديلات.</div>' +
+      (avail.length
+        ? avail.map((t) => '<button class="btn btn-soft btn-wide" data-tech="' + esc(t.id) + '" style="margin-bottom:8px">' + esc(t.name || t.username || '') + '</button>').join('')
+        : '<div class="hint">مفيش فنيين متاحين للتعيين على السجل ده.</div>') +
+      '<button class="btn btn-ghost btn-wide" data-cancel="1">إلغاء</button>' +
+      '</div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', async (ev) => {
+      if (ev.target === el || (ev.target.closest && ev.target.closest('[data-cancel]'))) { el.remove(); return; }
+      const b = ev.target.closest('[data-tech]');
+      if (!b) return;
+      b.disabled = true;
+      try {
+        await api('/api/records/' + encodeURIComponent(r.id) + '/assign', { method: 'POST', body: { user_id: b.getAttribute('data-tech') } });
+        toast('الفني اتعيّن على السجل');
+        el.remove();
+        openRecord(r.id);
+      } catch (e) {
+        toast((e && e.message) || 'مش قادر أعيّن الفني');
+        b.disabled = false;
+      }
+    });
+  }
+
   /* تعديل بيانات السيرفي والملاحظات من غير ما الصور أو باقي الحقول تتأثر */
   function editSurveyData(r, p) {
     const src = p || {};
@@ -5003,6 +5045,12 @@ const CU_FORM_ITEMS = [
         }).join('') + '</div></div>';
     }
     if (p.photos_omitted) out += '<div class="sheet"><h3>الصور</h3><div class="hint">' + p.photos_omitted + ' صورة موجودة في النسخة الأصلية على التليفون، واتسابت بره النسخة السحابية عشان الحجم.</div></div>';
+    const asg = Array.isArray(p.assigned) ? p.assigned : [];
+    out += '<div class="sheet"><h3>الفنيين على السجل</h3>' +
+      '<div class="kv"><span class="k">الفني الأصلي</span><span class="v">' + esc(p.tech_name || (r && r.by_name) || '—') + '</span></div>' +
+      asg.map((a) => '<div class="kv"><span class="k">اتعيّن بعد كده</span><span class="v">' + esc((a && a.name) || '') +
+        (a && a.at ? ' · ' + esc(fmtStamp(a.at)) : '') + (a && a.by_name ? ' · بواسطة ' + esc(a.by_name) : '') + '</span></div>').join('') +
+      '</div>';
     return out;
   }
 
@@ -5382,6 +5430,7 @@ const CU_FORM_ITEMS = [
     cureq_create: 'عمل طلب عهدة', cureq_approve1: 'الموافقة الأولى', cureq_approve2: 'الموافقة التانية',
     cureq_reject: 'رفض الطلب', cureq_edit: 'عدّل الطلب', cureq_transfer: 'حوّل المبلغ',
     cureq_clear: 'عمل التصفية', cureq_delete: 'مسح الطلب',
+    record_assign: 'اتعيّن فني على السجل',
   };
   const HIST_FIELD = {
     title: 'العنوان', date: 'التاريخ', ref: 'المرجع', site: 'الموقع', ibt: 'IBT', notes: 'الملاحظات',
