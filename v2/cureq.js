@@ -172,10 +172,14 @@
     if (!d) {
       try { d = await api('/api/cureq/summary'); S.summary = d; } catch (e) { return; }
     }
-    const cell = (label, val, color) => '<div style="flex:1;padding:9px;border:1px solid #dde3ea;border-radius:12px;background:#fff;text-align:center">' +
+    const cell = (label, box2, color) => '<div style="flex:1;padding:9px;border:1px solid #dde3ea;border-radius:12px;background:#fff;text-align:center">' +
       '<div style="font-size:11px;color:#6b7789;font-weight:800">' + esc(label) + '</div>' +
-      '<div style="font-size:15px;font-weight:900;color:' + color + ';margin-top:2px">' + money(val) + '</div></div>';
-    box.innerHTML = cell('طلب معلق', d.pending, '#b26a00') + cell('مديونية لم يتم تسويتها', d.debt, '#b23a3a') + cell('تم تسويته', d.settled, '#0f9d4f');
+      '<div style="font-size:16px;font-weight:900;color:' + color + ';margin-top:2px">' + money((box2 || {}).amount || 0) + '</div>' +
+      '<div style="font-size:10px;color:#93a0ad;margin-top:1px">' + toArNum((box2 || {}).count || 0) + ' طلب</div></div>';
+    const accMode = d.mode === 'accountant';
+    box.innerHTML = (accMode
+      ? cell('طلبات معلقة', d.pending, '#b26a00') + cell('عهد لم يتم تسويتها', d.debt, '#b23a3a') + cell('عهد تم تسويتها', d.settled, '#0f9d4f')
+      : cell('طلب معلق', d.pending, '#b26a00') + cell('مديونية لم يتم تسويتها', d.debt, '#b23a3a') + cell('تم تسويته', d.settled, '#0f9d4f'));
   }
 
   function paintTab() {
