@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '119';
+  const APP_VERSION = '120';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -5170,7 +5170,99 @@ const CU_FORM_ITEMS = [
     if (!(state.user && state.user.role === 'admin') && state.adminTab !== 'users') state.adminTab = 'users';
     if (state.adminTab === 'users') return renderUsers(box);
     if (state.adminTab === 'perms') return renderPerms(box);
+    if (state.adminTab === 'usage') return renderUsage(box);
     return renderImport(box);
+  }
+
+  /* ===== الاستخدام (مسؤول النظام بس) — زرار بيفتحه وقت ما يحب ===== */
+  function fmtMinAr(m) {
+    const n = Math.max(0, Math.round(Number(m) || 0));
+    if (n < 60) return toAr(n) + ' د';
+    const h = Math.floor(n / 60);
+    const r = n % 60;
+    return toAr(h) + ' س' + (r ? ' ' + toAr(r) + ' د' : '');
+  }
+  function fmtClock(ms) {
+    const d = new Date(Number(ms) || 0);
+    if (!Number(ms) || isNaN(d.getTime())) return '—';
+    const h24 = d.getHours();
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return toAr(h12) + ':' + toAr(String(d.getMinutes()).padStart(2, '0')) + (h24 < 12 ? ' ص' : ' م');
+  }
+  function fmtDayAr(day) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || ''));
+    if (!m) return String(day || '—');
+    return toAr(m[3]) + ' ' + (MONTHS_AR[Number(m[2]) - 1] || m[2]);
+  }
+  async function renderUsage(box) {
+    if (!state.usageFrom) {
+      const iso = (d) => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+      state.usageFrom = iso(new Date(Date.now() - 13 * 86400000));
+      state.usageTo = iso(new Date());
+    }
+    box.innerHTML = '<div class="sec"><h2>الاستخدام</h2><div class="sheet">' +
+      '<div class="row" style="gap:8px">' +
+      '<div class="field" style="flex:1;margin:0"><label>من</label>' + dateInputHTML('usFrom', state.usageFrom, inpStyle) + '</div>' +
+      '<div class="field" style="flex:1;margin:0"><label>لـ</label>' + dateInputHTML('usTo', state.usageTo, inpStyle) + '</div>' +
+      '</div>' +
+      '<div style="height:10px"></div>' +
+      '<button class="btn btn-primary" id="usGo">اعرض</button>' +
+      '<p class="hint" style="margin-top:8px">الدقايق دي نشاط فعلي (بخانات ٥ دقايق): الوقت اللي التطبيق كان مفتوح فيه وبيكلم السيرفر — مش طول اليوم.</p>' +
+      '</div><div id="usOut"><div class="empty">بيحمّل…</div></div></div>';
+    bindDateFields(box);
+    const go = async () => {
+      const from = dateVal('#usFrom') || state.usageFrom;
+      const to = dateVal('#usTo') || state.usageTo;
+      state.usageFrom = from;
+      state.usageTo = to;
+      const out = $('#usOut');
+      out.innerHTML = '<div class="empty">بيحمّل…</div>';
+      let d = null;
+      try {
+        d = await api('/api/usage?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to));
+      } catch (e) {
+        out.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
+        return;
+      }
+      const rows = (d && d.rows) || [];
+      const totals = (d && d.totals) || [];
+      const users = (d && d.users) || [];
+      const byId = {};
+      users.forEach((u) => { byId[u.id] = u; });
+      const tmap = {};
+      totals.forEach((t) => { tmap[t.user_id] = t; });
+      const dayMap = {};
+      rows.forEach((r) => { (dayMap[r.user_id] = dayMap[r.user_id] || []).push(r); });
+      const list = users.slice().sort((a, b) => Number((tmap[b.id] || {}).active_min || 0) - Number((tmap[a.id] || {}).active_min || 0));
+      const totalAll = totals.reduce((a, t) => a + Number(t.active_min || 0), 0);
+      let html = '<div class="sec"><h2>من ' + esc(fmtDayAr(from)) + ' لـ ' + esc(fmtDayAr(to)) + '</h2>' +
+        '<div class="hint" style="margin-bottom:8px">إجمالي نشاط كل الحسابات: ' + esc(fmtMinAr(totalAll)) + '</div>' +
+        '<div class="sheet" style="padding:4px 12px">';
+      if (!rows.length) {
+        html += '<div class="empty">مفيش نشاط مسجل في الفترة دي.</div>';
+      } else {
+        list.forEach((u) => {
+          const t = tmap[u.id];
+          const days = (dayMap[u.id] || []).slice().sort((a, b) => String(b.day).localeCompare(String(a.day)));
+          if (!t && !days.length) return;
+          html += '<div style="padding:10px 0;border-bottom:1px solid #eef0f3">' +
+            '<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">' +
+            '<b>' + esc(u.name || u.username || '—') + '</b>' +
+            '<b style="color:#0b6b3a">' + esc(fmtMinAr((t || {}).active_min || 0)) + '</b></div>' +
+            '<div class="hint" style="font-size:12.5px">' + esc(ROLE_LABEL[u.role] || u.role || '') +
+            ' · ' + toAr(Number((t || {}).days || 0)) + ' يوم · ' + toAr(Number((t || {}).sessions || 0)) + ' جلسة' +
+            ' · آخر نشاط: ' + esc(fmtDateTime((t || {}).last_seen || 0)) + '</div>' +
+            days.map((r) => '<div class="hint" style="font-size:12.5px;opacity:.85">' +
+              esc(fmtDayAr(r.day)) + ' · من ' + esc(fmtClock(r.first_seen)) + ' لـ ' + esc(fmtClock(r.last_seen)) +
+              ' · ' + esc(fmtMinAr(r.active_min)) + ' · ' + toAr(Number(r.sessions || 0)) + ' جلسة</div>').join('') +
+            '</div>';
+        });
+      }
+      html += '</div></div>';
+      out.innerHTML = html;
+    };
+    $('#usGo').onclick = go;
+    go();
   }
 
   async function renderUsers(box) {
