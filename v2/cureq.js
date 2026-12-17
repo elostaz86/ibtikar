@@ -37,7 +37,7 @@
     });
   }
 
-  let S = { tab: 'mine', list: [], todo: [], acc: [], approvers: [], accountant: false, loaded: false, filterDays: 0, targets: [], picked: {}, newPhotos: [], clearFiles: [], summary: null };
+  let S = { tab: 'mine', list: [], todo: [], acc: [], approvers: [], accountant: false, loaded: false, filterDays: 0, targets: [], picked: {}, newPhotos: [], clearFiles: [], receipts: [], summary: null };
 
   function api(path, opts) {
     const f = B().api;
@@ -210,6 +210,7 @@
       else if (act === 'settlerej') doSettle(req, false);
       else if (act === 'photos') showPhotos(req);
       else if (act === 'clfiles') showClearanceFiles(req);
+      else if (act === 'receipt') showReceipt(req);
     });
   }
 
@@ -234,6 +235,7 @@
     if (S.tab === 'mine' && ['p1', 'p2', 'returned', 'approved'].includes(st)) actions.push(['del', 'حذف الطلب', 'danger']);
     if (r.photo_count) actions.push(['photos', 'الصور (' + toArNum(r.photo_count) + ')', 'ghost']);
     if (p.clearance && p.clearance.files) actions.push(['clfiles', 'مرفقات التسوية (' + toArNum(p.clearance.files) + ')', 'ghost']);
+    if (r.receipt_count) actions.push(['receipt', 'إيصال التحويل (' + toArNum(r.receipt_count) + ')', 'ghost']);
     actions.push(['log', 'السجل', 'ghost']);
     return '<div class="card" style="padding:12px;margin-bottom:10px;border:1px solid #dde3ea;border-radius:12px;background:#fff">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
@@ -306,6 +308,7 @@
     const wrap = document.getElementById('cqBody');
     wrap.innerHTML = '<div class="card" style="padding:14px;border:1px solid #dde3ea;border-radius:12px;background:#fff">' +
       '<h3 style="margin:0 0 10px">طلب عهدة جديد</h3>' +
+      '<div id="cqWarn" class="hidden" style="margin:0 0 10px;padding:9px;border:1px solid #f3d19e;background:#fffaeb;color:#8a5a00;border-radius:10px;font-size:12px;font-weight:700"></div>' +
       '<div class="field" style="margin-bottom:8px"><label>الموقع</label><input id="cqSite" placeholder="رقم الموقع" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>' +
       '<div class="field" style="margin-bottom:8px"><label>IBT-Code</label><input id="cqIbt" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>' +
       '<div class="field" style="margin-bottom:8px"><label>التاريخ</label><input id="cqDate" type="date" value="' + todayISO() + '" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>' +
@@ -339,6 +342,18 @@
       paintNewPhotos();
     };
     document.getElementById('cqCancel').onclick = () => { S.tab = 'mine'; paint(); };
+    /* تنبيه (مش منع): لو عنده عهدة قديمة لسه ما اتسوّتش */
+    (async () => {
+      try {
+        const d = await api('/api/cureq/list?scope=mine');
+        const open = (d.requests || []).filter((x) => x.status === 'received' || x.status === 'clearing');
+        const box = document.getElementById('cqWarn');
+        if (!open.length || !box) return;
+        const tot = open.reduce((a, b) => a + (Number((b.payload || {}).approved_total || (b.payload || {}).total) || 0), 0);
+        box.innerHTML = '⚠️ عندك ' + toArNum(open.length) + ' عهدة لسه ما اتسوّتش بمبلغ ' + money(tot) + ' — كمّل تسويتها من «طلباتي». (ده تنبيه بس، تقدر تكمّل الطلب عادي)';
+        box.classList.remove('hidden');
+      } catch (e) { /* التنبيه مش أساسي */ }
+    })();
     document.getElementById('cqSave').onclick = async () => {
       const msg = document.getElementById('cqMsg');
       const items = readItems();
@@ -574,13 +589,69 @@
   }
 
   /* ---------- تحويل وتسوية ---------- */
-  async function doTransfer(r) {
-    if (!confirm('تأكيد إن العهدة اتحولت لصاحبها؟')) return;
+  function doTransfer(r) {
+    const el = document.createElement('div');
+    el.className = 'picker';
+    el.innerHTML = '<div class="picker-box" style="max-height:88vh;overflow:auto"><h3>تم التحويل</h3>' +
+      '<div class="hint" style="margin:0 4px 10px">أكد إن مبلغ العهدة اتحول لصاحبها. تقدر ترفع صورة إيصال التحويل (اختياري) كإثبات.</div>' +
+      '<input type="file" id="cqRcInput" accept="image/*" capture="environment" multiple style="display:none">' +
+      '<button class="btn btn-soft btn-wide" id="cqRcAdd" type="button">📷 إضافة صورة الإيصال</button>' +
+      '<div id="cqRcList" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"></div>' +
+      '<button class="btn btn-primary btn-wide" id="cqRcOk" type="button" style="margin-top:10px">تأكيد التحويل</button>' +
+      '<div style="height:8px"></div><button class="btn btn-ghost btn-wide" data-cancel="1" type="button">إلغاء</button></div>';
+    document.body.appendChild(el);
+    S.receipts = [];
+    const paintRc = () => {
+      const box = el.querySelector('#cqRcList');
+      box.innerHTML = (S.receipts || []).map((src, i) =>
+        '<div style="position:relative"><img src="' + esc(src) + '" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid #dde3ea">' +
+        '<button data-rmrc="' + i + '" type="button" style="position:absolute;top:-6px;inset-inline-end:-6px;border:0;background:#c0392b;color:#fff;border-radius:50%;width:20px;height:20px;font-size:12px;cursor:pointer">×</button></div>').join('');
+      box.querySelectorAll('[data-rmrc]').forEach((b) => b.onclick = () => { S.receipts.splice(Number(b.getAttribute('data-rmrc')), 1); paintRc(); });
+    };
+    paintRc();
+    el.querySelector('#cqRcAdd').onclick = () => el.querySelector('#cqRcInput').click();
+    el.querySelector('#cqRcInput').onchange = async (ev) => {
+      const files = Array.prototype.slice.call(ev.target.files || []);
+      ev.target.value = '';
+      for (const f of files) {
+        if (S.receipts.length >= 2) { toast('أقصى عدد صورتين'); break; }
+        try { S.receipts.push(await compressImage(f, 1280, 0.7)); } catch (e) { toast('صورة مش مقروءة'); }
+      }
+      paintRc();
+    };
+    el.addEventListener('click', (ev) => {
+      if (ev.target === el || (ev.target.closest && ev.target.closest('[data-cancel]'))) el.remove();
+    });
+    el.querySelector('#cqRcOk').onclick = async () => {
+      const btn = el.querySelector('#cqRcOk');
+      btn.disabled = true;
+      try {
+        await api('/api/cureq/' + encodeURIComponent(r.id) + '/transfer', { method: 'POST', body: { photos: (S.receipts || []).slice(0, 2) } });
+        toast('تم التحويل');
+        el.remove();
+        S.loaded = false; await load();
+      } catch (e) { toast((e && e.message) || 'مش قادر'); btn.disabled = false; }
+    };
+  }
+
+  /* إيصال التحويل */
+  async function showReceipt(r) {
     try {
-      await api('/api/cureq/' + encodeURIComponent(r.id) + '/transfer', { method: 'POST', body: {} });
-      toast('تم التحويل');
-      S.loaded = false; await load();
-    } catch (e) { toast(e.message || 'مش قادر'); }
+      const d = await api('/api/cureq/' + encodeURIComponent(r.id));
+      const photos = ((d.request || {}).payload || {}).transfer_receipt || [];
+      if (!photos.length) { toast('مفيش إيصال تحويل على الطلب ده'); return; }
+      const el = document.createElement('div');
+      el.className = 'picker';
+      el.style.alignItems = 'flex-start';
+      el.innerHTML = '<div class="picker-box" style="max-height:88vh;overflow:auto"><h3>إيصال التحويل</h3>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px">' +
+        photos.map((src) => '<img src="' + esc(src) + '" alt="" style="width:46%;border-radius:10px;border:1px solid #dde3ea">').join('') +
+        '</div><button class="btn btn-ghost btn-wide" data-close="1" style="margin-top:10px">إغلاق</button></div>';
+      document.body.appendChild(el);
+      el.addEventListener('click', (ev) => {
+        if (ev.target === el || (ev.target.closest && ev.target.closest('[data-close]'))) el.remove();
+      });
+    } catch (e) { toast((e && e.message) || 'مش قادر أجيب الإيصال'); }
   }
 
   function clearSheet(r) {
