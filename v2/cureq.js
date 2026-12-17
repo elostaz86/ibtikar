@@ -11,8 +11,33 @@
     try { return new Date(Number(ts)).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return '—'; }
   };
   const todayISO = () => new Date().toISOString().slice(0, 10);
+  const toArNum = (n) => String(Number(n) || 0).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[+d]);
+  /* ضغط الصور قبل الرفع — نفس فكرة صور السيرفي */
+  function compressImage(file, maxSide, quality) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const sc = Math.min(1, (maxSide || 1280) / Math.max(img.width || 1, img.height || 1));
+            const w = Math.max(1, Math.round((img.width || 1) * sc));
+            const h = Math.max(1, Math.round((img.height || 1) * sc));
+            const cv = document.createElement('canvas');
+            cv.width = w; cv.height = h;
+            cv.getContext('2d').drawImage(img, 0, 0, w, h);
+            resolve(cv.toDataURL('image/jpeg', quality || 0.7));
+          } catch (e) { reject(e); }
+        };
+        img.onerror = () => reject(new Error('صورة مش مقروءة'));
+        img.src = String(fr.result);
+      };
+      fr.onerror = () => reject(new Error('مش قادر أقرا الصورة'));
+      fr.readAsDataURL(file);
+    });
+  }
 
-  let S = { tab: 'mine', list: [], todo: [], acc: [], approvers: [], accountant: false, loaded: false, filterDays: 0, targets: [], picked: {} };
+  let S = { tab: 'mine', list: [], todo: [], acc: [], approvers: [], accountant: false, loaded: false, filterDays: 0, targets: [], picked: {}, newPhotos: [], summary: null };
 
   function api(path, opts) {
     const f = B().api;
@@ -23,11 +48,16 @@
 
   const ST_LABEL = {
     p1: 'مستني الموافقة الأولى', p2: 'مستني الموافقة التانية',
-    approved: 'معتمد — مستني المحاسب', transferred: 'تم التحويل — مستني التصفية',
+    approved: 'معتمد — مستني التحويل من المحاسب',
+    transferred: 'اتحوّل — مستني تأكيد استلامك للمبلغ',
+    received: 'استلمت المبلغ — مستني تصفيتك',
+    clearing: 'التصفية اترفعت — مستني تسوية المحاسب',
+    settled: 'تم التسوية',
     cleared: 'اتعملت التصفية', returned: 'رجع للتعديل', closed: 'مقفول',
   };
   const ST_COLOR = {
     p1: '#b26a00', p2: '#b26a00', approved: '#123c78', transferred: '#123c78',
+    received: '#b26a00', clearing: '#b26a00', settled: '#0f9d4f',
     cleared: '#0f9d4f', returned: '#b23a3a', closed: '#6b7789',
   };
 
@@ -90,9 +120,10 @@
     S.list = mine.requests || [];
     S.todo = todo.requests || [];
     S.accountant = !!todo.accountant;
-    S.acc = S.todo.filter((r) => r.status === 'approved' || r.status === 'transferred');
+    S.acc = S.todo.filter((r) => r.status === 'approved' || r.status === 'transferred' || r.status === 'clearing');
     S.approvers = appr.approvers || [];
     S.loaded = true;
+    S.summary = null;
     paint();
   }
 
@@ -123,13 +154,28 @@
           '<button class="tab' + (S.tab === k ? ' on' : '') + '" data-cqtab="' + k + '">' + esc(label) + (n ? ' (' + n + ')' : '') + '</button>'
         ).join('') +
       '</div>' +
+      '<div id="cqSum" style="display:flex;gap:6px;margin-bottom:10px"></div>' +
       '<button class="btn btn-primary btn-wide" id="cqNew" style="margin-bottom:12px">+ طلب عهدة جديد</button>' +
       '<div id="cqBody"></div>';
+    paintSummary();
     document.getElementById('cqBack').onclick = () => { const b = B(); if (b.goHome) b.goHome(); };
     document.getElementById('cqBell').onclick = openNotifs;
     document.getElementById('cqNew').onclick = newForm;
     wrap.querySelectorAll('[data-cqtab]').forEach((b) => b.onclick = () => { S.tab = b.getAttribute('data-cqtab'); paint(); });
     paintTab();
+  }
+
+  async function paintSummary() {
+    const box = document.getElementById('cqSum');
+    if (!box) return;
+    let d = S.summary;
+    if (!d) {
+      try { d = await api('/api/cureq/summary'); S.summary = d; } catch (e) { return; }
+    }
+    const cell = (label, val, color) => '<div style="flex:1;padding:9px;border:1px solid #dde3ea;border-radius:12px;background:#fff;text-align:center">' +
+      '<div style="font-size:11px;color:#6b7789;font-weight:800">' + esc(label) + '</div>' +
+      '<div style="font-size:15px;font-weight:900;color:' + color + ';margin-top:2px">' + money(val) + '</div></div>';
+    box.innerHTML = cell('طلب معلق', d.pending, '#b26a00') + cell('مديونية لم يتم تسويتها', d.debt, '#b23a3a') + cell('تم تسويته', d.settled, '#0f9d4f');
   }
 
   function paintTab() {
@@ -154,6 +200,11 @@
       else if (act === 'clear') clearSheet(req);
       else if (act === 'log') logSheet(req);
       else if (act === 'del') deleteRequest(req);
+      else if (act === 'received') doReceived(req);
+      else if (act === 'notrec') doNotReceived(req);
+      else if (act === 'settle') doSettle(req, true);
+      else if (act === 'settlerej') doSettle(req, false);
+      else if (act === 'photos') showPhotos(req);
     });
   }
 
@@ -167,11 +218,16 @@
     const actions = [];
     if (S.tab === 'todo') {
       if (st === 'p1' || st === 'p2') { actions.push(['approve', 'موافقة', 'pri'], ['reject', 'رفض', '']); }
-      if (st === 'approved' && S.accountant) actions.push(['transfer', 'تم التحويل', 'pri'], ['clear', 'تصفية', '']);
-      if (st === 'transferred' && S.accountant) actions.push(['clear', 'تصفية', 'pri']);
+      if (st === 'approved' && S.accountant) actions.push(['transfer', 'تم التحويل', 'pri']);
+      if (st === 'clearing' && S.accountant) actions.push(['settle', 'تم التسوية', 'pri'], ['settlerej', 'لم يتم التسوية', '']);
     }
+    if (S.tab === 'mine' && st === 'transferred') {
+      actions.push(['received', 'تم استلام المبلغ', 'pri'], ['notrec', 'لم يتم استلام المبلغ', '']);
+    }
+    if (S.tab === 'mine' && st === 'received') actions.push(['clear', 'تصفية العهدة', 'pri']);
     if (S.tab === 'mine' && ['p1', 'p2', 'returned'].includes(st)) actions.push(['edit', 'تعديل', '']);
     if (S.tab === 'mine' && ['p1', 'p2', 'returned', 'approved'].includes(st)) actions.push(['del', 'حذف الطلب', 'danger']);
+    if (r.photo_count) actions.push(['photos', 'الصور (' + toArNum(r.photo_count) + ')', 'ghost']);
     actions.push(['log', 'السجل', 'ghost']);
     return '<div class="card" style="padding:12px;margin-bottom:10px;border:1px solid #dde3ea;border-radius:12px;background:#fff">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
@@ -181,6 +237,8 @@
       '<div style="font-size:13px;color:#5b6b7a;margin-top:4px">' + esc(r.owner_name || '') + ' · ' + esc(r.date || '') +
         ' · <b>' + money(p.approved_total || p.total) + '</b></div>' +
       (who ? '<div style="font-size:12px;color:#6b7789;margin-top:3px">' + esc(who) + '</div>' : '') +
+      (p.settle_reject && p.settle_reject.note ? '<div style="font-size:12px;color:#b23a3a;margin-top:3px">رجعت من المحاسب: ' + esc(p.settle_reject.note) + '</div>' : '') +
+      (p.not_received ? '<div style="font-size:12px;color:#b26a00;margin-top:3px">الطالب قال إن المبلغ ماوصلش' + (p.not_received.note ? ': ' + esc(p.not_received.note) : '') + '</div>' : '') +
       '<div style="display:flex;gap:6px;margin-top:9px;flex-wrap:wrap">' +
         actions.map(([a, label, cls]) =>
           '<button class="btn btn-sm ' + (cls === 'pri' ? 'btn-primary' : (cls === 'ghost' ? 'btn-ghost' : (cls === 'danger' ? 'btn-soft' : 'btn-soft'))) + '"' +
@@ -250,11 +308,30 @@
         S.approvers.map((u) => '<option value="' + esc(u.id) + '">' + esc(u.name) + ' — ' + (u.role === 'manager' ? 'مدير' : 'كوردينيتور') + '</option>').join('') +
       '</select><div class="hint" style="font-size:12px;color:#6b7789">الموافق التاني هو اللي بيختاره بعد ما يوافق.</div></div>' +
       '<div style="margin:10px 0 6px;font-weight:800">البنود</div>' + itemsTable(null, true) +
+      '<div style="margin:12px 0 6px;font-weight:800">صور أو مستندات <span class="hint" style="font-weight:400;font-size:12px">(اختياري)</span></div>' +
+      '<input type="file" id="cqPhotoInput" accept="image/*" capture="environment" multiple style="display:none">' +
+      '<button class="btn btn-soft btn-wide" id="cqAddPhoto" type="button">📷 إضافة صورة</button>' +
+      '<div id="cqPhotoList" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"></div>' +
       '<div class="field" style="margin:10px 0 8px"><label>ملاحظات</label><input id="cqNotes" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>' +
       '<div id="cqMsg" style="color:#b23a3a;font-size:13px;min-height:18px"></div>' +
       '<div style="display:flex;gap:8px"><button class="btn btn-ghost" id="cqCancel" style="flex:1">إلغاء</button>' +
       '<button class="btn btn-primary" id="cqSave" style="flex:2">إرسال الطلب</button></div></div>';
     bindTotals();
+    S.newPhotos = [];
+    paintNewPhotos();
+    document.getElementById('cqAddPhoto').onclick = () => document.getElementById('cqPhotoInput').click();
+    document.getElementById('cqPhotoInput').onchange = async (ev) => {
+      const files = Array.prototype.slice.call(ev.target.files || []);
+      ev.target.value = '';
+      for (const f of files) {
+        if (S.newPhotos.length >= 8) { toast('الحد الأقصى ٨ صور'); break; }
+        try {
+          const data = await compressImage(f, 1280, 0.7);
+          S.newPhotos.push(data);
+        } catch (e) { toast('صورة مش مقروءة'); }
+      }
+      paintNewPhotos();
+    };
     document.getElementById('cqCancel').onclick = () => { S.tab = 'mine'; paint(); };
     document.getElementById('cqSave').onclick = async () => {
       const msg = document.getElementById('cqMsg');
@@ -266,6 +343,7 @@
         notes: (document.getElementById('cqNotes').value || '').trim(),
         a1: document.getElementById('cqA1').value,
         items,
+        photos: (S.newPhotos || []).slice(0, 8),
       };
       if (!body.a1) { msg.textContent = 'اختار الموافق الأول'; return; }
       if (!items.some((i) => i.amount) && !body.site) { msg.textContent = 'اكتب مبلغ أو رقم موقع'; return; }
@@ -373,6 +451,80 @@
         S.loaded = false; await load();
       } catch (e) { document.getElementById('cqMsg').textContent = e.message || 'مش قادر'; }
     };
+  }
+
+  /* ---------- معاينة صور الطلب الجديد ---------- */
+  function paintNewPhotos() {
+    const box = document.getElementById('cqPhotoList');
+    if (!box) return;
+    box.innerHTML = (S.newPhotos || []).map((src, i) =>
+      '<div style="position:relative"><img src="' + esc(src) + '" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid #dde3ea">' +
+      '<button data-rmphoto="' + i + '" type="button" style="position:absolute;top:-6px;inset-inline-end:-6px;border:0;background:#c0392b;color:#fff;border-radius:50%;width:20px;height:20px;font-size:12px;cursor:pointer">×</button></div>').join('');
+    box.querySelectorAll('[data-rmphoto]').forEach((b) => {
+      b.onclick = () => { S.newPhotos.splice(Number(b.getAttribute('data-rmphoto')), 1); paintNewPhotos(); };
+    });
+  }
+
+  /* ---------- صور الطلب بعد الرفع ---------- */
+  async function showPhotos(r) {
+    try {
+      const d = await api('/api/cureq/' + encodeURIComponent(r.id));
+      const photos = ((d && d.request && d.request.payload && d.request.payload.photos) || []);
+      if (!photos.length) { toast('الطلب ده مفيهوش صور'); return; }
+      const el = document.createElement('div');
+      el.className = 'picker';
+      el.style.alignItems = 'flex-start';
+      el.innerHTML = '<div class="picker-box" style="max-height:88vh;overflow:auto"><h3>صور الطلب</h3>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px">' +
+        photos.map((src) => '<img src="' + esc(src) + '" alt="" style="width:46%;border-radius:10px;border:1px solid #dde3ea">').join('') +
+        '</div><button class="btn btn-ghost btn-wide" data-close="1" style="margin-top:10px">إغلاق</button></div>';
+      document.body.appendChild(el);
+      el.addEventListener('click', (ev) => {
+        if (ev.target === el || (ev.target.closest && ev.target.closest('[data-close]'))) el.remove();
+      });
+    } catch (e) { toast((e && e.message) || 'مش قادر أجيب الصور'); }
+  }
+
+  /* ---------- تأكيد الاستلام / عدم الاستلام ---------- */
+  async function doReceived(r) {
+    let ok = false;
+    try { ok = window.confirm('تأكيد إنك استلمت مبلغ العهدة؟'); } catch (e) { ok = true; }
+    if (!ok) return;
+    try {
+      await api('/api/cureq/' + encodeURIComponent(r.id) + '/received', { method: 'POST', body: {} });
+      toast('اتأكد الاستلام — اعمل تصفية العهدة دلوقتي');
+      beep();
+      S.loaded = false; await load();
+    } catch (e) { toast((e && e.message) || 'مش قادر أسجل الاستلام'); }
+  }
+
+  async function doNotReceived(r) {
+    let note = '';
+    try { note = window.prompt('المبلغ ماوصلش — اكتب ملاحظة (اختياري)', '') || ''; } catch (e) { note = ''; }
+    try {
+      await api('/api/cureq/' + encodeURIComponent(r.id) + '/not-received', { method: 'POST', body: { note } });
+      toast('اتبعت تنبيه للمحاسب إن المبلغ ماوصلش');
+      S.loaded = false; await load();
+    } catch (e) { toast((e && e.message) || 'مش قادر أسجل'); }
+  }
+
+  /* ---------- تسوية المحاسب ---------- */
+  async function doSettle(r, ok) {
+    let note = '';
+    if (ok) {
+      let c = false;
+      try { c = window.confirm('تأكيد تسوية العهدة؟'); } catch (e) { c = true; }
+      if (!c) return;
+    } else {
+      try { note = window.prompt('سبب عدم التسوية (إجباري)', '') || ''; } catch (e) { note = ''; }
+      if (!String(note).trim()) { toast('لازم تكتب السبب'); return; }
+    }
+    try {
+      await api('/api/cureq/' + encodeURIComponent(r.id) + '/settle', { method: 'POST', body: { ok: !!ok, note } });
+      toast(ok ? 'تم التسوية' : 'رجعت للطالب بسبب');
+      if (ok) beep();
+      S.loaded = false; await load();
+    } catch (e) { toast((e && e.message) || 'مش قادر'); }
   }
 
   /* ---------- تحويل وتصفية ---------- */
