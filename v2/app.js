@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '107';
+  const APP_VERSION = '108';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -743,7 +743,9 @@
     visibleKinds().forEach((k) => out.push({ kind: k, scope: 'mine', label: KIND_LABEL[k] }));
     /* تاب منفصلة لسجلات الآخرين — بس في الأقسام اللي الحساب ليه صلاحية عليها */
     if (state.user && state.user.role === 'coordinator') {
-      (state.grants || []).forEach((k) => {
+      /* السيرفيه مفتوح لكل الكوردينيتورز، والباقي بصلاحية القسم */
+      const kinds = Array.from(new Set((state.grants || []).concat(['survey'])));
+      kinds.forEach((k) => {
         if (KIND_LABEL[k] && k !== 'distribution') out.push({ kind: k, scope: 'others', label: (KIND_LABEL[k] || k) + ' — الآخرون' });
       });
     }
@@ -4351,12 +4353,29 @@ const CU_FORM_ITEMS = [
         '</button>') +
         (r.kind === 'survey' ? '<button class="btn btn-soft btn-wide" id="rcDownload" style="margin-top:8px">تحميل (تقرير PDF + الصور)</button>' : '') +
         (r.kind === 'survey' ? '<button class="btn btn-ghost btn-wide" id="rcCompare" style="margin-top:8px">⇄ قارن بسيرفي تاني لنفس الموقع</button>' : '') +
+        ((r.kind === 'survey' || r.kind === 'handover') && r.can_edit
+          ? '<button class="btn btn-soft btn-wide" id="rcEditSurvey" style="margin-top:8px">تعديل البيانات والملاحظات</button>' : '') +
         '</div>' + html;
       if (p && p.noteAudio) {
         html += '<div class="sheet"><h3>ملاحظة صوتية</h3>' +
           '<audio controls preload="metadata" style="width:100%" src="' + String(p.noteAudio) + '"></audio></div>';
       }
+      html += '<div class="sheet" id="rcHistory"><h3>سجل التعديلات</h3><div class="hint">بيحمّل…</div></div>';
       setHTML($('#rcBody'), html);
+      (async () => {
+        const box = $('#rcHistory');
+        if (!box) return;
+        try {
+          const d = await api('/api/records/' + encodeURIComponent(id) + '/history');
+          const rows = (d && d.history) || [];
+          box.innerHTML = '<h3>سجل التعديلات</h3>' + (rows.length
+            ? rows.map(historyRowHTML).join('')
+            : '<div class="hint">مفيش حركة مسجلة على السجل ده.</div>')
+            + '<div class="hint" style="margin-top:6px">ده جوه التطبيق بس — مش بيطلع في التقرير المطبوع ولا في التصدير.</div>';
+        } catch (e) {
+          box.innerHTML = '<h3>سجل التعديلات</h3><div class="hint">مش قادر أجيب السجل دلوقتي.</div>';
+        }
+      })();
       const sb = $('#rcShareBig');
       if (sb) sb.onclick = () => { sb.disabled = true; shareRecord(id).finally(() => { sb.disabled = false; }); };
       const sd1 = $('#rcShareDist');
@@ -4386,6 +4405,8 @@ const CU_FORM_ITEMS = [
       if (dl) dl.onclick = () => { dl.disabled = true; downloadRecordZip(id).finally(() => { dl.disabled = false; }); };
       const cmpBtn = $('#rcCompare');
       if (cmpBtn) cmpBtn.onclick = () => openCompare(id, r);
+      const esBtn = $('#rcEditSurvey');
+      if (esBtn) esBtn.onclick = () => editSurveyData(r, p);
       const tsEd = $('#tsEditBtn');
       if (tsEd) tsEd.onclick = () => editRecord(id);
       const tsDel = $('#tsDelBtn');
@@ -4907,6 +4928,51 @@ const CU_FORM_ITEMS = [
     paint();
   }
 
+  /* تعديل بيانات السيرفي والملاحظات من غير ما الصور أو باقي الحقول تتأثر */
+  function editSurveyData(r, p) {
+    const src = p || {};
+    const f = src.f || {};
+    const el = document.createElement('div');
+    el.className = 'picker';
+    el.style.alignItems = 'flex-start';
+    el.innerHTML = '<div class="picker-box" style="max-height:88vh;overflow:auto">' +
+      '<h3>تعديل بيانات السيرفي</h3>' +
+      '<div class="hint" style="margin:0 4px 10px">التعديل بيتسجل باسمك في سجل التعديلات جوه التطبيق.</div>' +
+      FIELDS.map((x) => '<div class="field" style="margin-bottom:8px"><label>' + esc(x[1]) + '</label>' +
+        '<input data-sf="' + esc(x[0]) + '" value="' + esc(f[x[0]] == null ? '' : f[x[0]]) + '" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>').join('') +
+      '<div class="field"><label>ملاحظات</label><textarea data-sfnotes style="width:100%;min-height:80px;padding:9px;border:1px solid #dde3ea;border-radius:9px">' + esc(src.notes || '') + '</textarea></div>' +
+      '<button class="btn btn-primary btn-wide" id="sfSave" type="button">حفظ التعديل</button>' +
+      '<div style="height:8px"></div>' +
+      '<button class="btn btn-ghost btn-wide" id="sfCancel" type="button">إلغاء</button>' +
+      '</div>';
+    document.body.appendChild(el);
+    const close = () => el.remove();
+    el.querySelector('#sfCancel').onclick = close;
+    const saveBtn = el.querySelector('#sfSave');
+    saveBtn.onclick = async () => {
+      const nf = Object.assign({}, f);
+      el.querySelectorAll('[data-sf]').forEach((inp) => {
+        const k = inp.getAttribute('data-sf');
+        nf[k] = String(inp.value || '').trim();
+      });
+      const notesEl = el.querySelector('[data-sfnotes]');
+      const payload = Object.assign({}, src, { f: nf, notes: String((notesEl && notesEl.value) || '').trim() });
+      saveBtn.disabled = true;
+      try {
+        await api('/api/records/' + encodeURIComponent(r.id), {
+          method: 'PATCH',
+          body: { kind: r.kind, title: r.title, date: r.date, ref: r.ref, payload },
+        });
+        toast('التعديل اتحفظ');
+        close();
+        openRecord(r.id);
+      } catch (e) {
+        toast((e && e.message) || 'مش قادر أحفظ التعديل');
+        saveBtn.disabled = false;
+      }
+    };
+  }
+
   function renderSurvey(p, r) {
     const f = p.f || {};
     let out = '<div class="sheet"><h3>بيانات السيرفي</h3>' +
@@ -5310,6 +5376,39 @@ const CU_FORM_ITEMS = [
   function bkEveryHours() { const n = Number(state.user && state.user.bkEvery); return isFinite(n) && n > 0 ? n : 24; }
   function bkDue() { const last = bkLastGet(); return !last || (Date.now() - last) >= bkEveryHours() * 3600 * 1000; }
   /* تاريخ + وقت بتوقيت الجهاز (القاهرة لمحمد): «١٢ ديسمبر ٢٠٢٦ — ٢:٣٥ م» */
+  /* ===== سجل التعديلات (هيستوري السجل) ===== */
+  const HIST_LABEL = {
+    record_create: 'أنشأ السجل', record_update: 'عدّل السجل', record_delete: 'مسح السجل',
+    cureq_create: 'عمل طلب عهدة', cureq_approve1: 'الموافقة الأولى', cureq_approve2: 'الموافقة التانية',
+    cureq_reject: 'رفض الطلب', cureq_edit: 'عدّل الطلب', cureq_transfer: 'حوّل المبلغ',
+    cureq_clear: 'عمل التصفية', cureq_delete: 'مسح الطلب',
+  };
+  const HIST_FIELD = {
+    title: 'العنوان', date: 'التاريخ', ref: 'المرجع', site: 'الموقع', ibt: 'IBT', notes: 'الملاحظات',
+    items: 'البنود', photos: 'الصور', total: 'الإجمالي', f: 'بيانات السيرفي', tech_name: 'الفني',
+    coord: 'الكوردينيتور', noteAudio: 'ملاحظة صوتية', geo: 'الإحداثيات', f2: 'بيانات السيرفي',
+  };
+  function fmtStamp(ms) {
+    const n = Number(ms);
+    if (!n || !isFinite(n)) return '—';
+    const d = new Date(n);
+    if (isNaN(d.getTime())) return '—';
+    const p2 = (x) => String(x).padStart(2, '0');
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' +
+      p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
+  }
+  function historyRowHTML(h) {
+    let det = null;
+    try { det = h.detail ? JSON.parse(h.detail) : null; } catch (e) { det = null; }
+    const label = HIST_LABEL[h.action] || String(h.action || '');
+    let extra = '';
+    if (det && Array.isArray(det.fields) && det.fields.length) {
+      extra = ' — ' + det.fields.map((f) => HIST_FIELD[f] || f).join('، ');
+    }
+    return '<div class="kv"><span class="k" style="direction:ltr;text-align:left">' + esc(fmtStamp(h.ts)) + '</span>' +
+      '<span class="v">' + esc(h.user_name || '—') + ' · ' + esc(label) + esc(extra) + '</span></div>';
+  }
+
   function fmtDateTime(ms) {
     const n = Number(ms);
     if (!n || !isFinite(n)) return '—';
