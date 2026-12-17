@@ -37,7 +37,7 @@
     });
   }
 
-  let S = { tab: 'mine', list: [], todo: [], acc: [], approvers: [], accountant: false, loaded: false, filterDays: 0, targets: [], picked: {}, newPhotos: [], summary: null };
+  let S = { tab: 'mine', list: [], todo: [], acc: [], approvers: [], accountant: false, loaded: false, filterDays: 0, targets: [], picked: {}, newPhotos: [], clearFiles: [], summary: null };
 
   function api(path, opts) {
     const f = B().api;
@@ -205,6 +205,7 @@
       else if (act === 'settle') doSettle(req, true);
       else if (act === 'settlerej') doSettle(req, false);
       else if (act === 'photos') showPhotos(req);
+      else if (act === 'clfiles') showClearanceFiles(req);
     });
   }
 
@@ -228,6 +229,7 @@
     if (S.tab === 'mine' && ['p1', 'p2', 'returned'].includes(st)) actions.push(['edit', 'تعديل', '']);
     if (S.tab === 'mine' && ['p1', 'p2', 'returned', 'approved'].includes(st)) actions.push(['del', 'حذف الطلب', 'danger']);
     if (r.photo_count) actions.push(['photos', 'الصور (' + toArNum(r.photo_count) + ')', 'ghost']);
+    if (p.clearance && p.clearance.files) actions.push(['clfiles', 'مرفقات التسوية (' + toArNum(p.clearance.files) + ')', 'ghost']);
     actions.push(['log', 'السجل', 'ghost']);
     return '<div class="card" style="padding:12px;margin-bottom:10px;border:1px solid #dde3ea;border-radius:12px;background:#fff">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
@@ -465,6 +467,46 @@
     });
   }
 
+  function paintClearFiles() {
+    const box = document.getElementById('cqClList');
+    if (!box) return;
+    box.innerHTML = (S.clearFiles || []).map((src, i) => {
+      const isPdf = String(src).indexOf('application/pdf') >= 0;
+      return '<div style="position:relative">' + (isPdf
+        ? '<div style="width:72px;height:72px;border-radius:10px;border:1px solid #dde3ea;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;background:#f7f9fc">PDF</div>'
+        : '<img src="' + esc(src) + '" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid #dde3ea">') +
+        '<button data-rmcl="' + i + '" type="button" style="position:absolute;top:-6px;inset-inline-end:-6px;border:0;background:#c0392b;color:#fff;border-radius:50%;width:20px;height:20px;font-size:12px;cursor:pointer">×</button></div>';
+    }).join('');
+    box.querySelectorAll('[data-rmcl]').forEach((b) => {
+      b.onclick = () => { S.clearFiles.splice(Number(b.getAttribute('data-rmcl')), 1); paintClearFiles(); };
+    });
+  }
+
+  /* مرفقات التسوية للمحاسب */
+  async function showClearanceFiles(r) {
+    try {
+      const p = r.payload || {};
+      const recId = (p.clearance || {}).record_id;
+      if (!recId) { toast('مفيش مرفقات تسوية على الطلب ده'); return; }
+      const d = await api('/api/records/' + encodeURIComponent(recId));
+      const photos = ((d.record || {}).payload || {}).photos || [];
+      if (!photos.length) { toast('التسوية اتعملت من غير مرفقات'); return; }
+      const el = document.createElement('div');
+      el.className = 'picker';
+      el.style.alignItems = 'flex-start';
+      el.innerHTML = '<div class="picker-box" style="max-height:88vh;overflow:auto"><h3>مرفقات التسوية</h3>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px">' +
+        photos.map((src) => (String(src).indexOf('application/pdf') >= 0
+          ? '<a href="' + esc(src) + '" target="_blank" rel="noopener" style="width:46%;padding:14px;border:1px solid #dde3ea;border-radius:10px;text-align:center;font-weight:800">PDF</a>'
+          : '<img src="' + esc(src) + '" alt="" style="width:46%;border-radius:10px;border:1px solid #dde3ea">')).join('') +
+        '</div><button class="btn btn-ghost btn-wide" data-close="1" style="margin-top:10px">إغلاق</button></div>';
+      document.body.appendChild(el);
+      el.addEventListener('click', (ev) => {
+        if (ev.target === el || (ev.target.closest && ev.target.closest('[data-close]'))) el.remove();
+      });
+    } catch (e) { toast((e && e.message) || 'مش قادر أجيب المرفقات'); }
+  }
+
   /* ---------- صور الطلب بعد الرفع ---------- */
   async function showPhotos(r) {
     try {
@@ -544,11 +586,40 @@
       '<h3 style="margin:0 0 8px">تسوية العهدة</h3>' +
       '<div class="hint" style="font-size:12px;color:#6b7789;margin-bottom:8px">التقسيم على البنود مسموح، والإجمالي لازم يساوي المبلغ المعتمد (' + money(p.approved_total || p.total) + ').</div>' +
       itemsTable(p.items, true) +
+      '<div style="margin:12px 0 6px;font-weight:800">مرفقات التسوية <span class="hint" style="font-weight:400;font-size:12px">(اختياري — صور فواتير أو ملفات)</span></div>' +
+      '<input type="file" id="cqClFiles" accept="image/*,application/pdf" multiple style="display:none">' +
+      '<button class="btn btn-soft btn-wide" id="cqClAdd" type="button">📎 إضافة صورة أو ملف</button>' +
+      '<div id="cqClList" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"></div>' +
       '<div class="field" style="margin:10px 0 8px"><label>ملاحظات</label><input id="cqNotes" value="' + esc(p.notes || '') + '" style="width:100%;padding:9px;border:1px solid #dde3ea;border-radius:9px"></div>' +
       '<div id="cqMsg" style="color:#b23a3a;font-size:13px;min-height:18px"></div>' +
       '<div style="display:flex;gap:8px"><button class="btn btn-ghost" id="cqCancel" style="flex:1">إلغاء</button>' +
       '<button class="btn btn-primary" id="cqOk" style="flex:2">حفظ التسوية</button></div></div>';
     bindTotals();
+    S.clearFiles = [];
+    paintClearFiles();
+    document.getElementById('cqClAdd').onclick = () => document.getElementById('cqClFiles').click();
+    document.getElementById('cqClFiles').onchange = async (ev) => {
+      const files = Array.prototype.slice.call(ev.target.files || []);
+      ev.target.value = '';
+      for (const f of files) {
+        if (S.clearFiles.length >= 8) { toast('الحد الأقصى ٨ مرفقات'); break; }
+        try {
+          if (String(f.type || '').indexOf('pdf') >= 0) {
+            if (f.size > 900000) { toast('ملف PDF كبير — الحد حوالي ٩٠٠ كيلو'); continue; }
+            const data = await new Promise((res, rej) => {
+              const fr = new FileReader();
+              fr.onload = () => res(String(fr.result));
+              fr.onerror = () => rej(new Error('مش قادر أقرا الملف'));
+              fr.readAsDataURL(f);
+            });
+            S.clearFiles.push(data);
+          } else {
+            S.clearFiles.push(await compressImage(f, 1280, 0.7));
+          }
+        } catch (e) { toast('مرفق مش مقروء'); }
+      }
+      paintClearFiles();
+    };
     document.getElementById('cqCancel').onclick = () => paint();
     document.getElementById('cqOk').onclick = async () => {
       try {
@@ -561,7 +632,7 @@
         }
         const res = await api('/api/cureq/' + encodeURIComponent(r.id) + '/clear', {
           method: 'POST',
-          body: { items: readItems(), notes: (document.getElementById('cqNotes').value || '').trim() },
+          body: { items: readItems(), notes: (document.getElementById('cqNotes').value || '').trim(), photos: (S.clearFiles || []).slice(0, 8) },
         });
         toast('اتعملت التسوية — الورقة جاهزة من سجلات التسوية');
         beep();
