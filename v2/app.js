@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '115';
+  const APP_VERSION = '116';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
