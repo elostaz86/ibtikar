@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '124';
+  const APP_VERSION = '126';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -601,6 +601,8 @@
 
   async function afterLogin(opts) {
     const viaPasskey = !!(opts && opts.passkey);
+    /* أول ما يدخل: نسجل موقعه على طول (لو الإذن متاح) ونوريه إن التسجيل شغال */
+    try { setTimeout(() => { locCapture(true); locPaint(); }, 2500); } catch (e) { /* تجاهل */ }
     state.mode = 'hub';
     setRoute('home');
     state.q = '';
@@ -644,6 +646,7 @@
     btn.onclick = () => { btn.disabled = true; (on ? pkDisable() : pkEnable()).finally(() => { btn.disabled = false; }); };
   }
   function openSettings() {
+    try { setTimeout(() => { locPaint(); }, 60); } catch (e) { /* تجاهل */ }
     if (!state.user) return;
     setRoute('settings');
     try { paintPasskeySetting().catch(() => {}); } catch (e) { /* تجاهل */ }
@@ -779,6 +782,7 @@
     if (!state.user) return;
     $('#hmName').textContent = state.user.name || state.user.username;
     $('#hmRole').textContent = (ROLE_LABEL[state.user.role] || '') + (state.user.empno ? ' · ' + toAr(String(state.user.empno)) : '');
+    try { setTimeout(() => { locPaint(); }, 50); } catch (e) { /* تجاهل */ }
     if (!state.mode) state.mode = 'hub';
     setRoute(state.mode === 'month' ? 'month/' + (state.tsMonthView || '') : (state.mode === 'list' ? 'list/' + state.kind : 'home'));
     show('scr-home');
@@ -6130,10 +6134,17 @@ const CU_FORM_ITEMS = [
       return uniq.join('، ').slice(0, 110);
     } catch (e) { return ''; }
   }
+  const LOC_ON_KEY = 'srv2.locOn';
+  const LOC_LAST_KEY = 'srv2.locLast';
+  const LOC_TOLD_KEY = 'srv2.locTold';
+  function locOn() { try { return localStorage.getItem(LOC_ON_KEY) === '1'; } catch (e) { return false; } }
+  function locOnSet(v) { try { if (v) localStorage.setItem(LOC_ON_KEY, '1'); else localStorage.removeItem(LOC_ON_KEY); } catch (e) { /* تجاهل */ } }
+  function locLastGet() { try { return JSON.parse(localStorage.getItem(LOC_LAST_KEY) || 'null'); } catch (e) { return null; } }
+  function locLastSet(area) { try { localStorage.setItem(LOC_LAST_KEY, JSON.stringify({ ts: Date.now(), area: area || '' })); } catch (e) { /* تجاهل */ } }
+  /* تسجيل الموقع لكل الحسابات النشطة (قرار محمد ١٧ ديسمبر): بيتسجل كل ما يفتح التطبيق، وبحد أقصى قراءة كل دقيقة */
   function locCapture(force) {
     try {
-      /* الخصوصية: مفيش أي تتبع موقع لحساب غير حساب المالك (مسؤول النظام) — ولا حتى طلب إذن */
-      if (!state.user || state.user.role !== 'admin') return;
+      if (!state.user || !state.token) return;
       if (!navigator.geolocation) return;
       const now = Date.now();
       if (!force && now - _locLast < 60000) return;
@@ -6148,9 +6159,42 @@ const CU_FORM_ITEMS = [
             method: 'POST',
             body: { lat: c.latitude, lon: c.longitude, acc: c.accuracy, ts: Date.now(), area },
           });
+          locOnSet(true);
+          locLastSet(area);
+          try {
+            if (localStorage.getItem(LOC_TOLD_KEY) !== '1') {
+              localStorage.setItem(LOC_TOLD_KEY, '1');
+              toast('الموقع بيتسجل — هيتسجل كل ما تفتح التطبيق');
+            }
+          } catch (e) { /* تجاهل */ }
+          locPaint();
         } catch (e) { /* مفيش إزعاج */ }
-      }, () => { /* الإذن مرفوض أو GPS مقفول — نتجاهل بهدوء */ }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+      }, () => { locPaint(); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
     } catch (e) { /* تجاهل */ }
+  }
+  /* حالة تسجيل الموقع تظهر للمستخدم في الإعدادات وفي الرئيسية — مش خفية */
+  async function locPaint() {
+    const el = $('#stLoc');
+    const chip = $('#hmLocChip');
+    const btn = $('#stLocBtn');
+    const hint = $('#stLocHint');
+    let st = 'unknown';
+    try { st = await geoState(); } catch (e) { st = 'unknown'; }
+    const last = locLastGet();
+    const txt = (st === 'granted' && locOn())
+      ? ('شغال' + (last && last.area ? ' · آخر قراءة: ' + last.area : ''))
+      : (st === 'denied' ? 'مقفول من المتصفح' : (st === 'granted' ? 'مسموح — مستني أول قراءة' : 'محتاج إذن'));
+    if (el) el.textContent = txt;
+    if (btn) {
+      btn.classList.toggle('hidden', st === 'granted');
+      btn.textContent = st === 'denied' ? 'جرب تاني' : 'اسمح';
+    }
+    if (hint) hint.classList.toggle('hidden', st !== 'denied');
+    if (chip) {
+      if (st === 'granted' && locOn()) { chip.textContent = '📍 الموقع بيتسجل'; chip.style.color = '#0b6b3a'; chip.classList.remove('hidden'); }
+      else if (st === 'denied') { chip.textContent = '📍 الموقع مقفول'; chip.style.color = '#a52020'; chip.classList.remove('hidden'); }
+      else { chip.textContent = ''; chip.classList.add('hidden'); }
+    }
   }
   async function locShowUser(userId, name) {
     try {
@@ -6241,7 +6285,7 @@ const CU_FORM_ITEMS = [
     const note = $('#permNote');
     let html = '';
     if (!permReady(ns)) html += permRowHTML('notif', 'الإشعارات', 'عشان يوصلك إشعار التحرك وطلبات العهدة أول ما تحصل، حتى والتطبيق مقفول.', ns);
-    if (needGeo) html += permRowHTML('geo', 'الموقع', 'عشان نرفع شغل السيرفيه بإحداثيات الموقع. قبوله مرة واحدة كفاية — وبعد كده بيتطلب بس وقت الرفع.', gs);
+    if (needGeo) html += permRowHTML('geo', 'الموقع', 'الموقع بيتسجل تلقائياً كل ما تفتح التطبيق (لغرض الشغل)، وكمان بيتحفظ مع تقارير السيرفيه. الإذن مرة واحدة على الجهاز.', gs);
     if (rows) rows.innerHTML = html;
     if (note) {
       if (ns === 'denied' || (needGeo && gs === 'denied')) {
@@ -6251,7 +6295,7 @@ const CU_FORM_ITEMS = [
           '٣) <b>Notifications</b> → <b>Allow</b>، و<b>Location</b> → <b>Allow</b>.<br>' +
           '٤) ارجع للتطبيق واضغط <b>«جرب تاني»</b>.';
       } else {
-        note.textContent = 'التطبيق مش هيكمل غير لما الإشعارات والموقع يكونوا مسموحين على الجهاز. لو الإذن مقبول عندك أصلاً مش هنسألك. بعد كده مفيش حجب — الموقع بيتطلب بس وقت رفع السيرفيه أو التسليم. الباسورد والدخول مالهمش علاقة.';
+        note.textContent = 'التطبيق مش هيكمل غير لما الإشعارات والموقع يكونوا مسموحين على الجهاز. لو الإذن مقبول عندك أصلاً مش هنسألك. الموقع بيتسجل وأنت فاتح التطبيق وبيتحفظ مع تقارير السيرفيه، وتقدر تشوف حالته في الإعدادات. الباسورد والدخول مالهمش علاقة.';
       }
     }
     gate.classList.remove('hidden');
@@ -6667,7 +6711,9 @@ const CU_FORM_ITEMS = [
     $('#setupForm').addEventListener('submit', doSetup);
     $('#loginForm').addEventListener('submit', doLogin);
     try {
-      const pkb = $('#lgPkBtn');
+      const locBtn = $('#stLocBtn');
+    if (locBtn) locBtn.onclick = async () => { await askGeoPermission(); await locCapture(true); await locPaint(); };
+    const pkb = $('#lgPkBtn');
       if (pkb) pkb.onclick = pkLogin;
       const lgu = $('#lgUser');
       if (lgu) {
