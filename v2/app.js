@@ -4355,7 +4355,7 @@ const CU_FORM_ITEMS = [
         (r.kind === 'survey' ? '<button class="btn btn-ghost btn-wide" id="rcCompare" style="margin-top:8px">⇄ قارن بسيرفي تاني لنفس الموقع</button>' : '') +
         ((r.kind === 'survey' || r.kind === 'handover') && r.can_edit
           ? '<button class="btn btn-soft btn-wide" id="rcEditSurvey" style="margin-top:8px">تعديل البيانات والملاحظات</button>' : '') +
-        (isBossRole() && (r.kind === 'survey' || r.kind === 'handover')
+        ((isBossRole() || (state.user && state.user.role === 'coordinator')) && (r.kind === 'survey' || r.kind === 'handover')
           ? '<button class="btn btn-soft btn-wide" id="rcAssignTech" style="margin-top:8px">إعادة فتح / تعيين فني</button>' : '') +
         '</div>' + html;
       if (p && p.noteAudio) {
