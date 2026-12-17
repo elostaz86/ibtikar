@@ -46,7 +46,27 @@
   }
   function toast(m) { try { B().toast(m); } catch (e) { /* تجاهل */ } }
 
-  const REMIND_AFTER_MIN = 10;   /* نفس رقم السيرفر — بيظهر بعده زرار «تذكير بالعهد» */
+  const REMIND_AFTER_MIN = 10;   /* نفس رقم السيرفر */
+  const REMIND_COOLDOWN = { requester: 10, manager: 0, admin: 0 }; /* 0 = مفيش قفل */
+  const REMIND_BTN_LABEL = 'تذكير بالعهد'; /* الاسم في متغير واحد لو اتغير */
+  function remindLockKey() { return 'srv2.remindAt'; }
+  function remindCooldownMin() {
+    const u = (B().state && B().state.user) || {};
+    if (u.role === 'admin') return REMIND_COOLDOWN.admin;
+    if (u.role === 'manager') return REMIND_COOLDOWN.manager;
+    return REMIND_COOLDOWN.requester;
+  }
+  function remindLockLeft() {
+    const mins = remindCooldownMin();
+    if (mins <= 0) return 0;
+    try {
+      const at = Number(localStorage.getItem(remindLockKey()) || 0);
+      if (!at) return 0;
+      const left = mins * 60000 - (Date.now() - at);
+      return left > 0 ? Math.ceil(left / 60000) : 0;
+    } catch (e) { return 0; }
+  }
+  function setRemindLock() { try { localStorage.setItem(remindLockKey(), String(Date.now())); } catch (e) { /* تجاهل */ } }
   const ST_LABEL = {
     p1: 'مستني الموافقة الأولى', p2: 'مستني الموافقة التانية',
     approved: 'معتمد — مستني التحويل من المحاسب',
@@ -157,22 +177,31 @@
       '</div>' +
       '<div id="cqSum" style="display:flex;gap:6px;margin-bottom:10px"></div>' +
       '<button class="btn btn-primary btn-wide" id="cqNew" style="margin-bottom:8px">+ طلب عهدة جديد</button>' +
-      '<button class="btn btn-soft btn-wide" id="cqRemindStuck" style="margin-bottom:12px">🔔 تذكير بالعهد</button>' +
+      '<button class="btn btn-soft btn-wide" id="cqRemindStuck" style="margin-bottom:12px">🔔 ' + REMIND_BTN_LABEL + '</button>' +
       '<div id="cqBody"></div>';
     paintSummary();
     document.getElementById('cqBack').onclick = () => { const b = B(); if (b.goHome) b.goHome(); };
     document.getElementById('cqBell').onclick = openNotifs;
     document.getElementById('cqNew').onclick = newForm;
     const rsBtn = document.getElementById('cqRemindStuck');
-    if (rsBtn) rsBtn.onclick = async () => {
-      rsBtn.disabled = true;
-      try {
-        const d = await api('/api/cureq/remind-stuck', { method: 'POST', body: {} });
-        toast('اتبعت تذكير لـ' + toArNum((d && d.sent) || 0) + ' عهدة');
-        beep();
-      } catch (e) { toast((e && e.message) || 'مفيش عهد واقفة تحتاج تذكير'); }
-      rsBtn.disabled = false;
-    };
+    if (rsBtn) {
+      const paintLock = () => {
+        const left = remindLockLeft();
+        rsBtn.disabled = left > 0;
+        rsBtn.textContent = left > 0 ? ('⏳ ' + REMIND_BTN_LABEL + ' — باقي ' + toArNum(left) + ' دقيقة') : ('🔔 ' + REMIND_BTN_LABEL);
+      };
+      paintLock();
+      rsBtn.onclick = async () => {
+        rsBtn.disabled = true;
+        try {
+          const d = await api('/api/cureq/remind-stuck', { method: 'POST', body: {} });
+          toast('اتبعت تذكير لـ' + toArNum((d && d.sent) || 0) + ' عهدة');
+          setRemindLock();
+          beep();
+        } catch (e) { toast((e && e.message) || 'مفيش عهد واقفة تحتاج تذكير'); }
+        paintLock();
+      };
+    }
     wrap.querySelectorAll('[data-cqtab]').forEach((b) => b.onclick = () => { S.tab = b.getAttribute('data-cqtab'); paint(); });
     paintTab();
   }
