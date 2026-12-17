@@ -156,12 +156,23 @@
         ).join('') +
       '</div>' +
       '<div id="cqSum" style="display:flex;gap:6px;margin-bottom:10px"></div>' +
-      '<button class="btn btn-primary btn-wide" id="cqNew" style="margin-bottom:12px">+ طلب عهدة جديد</button>' +
+      '<button class="btn btn-primary btn-wide" id="cqNew" style="margin-bottom:8px">+ طلب عهدة جديد</button>' +
+      '<button class="btn btn-soft btn-wide" id="cqRemindStuck" style="margin-bottom:12px">🔔 تذكير بالعهد</button>' +
       '<div id="cqBody"></div>';
     paintSummary();
     document.getElementById('cqBack').onclick = () => { const b = B(); if (b.goHome) b.goHome(); };
     document.getElementById('cqBell').onclick = openNotifs;
     document.getElementById('cqNew').onclick = newForm;
+    const rsBtn = document.getElementById('cqRemindStuck');
+    if (rsBtn) rsBtn.onclick = async () => {
+      rsBtn.disabled = true;
+      try {
+        const d = await api('/api/cureq/remind-stuck', { method: 'POST', body: {} });
+        toast('اتبعت تذكير لـ' + toArNum((d && d.sent) || 0) + ' عهدة');
+        beep();
+      } catch (e) { toast((e && e.message) || 'مفيش عهد واقفة تحتاج تذكير'); }
+      rsBtn.disabled = false;
+    };
     wrap.querySelectorAll('[data-cqtab]').forEach((b) => b.onclick = () => { S.tab = b.getAttribute('data-cqtab'); paint(); });
     paintTab();
   }
@@ -212,7 +223,6 @@
       else if (act === 'photos') showPhotos(req);
       else if (act === 'clfiles') showClearanceFiles(req);
       else if (act === 'receipt') showReceipt(req);
-      else if (act === 'remindone') doRemindOne(req);
     });
   }
 
@@ -233,11 +243,6 @@
       actions.push(['received', 'تم استلام المبلغ', 'pri'], ['notrec', 'لم يتم استلام المبلغ', '']);
     }
     if (S.tab === 'mine' && st === 'received') actions.push(['clear', 'تسوية العهدة', 'pri']);
-    /* زرار التذكير: لصاحب الطلب، بعد ما الطلب يقف شوية عند اللي عليه الدور */
-    const waitMin = r.stage_since ? Math.floor((Date.now() - Number(r.stage_since)) / 60000) : 0;
-    if (S.tab === 'mine' && ['p1', 'p2', 'approved', 'transferred', 'received', 'clearing'].indexOf(st) >= 0 && waitMin >= REMIND_AFTER_MIN) {
-      actions.push(['remindone', 'تذكير بالعهد', '']);
-    }
     if (S.tab === 'mine' && ['p1', 'p2', 'returned'].includes(st)) actions.push(['edit', 'تعديل', '']);
     if (S.tab === 'mine' && ['p1', 'p2', 'returned', 'approved'].includes(st)) actions.push(['del', 'حذف الطلب', 'danger']);
     if (r.photo_count) actions.push(['photos', 'الصور (' + toArNum(r.photo_count) + ')', 'ghost']);
@@ -595,13 +600,58 @@
     } catch (e) { toast((e && e.message) || 'مش قادر'); }
   }
 
-  /* ---------- تذكير بالعهد ---------- */
-  async function doRemindOne(r) {
-    try {
-      const d = await api('/api/cureq/' + encodeURIComponent(r.id) + '/remind-one', { method: 'POST', body: {} });
-      toast('اتبعت تذكير لـ' + ((d && d.holder) || 'اللي الطلب واقف عنده'));
-      S.loaded = false; await load();
-    } catch (e) { toast((e && e.message) || 'مش قادر أبعت التذكير'); }
+  /* ---------- تفاصيل الطلب (من الإشعار) ---------- */
+  async function openRequestDetail(id) {
+    let d = null;
+    try { d = await api('/api/cureq/' + encodeURIComponent(id)); } catch (e) { toast((e && e.message) || 'مش قادر أفتح الطلب'); return; }
+    const rq = d.request || {};
+    const p = rq.payload || {};
+    const st = rq.status || p.status || 'p1';
+    const mine = String(p.requester_id || '') === String((B().state && B().state.user && B().state.user.id) || '');
+    const acts = [];
+    if ((st === 'p1' || st === 'p2') && ((p.a1 && p.a1.id === (B().state.user || {}).id) || (p.a2 && p.a2.id === (B().state.user || {}).id))) {
+      acts.push(['approve', 'موافقة'], ['reject', 'رفض']);
+    }
+    if (st === 'approved' && S.accountant) acts.push(['transfer', 'تم التحويل']);
+    if (st === 'clearing' && S.accountant) acts.push(['settle', 'تم التسوية'], ['settlerej', 'لم يتم التسوية']);
+    if (mine && st === 'transferred') acts.push(['received', 'تم استلام المبلغ'], ['notrec', 'لم يتم استلام المبلغ']);
+    if (mine && st === 'received') acts.push(['clear', 'تسوية العهدة']);
+    if (rq.photo_count || (p.photos && p.photos.length)) acts.push(['photos', 'الصور']);
+    if (p.clearance && p.clearance.files) acts.push(['clfiles', 'مرفقات التسوية']);
+    if (p.transfer_receipt && p.transfer_receipt.length) acts.push(['receipt', 'إيصال التحويل']);
+    const el = document.createElement('div');
+    el.className = 'picker';
+    el.style.alignItems = 'flex-start';
+    el.innerHTML = '<div class="picker-box" style="max-height:88vh;overflow:auto">' +
+      '<h3>' + esc(rq.title || 'طلب عهدة') + '</h3>' +
+      '<div style="font-size:12px;font-weight:800;color:' + (ST_COLOR[st] || '#333') + ';margin-bottom:6px">' + esc(ST_LABEL[st] || st) + '</div>' +
+      '<div style="font-size:13px;color:#5b6b7a">' + esc(p.requester_name || '') + ' · ' + esc(rq.date || '') + ' · <b>' + money(p.approved_total || p.total) + '</b></div>' +
+      '<div style="font-size:12px;color:#6b7789;margin:4px 0 10px">' + [p.a1 ? 'أول: ' + p.a1.name : '', p.a2 ? 'تاني: ' + p.a2.name : ''].filter(Boolean).map(esc).join(' · ') + '</div>' +
+      ((p.items || []).length ? '<div style="border-top:1px solid #eef2f8;padding-top:8px">' + p.items.map((it) => '<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0"><span>' + esc(it.name || '') + '</span><b>' + money(it.amount) + '</b></div>').join('') + '</div>' : '') +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">' +
+        acts.map(([a, label]) => '<button class="btn btn-sm btn-soft" data-dact="' + a + '">' + esc(label) + '</button>').join('') +
+      '</div>' +
+      '<button class="btn btn-ghost btn-wide" data-close="1" style="margin-top:10px">إغلاق</button></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', async (ev) => {
+      if (ev.target === el || (ev.target.closest && ev.target.closest('[data-close]'))) { el.remove(); return; }
+      const b = ev.target.closest && ev.target.closest('[data-dact]');
+      if (!b) return;
+      const a = b.getAttribute('data-dact');
+      el.remove();
+      const req = { id: rq.id, title: rq.title, date: rq.date, payload: p, status: st, photo_count: rq.photo_count };
+      if (a === 'approve') approveSheet(req);
+      else if (a === 'reject') rejectSheet(req);
+      else if (a === 'transfer') doTransfer(req);
+      else if (a === 'settle') doSettle(req, true);
+      else if (a === 'settlerej') doSettle(req, false);
+      else if (a === 'received') doReceived(req);
+      else if (a === 'notrec') doNotReceived(req);
+      else if (a === 'clear') clearSheet(req);
+      else if (a === 'photos') showPhotos(req);
+      else if (a === 'clfiles') showClearanceFiles(req);
+      else if (a === 'receipt') showReceipt(req);
+    });
   }
 
   /* ---------- تحويل وتسوية ---------- */
@@ -749,6 +799,12 @@
         '<div style="font-size:13px;color:#5b6b7a">' + dt(x.at) + ' — ' + esc(x.by_name || '') + '</div>').join('') : '') +
       '<button class="btn btn-ghost btn-wide" id="cqClose" style="margin-top:12px">رجوع</button></div>';
     document.getElementById('cqClose').onclick = () => paint();
+    wrap.querySelectorAll('[data-notif]').forEach((el2) => {
+      el2.onclick = () => {
+        const n = rows[Number(el2.getAttribute('data-notif'))];
+        if (n && n.record_id) openRequestDetail(n.record_id);
+      };
+    });
   }
   function actionLabel(a) {
     return ({
@@ -771,8 +827,8 @@
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
         '<h3 style="margin:0">الإشعارات</h3>' +
         '<button class="btn btn-sm btn-soft" id="cqReadAll">تحديد الكل كمقروء</button></div>' +
-      (rows.length ? rows.map((n) =>
-        '<div style="padding:8px 0;border-bottom:1px solid #eef2f8;' + (n.read_at ? 'opacity:.6' : '') + '">' +
+      (rows.length ? rows.map((n, i) =>
+        '<div data-notif="' + i + '" style="padding:8px 0;border-bottom:1px solid #eef2f8;cursor:pointer;' + (n.read_at ? 'opacity:.6' : '') + '">' +
           '<b style="font-size:14px">' + esc(n.title || '') + '</b>' +
           '<div style="font-size:13px;color:#5b6b7a">' + esc(n.body || '') + '</div>' +
           '<div style="font-size:11px;color:#93a0ad">' + dt(n.created_at) + '</div></div>').join('')
