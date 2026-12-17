@@ -46,6 +46,7 @@
   }
   function toast(m) { try { B().toast(m); } catch (e) { /* تجاهل */ } }
 
+  const REMIND_AFTER_MIN = 10;   /* نفس رقم السيرفر — بيظهر بعده زرار «تذكير بالعهد» */
   const ST_LABEL = {
     p1: 'مستني الموافقة الأولى', p2: 'مستني الموافقة التانية',
     approved: 'معتمد — مستني التحويل من المحاسب',
@@ -211,6 +212,7 @@
       else if (act === 'photos') showPhotos(req);
       else if (act === 'clfiles') showClearanceFiles(req);
       else if (act === 'receipt') showReceipt(req);
+      else if (act === 'remindone') doRemindOne(req);
     });
   }
 
@@ -231,6 +233,11 @@
       actions.push(['received', 'تم استلام المبلغ', 'pri'], ['notrec', 'لم يتم استلام المبلغ', '']);
     }
     if (S.tab === 'mine' && st === 'received') actions.push(['clear', 'تسوية العهدة', 'pri']);
+    /* زرار التذكير: لصاحب الطلب، بعد ما الطلب يقف شوية عند اللي عليه الدور */
+    const waitMin = r.stage_since ? Math.floor((Date.now() - Number(r.stage_since)) / 60000) : 0;
+    if (S.tab === 'mine' && ['p1', 'p2', 'approved', 'transferred', 'received', 'clearing'].indexOf(st) >= 0 && waitMin >= REMIND_AFTER_MIN) {
+      actions.push(['remindone', 'تذكير بالعهد', '']);
+    }
     if (S.tab === 'mine' && ['p1', 'p2', 'returned'].includes(st)) actions.push(['edit', 'تعديل', '']);
     if (S.tab === 'mine' && ['p1', 'p2', 'returned', 'approved'].includes(st)) actions.push(['del', 'حذف الطلب', 'danger']);
     if (r.photo_count) actions.push(['photos', 'الصور (' + toArNum(r.photo_count) + ')', 'ghost']);
@@ -586,6 +593,15 @@
       if (ok) beep();
       S.loaded = false; await load();
     } catch (e) { toast((e && e.message) || 'مش قادر'); }
+  }
+
+  /* ---------- تذكير بالعهد ---------- */
+  async function doRemindOne(r) {
+    try {
+      const d = await api('/api/cureq/' + encodeURIComponent(r.id) + '/remind-one', { method: 'POST', body: {} });
+      toast('اتبعت تذكير لـ' + ((d && d.holder) || 'اللي الطلب واقف عنده'));
+      S.loaded = false; await load();
+    } catch (e) { toast((e && e.message) || 'مش قادر أبعت التذكير'); }
   }
 
   /* ---------- تحويل وتسوية ---------- */
