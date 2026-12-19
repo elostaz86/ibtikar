@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '128';
+  const APP_VERSION = '129';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -6129,7 +6129,8 @@ const CU_FORM_ITEMS = [
   /* تسجيل الموقع لكل الحسابات النشطة (قرار محمد ١٧ ديسمبر): بيتسجل كل ما يفتح التطبيق، وبحد أقصى قراءة كل دقيقة */
   function locCapture(force) {
     try {
-      if (!state.user || !state.token) return;
+      /* مقفول افتراضيًا للجميع: مفيش أي قراءة غير لما صاحب الحساب يفعّله بنفسه */
+      if (!state.user || !state.token || !state.user.locOn) return;
       if (!navigator.geolocation) return;
       const now = Date.now();
       if (!force && now - _locLast < 60000) return;
@@ -6166,18 +6167,18 @@ const CU_FORM_ITEMS = [
     let st = 'unknown';
     try { st = await geoState(); } catch (e) { st = 'unknown'; }
     const last = locLastGet();
-    const txt = (st === 'granted' && locOn())
-      ? ('شغال' + (last && last.area ? ' · آخر قراءة: ' + last.area : ''))
-      : (st === 'denied' ? 'مقفول من المتصفح' : (st === 'granted' ? 'مسموح — مستني أول قراءة' : 'محتاج إذن'));
+    const on = !!(state.user && state.user.locOn);
+    const txt = !on ? 'مقفول (محدش بيتسجل موقعه غير لما تفتحه بنفسك)'
+      : ((st === 'granted' && locOn()) ? ('شغال' + (last && last.area ? ' · آخر قراءة: ' + last.area : ''))
+        : (st === 'denied' ? 'مفعّل بس المتصفح رافض الإذن' : 'مفعّل — مستني أول قراءة'));
     if (el) el.textContent = txt;
     if (btn) {
-      btn.classList.toggle('hidden', st === 'granted');
-      btn.textContent = st === 'denied' ? 'جرب تاني' : 'اسمح';
+      btn.classList.remove('hidden');
+      btn.textContent = on ? 'وقّفه' : 'شغّله';
     }
-    if (hint) hint.classList.toggle('hidden', st !== 'denied');
+    if (hint) hint.classList.toggle('hidden', !(on && st === 'denied'));
     if (chip) {
-      if (st === 'granted' && locOn()) { chip.textContent = '📍 الموقع بيتسجل'; chip.style.color = '#0b6b3a'; chip.classList.remove('hidden'); }
-      else if (st === 'denied') { chip.textContent = '📍 الموقع مقفول'; chip.style.color = '#a52020'; chip.classList.remove('hidden'); }
+      if (on && st === 'granted' && locOn()) { chip.textContent = '📍 الموقع بيتسجل'; chip.style.color = '#0b6b3a'; chip.classList.remove('hidden'); }
       else { chip.textContent = ''; chip.classList.add('hidden'); }
     }
   }
@@ -6261,16 +6262,16 @@ const CU_FORM_ITEMS = [
     const gate = $('#permGate');
     if (!gate) return;
     const ns = notifState();
+    /* الموقع مقفول افتراضيًا، فالبوابة بتطلب الإشعارات بس */
     const gs = await geoState();
-    /* البوابة مربوطة بحالة الصلاحية على الجهاز نفسه — مفيش علامة محفوظة قديمة */
-    const needGeo = !permReady(gs);
-    const need = !permReady(ns) || needGeo;
+    const needGeo = false;
+    const need = !permReady(ns);
     if (!state.user || !state.token || !need) { gate.classList.add('hidden'); return; }
     const rows = $('#permRows');
     const note = $('#permNote');
     let html = '';
     if (!permReady(ns)) html += permRowHTML('notif', 'الإشعارات', 'عشان يوصلك إشعار التحرك وطلبات العهدة أول ما تحصل، حتى والتطبيق مقفول.', ns);
-    if (needGeo) html += permRowHTML('geo', 'الموقع', 'الموقع بيتسجل تلقائياً كل ما تفتح التطبيق (لغرض الشغل)، وكمان بيتحفظ مع تقارير السيرفيه. الإذن مرة واحدة على الجهاز.', gs);
+
     if (rows) rows.innerHTML = html;
     if (note) {
       if (ns === 'denied' || (needGeo && gs === 'denied')) {
@@ -6280,7 +6281,7 @@ const CU_FORM_ITEMS = [
           '٣) <b>Notifications</b> → <b>Allow</b>، و<b>Location</b> → <b>Allow</b>.<br>' +
           '٤) ارجع للتطبيق واضغط <b>«جرب تاني»</b>.';
       } else {
-        note.textContent = 'التطبيق مش هيكمل غير لما الإشعارات والموقع يكونوا مسموحين على الجهاز. لو الإذن مقبول عندك أصلاً مش هنسألك. الموقع بيتسجل وأنت فاتح التطبيق وبيتحفظ مع تقارير السيرفيه، وتقدر تشوف حالته في الإعدادات. الباسورد والدخول مالهمش علاقة.';
+        note.textContent = 'التطبيق مش هيكمل غير لما الإشعارات تكون مسموحة على الجهاز. لو الإذن مقبول عندك أصلاً مش هنسألك. تسجيل الموقع مقفول افتراضيًا، وتقدر تفتحه أو تقفله من الإعدادات وقت ما تحب. الباسورد والدخول مالهمش علاقة.';
       }
     }
     gate.classList.remove('hidden');
@@ -6697,7 +6698,28 @@ const CU_FORM_ITEMS = [
     $('#loginForm').addEventListener('submit', doLogin);
     try {
       const locBtn = $('#stLocBtn');
-    if (locBtn) locBtn.onclick = async () => { await askGeoPermission(); await locCapture(true); await locPaint(); };
+    if (locBtn) locBtn.onclick = async () => {
+      const on = !!(state.user && state.user.locOn);
+      if (on) {
+        if (!confirm('تقفل تسجيل الموقع على حسابك؟')) return;
+        try {
+          const d = await api('/api/me/loc', { method: 'POST', body: { on: false } });
+          state.user.locOn = !!(d && d.locOn);
+          try { locOnSet(false); } catch (e) { /* تجاهل */ }
+          toast('تسجيل الموقع اتقفل');
+        } catch (e) { toast(e.message || 'مش قادر أقفله'); }
+        await locPaint();
+        return;
+      }
+      if (!confirm('تفتح تسجيل الموقع على حسابك؟ الموقع هيتسجل كل ما تفتح التطبيق.')) return;
+      try {
+        const d = await api('/api/me/loc', { method: 'POST', body: { on: true } });
+        state.user.locOn = !!(d && d.locOn);
+      } catch (e) { toast(e.message || 'مش قادر أفعّله'); return; }
+      await askGeoPermission();
+      await locCapture(true);
+      await locPaint();
+    };
     const pkb = $('#lgPkBtn');
       if (pkb) pkb.onclick = pkLogin;
       const lgu = $('#lgUser');
