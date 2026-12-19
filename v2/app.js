@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '126';
+  const APP_VERSION = '127';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -3014,15 +3014,32 @@ const CU_FORM_ITEMS = [
   function openDatePicker(sel) {
     const el = dateEl(sel);
     if (!el) return;
+    const startIso = dateVal(el) || '';
     const tmp = document.createElement('input');
     tmp.type = 'date';
-    tmp.value = dateVal(el);
-    tmp.style.position = 'fixed';
-    tmp.style.left = '-9999px';
+    tmp.value = startIso;
+    /* لازم يبقى ظاهر شوية وعلى الشاشة — أندرويد بيرفض يفتح المنتقي لعنصر بره الشاشة */
+    tmp.style.cssText = 'position:fixed;left:50%;top:50%;width:1px;height:1px;opacity:0.01;border:0;padding:0;z-index:99999';
     document.body.appendChild(tmp);
-    const done = () => { const v = tmp.value; tmp.remove(); if (v) setDateVal(el, v); };
-    tmp.addEventListener('change', done);
-    try { if (tmp.showPicker) tmp.showPicker(); else tmp.click(); } catch (e) { try { tmp.click(); } catch (e2) { tmp.remove(); } }
+    let closed = false;
+    const apply = () => {
+      const v = String(tmp.value || '').trim();
+      if (!v) return false;
+      setDateVal(el, v);
+      try { el.dispatchEvent(new Event('change')); } catch (e) { /* تجاهل */ }
+      return true;
+    };
+    const cleanup = () => { if (closed) return; closed = true; try { window.removeEventListener('focus', onWinFocus); } catch (e) {} try { tmp.remove(); } catch (e) {} };
+    /* أندرويد أحياناً بيغيّر قيمة الحقل من غير ما يبعت change — فبنقفل على change وinput وblur ورجوع التركيز */
+    const finish = (delay) => { setTimeout(() => { apply(); cleanup(); }, delay); };
+    const onWinFocus = () => finish(250);
+    tmp.addEventListener('change', () => finish(60));
+    tmp.addEventListener('input', () => finish(60));
+    tmp.addEventListener('blur', () => finish(250));
+    try { window.addEventListener('focus', onWinFocus); } catch (e) { /* تجاهل */ }
+    try { if (tmp.showPicker) tmp.showPicker(); else tmp.click(); } catch (e) { try { tmp.click(); } catch (e2) { cleanup(); } }
+    /* شبكة أمان: لو المنتقي اتقفل من غير أي حدث، بنقرا القيمة بعد ما الصفحة ترجع للتركيز */
+    setTimeout(() => { if (!closed && document.hasFocus && document.hasFocus() && tmp.value && tmp.value !== startIso) apply(); }, 1200);
   }
   function bindDateFields(root) {
     (root || document).querySelectorAll('input[data-datefield]').forEach((el) => {
@@ -3055,7 +3072,8 @@ const CU_FORM_ITEMS = [
     const pk = $('#nwPick');
     if (pk) pk.onclick = () => openDatePicker('#nwDate');
     const nd = $('#nwDate');
-    if (nd && !nd._boundDist) {
+    /* هاندلر خطة التوزيع بيتعلق بس على فورمة التوزيع — قبل كده كان بيتعلق على أي فورم فيه نفس الخانة (تايم شيت وغيره) */
+    if (nd && !nd._boundDist && (state.newKind === 'distribution' || $('#distTeams'))) {
       nd._boundDist = true;
       nd.onchange = async () => {
         state.distDate = dateVal(nd) || todayISO();
