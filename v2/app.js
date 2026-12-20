@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '131';
+  const APP_VERSION = '132';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -6131,7 +6131,10 @@ const CU_FORM_ITEMS = [
       if (!ep) { toast('مقدرتش أسجل الإشعارات'); return; }
       toast('الإشعارات اتشغلت');
       pushPaint();
-    } catch (e) { toast('مش قادر أشغل الإشعارات دلوقتي'); }
+    } catch (e) {
+      const nm = String((e && (e.name || e.message)) || '');
+      toast('مش قادر أشغل الإشعارات' + (nm ? ' (' + nm + ')' : ''));
+    }
   }
   function pushPaint() {
     const el = $('#stPush');
