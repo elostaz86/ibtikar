@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '132';
+  const APP_VERSION = '133';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -6100,13 +6100,18 @@ const CU_FORM_ITEMS = [
   async function pushEnsureSub(force) {
     if (!pushSupported() || Notification.permission !== 'granted') return '';
     const reg = await pushReg();
+    const kd = await api('/api/push/key');
+    if (!kd || !kd.key) throw new Error('no-key');
+    const want = b64uToBytes(kd.key);
     let sub = await reg.pushManager.getSubscription();
-    if (sub && force) { try { await sub.unsubscribe(); } catch (e) { /* تجاهل */ } sub = null; }
-    if (!sub) {
-      const kd = await api('/api/push/key');
-      if (!kd || !kd.key) throw new Error('no-key');
-      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(kd.key) });
+    if (sub) {
+      /* الاشتراك القديم لو متسجل بمفتاح تاني (زي مفتاح فايربيز القديم) لازم يتشال ويتعمل من جديد */
+      const cur = sub.options && sub.options.applicationServerKey ? new Uint8Array(sub.options.applicationServerKey) : null;
+      let same = !!cur && cur.length === want.length;
+      if (same) { for (let i = 0; i < want.length; i += 1) { if (cur[i] !== want[i]) { same = false; break; } } }
+      if (!same || force) { try { await sub.unsubscribe(); } catch (e) { /* تجاهل */ } sub = null; }
     }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
     const j = sub.toJSON ? sub.toJSON() : { endpoint: sub.endpoint, keys: {} };
     const keys = j.keys || {};
     if (!j.endpoint || !keys.p256dh || !keys.auth) throw new Error('bad-sub');
