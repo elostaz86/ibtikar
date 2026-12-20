@@ -1,16 +1,16 @@
 /* ابتكار — سيرفس وركر
    القاعدة: أي تحديث للواجهة لازم يغيّر SW_VERSION، وده بيغيّر اسم الكاش
    فالمتصفح مايستخدمش نسخة قديمة من الملفات. */
-const SW_VERSION = 'v2-130';
+const SW_VERSION = 'v2-131';
 const CACHE = 'servefy-' + SW_VERSION;
 const ASSETS = [
   './',
-  './index.html?v=130',
-  './app.js?v=130',
-  './cureq.js?v=130',
-  './editor.js?v=130',
-  './styles.css?v=130',
-  './webauthn.js?v=130',
+  './index.html?v=131',
+  './app.js?v=131',
+  './cureq.js?v=131',
+  './editor.js?v=131',
+  './styles.css?v=131',
+  './webauthn.js?v=131',
   './manifest.json',
   './notif-icon.png'
 ];
@@ -49,7 +49,7 @@ self.addEventListener('fetch', (e) => {
         })
         .catch(() => caches.match(req).then((r) => {
           if (r) return r;
-          return caches.match('./index.html?v=130').then((x) => x || caches.match('./index.html'));
+          return caches.match('./index.html?v=131').then((x) => x || caches.match('./index.html'));
         }))
     );
     return;
@@ -100,4 +100,32 @@ self.addEventListener('notificationclick', (event) => {
       if (clients.openWindow) return clients.openWindow('./');
     }));
   } catch (e) { /* تجاهل */ }
+});
+
+/* ---------- إشعارات Web Push (VAPID) ---------- */
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { try { d = { body: e.data ? e.data.text() : '' }; } catch (e2) { d = {}; } }
+  const title = d.title || 'ابتكار';
+  const opts = {
+    body: d.body || '',
+    icon: '../icon-192.png',
+    badge: './notif-icon.png',
+    dir: 'rtl',
+    lang: 'ar',
+    tag: d.tag || 'ibtikar',
+    data: { url: d.url || './' },
+  };
+  e.waitUntil(self.registration.showNotification(title, opts));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || './';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) {
+      if (c.url.indexOf(self.location.origin) === 0) { try { c.focus(); } catch (err) { /* تجاهل */ } return null; }
+    }
+    return self.clients.openWindow(url);
+  }));
 });
