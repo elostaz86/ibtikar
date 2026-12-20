@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '130';
+  const APP_VERSION = '131';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -6079,84 +6079,46 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- إشعارات (Firebase Cloud Messaging) ---------- */
-  const FCM_CONFIG = {
-    apiKey: 'AIzaSyBiqtAZs-rGDJGObVSiXxlRKLyj_cVIaX0',
-    authDomain: 'servefy-push.firebaseapp.com',
-    projectId: 'servefy-push',
-    messagingSenderId: '240578502816',
-    appId: '1:240578502816:web:21825e2d8c91dc5384a9c5',
-    vapidKey: 'BGKTALvtTgm9974wFZGlYu4kj5RZJuSeiQDR-kiJIcYo3ekVjDvN3Djivn7g1rjjyXaUPnuXabhN5uuc-vSOoIg',
-  };
-  const PUSH_ENDPOINT = 'https://script.google.com/macros/s/AKfycbyuCcaON5fcyaICDfGHsXjp22qIwlGaufOYkxt9UlyDsGtGxo9EbCEJcNRYRf9AhyiXqg/exec';
-  const FCM_TOKEN_KEY = 'srv2:fcmToken';
-  function pushSupported() { return typeof Notification !== 'undefined' && 'serviceWorker' in navigator; }
-  function pushTokenLocal() { try { return localStorage.getItem(FCM_TOKEN_KEY) || ''; } catch (e) { return ''; } }
-  function pushLoadScript(src) {
-    return new Promise((res, rej) => {
-      const s = document.createElement('script');
-      s.src = src; s.async = true;
-      s.onload = () => res();
-      s.onerror = () => rej(new Error('script'));
-      document.head.appendChild(s);
-    });
+  /* ---------- إشعارات الموبايل: Web Push مباشر بمفاتيح VAPID (بدون فايربيز وبدون سكربت جوجل) ---------- */
+  const PUSH_SUB_KEY = 'srv2:pushSub';
+  function pushSupported() { return typeof Notification !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window; }
+  function pushSubLocal() { try { return localStorage.getItem(PUSH_SUB_KEY) || ''; } catch (e) { return ''; } }
+  function b64uToBytes(v) {
+    const t = String(v || '').replace(/-/g, '+').replace(/_/g, '/');
+    const p = t + '='.repeat((4 - (t.length % 4)) % 4);
+    const bin = atob(p);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+    return out;
   }
-  /* رابط الـSW ثابت — ممنوع أي ?v= هنا عشان التوكن ميموتش مع كل نسخة */
-  function pushSwUrl() { return 'sw.js'; }
-  async function pushGetToken() {
-    if (!pushSupported() || Notification.permission !== 'granted') return '';
-    if (!window.firebase) {
-      await pushLoadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
-      await pushLoadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
-    }
-    if (!window.firebase) throw new Error('no-firebase');
+  async function pushReg() {
     let reg = await navigator.serviceWorker.getRegistration();
     if (!reg) reg = await navigator.serviceWorker.register('sw.js', { scope: './' });
-    try { await reg.update(); } catch (e) { /* تجاهل */ }
-    try { if (firebase.apps && !firebase.apps.length) firebase.initializeApp(FCM_CONFIG); } catch (e) { /* تجاهل */ }
-    const msg = firebase.messaging();
-    try { msg.useServiceWorker(reg); } catch (e) { /* تجاهل */ }
-    try {
-      msg.onMessage((payload) => {
-        /* التطبيق مفتوح: فايربيز بيسلّم الرسالة للصفحة — نعرضها كإشعار نظام */
-        if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-        const n = (payload && payload.notification) || {};
-        const d = (payload && payload.data) || {};
-        const body = n.body || d.body || d.message || '';
-        navigator.serviceWorker.getRegistration().then((r) => {
-          const opts = { body, icon: '../icon-192.png', badge: './notif-icon.png', dir: 'rtl', lang: 'ar', data: d };
-          if (r && r.showNotification) r.showNotification('ابتكار', opts);
-          else new Notification('ابتكار', opts);
-        }).catch(() => { try { new Notification('ابتكار', { body, dir: 'rtl' }); } catch (e2) { /* تجاهل */ } });
-      });
-    } catch (e) { /* تجاهل */ }
-    return (await msg.getToken({ vapidKey: FCM_CONFIG.vapidKey, serviceWorkerRegistration: reg })) || '';
+    return reg;
   }
-  async function pushSendToken(token) {
-    if (!token) return;
-    try {
-      await fetch(PUSH_ENDPOINT, {
-        method: 'POST', mode: 'no-cors',
-        headers: { 'content-type': 'text/plain' },
-        body: JSON.stringify({ token }),
-      });
-    } catch (e) { /* تجاهل */ }
-    try { await api('/api/push/token', { method: 'POST', body: { token } }); } catch (e) { /* تجاهل */ }
+  /* يسجّل اشتراك جديد لو مفيش، ويبعت بياناته للسيرفر — كل مرة التطبيق يفتح */
+  async function pushEnsureSub(force) {
+    if (!pushSupported() || Notification.permission !== 'granted') return '';
+    const reg = await pushReg();
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && force) { try { await sub.unsubscribe(); } catch (e) { /* تجاهل */ } sub = null; }
+    if (!sub) {
+      const kd = await api('/api/push/key');
+      if (!kd || !kd.key) throw new Error('no-key');
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(kd.key) });
+    }
+    const j = sub.toJSON ? sub.toJSON() : { endpoint: sub.endpoint, keys: {} };
+    const keys = j.keys || {};
+    if (!j.endpoint || !keys.p256dh || !keys.auth) throw new Error('bad-sub');
+    await api('/api/push/sub', { method: 'POST', body: { endpoint: j.endpoint, p256dh: keys.p256dh, auth: keys.auth, ua: String(navigator.userAgent || '').slice(0, 180) } });
+    try { localStorage.setItem(PUSH_SUB_KEY, j.endpoint); } catch (e) { /* تجاهل */ }
+    return j.endpoint;
   }
   /* بيتنفذ لوحده كل مرة التطبيق يفتح أو الـSW يتحدث — من غير أي تدخل */
   async function pushRefresh() {
     if (!pushSupported()) return;
     if (Notification.permission !== 'granted') { pushPaint(); return; }
-    try {
-      const token = await pushGetToken();
-      if (!token) return;
-      const old = pushTokenLocal();
-      try { localStorage.setItem(FCM_TOKEN_KEY, token); } catch (e) { /* تجاهل */ }
-      if (token !== old) await pushSendToken(token);
-      else {
-        /* حتى لو نفس التوكن، نتأكد إنه متسجل على السيرفر بعد أي تحديث */
-        try { await api('/api/push/token', { method: 'POST', body: { token } }); } catch (e) { /* تجاهل */ }
-      }
-    } catch (e) { /* مفيش إزعاج */ }
+    try { await pushEnsureSub(false); } catch (e) { /* مفيش إزعاج */ }
     pushPaint();
   }
   async function pushEnable() {
@@ -6165,10 +6127,8 @@ const CU_FORM_ITEMS = [
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') { toast('الإشعارات مقفولة — تشغلها من إعدادات المتصفح لو حبيت'); pushPaint(); return; }
       toast('بيجهّز الإشعارات…');
-      const token = await pushGetToken();
-      if (!token) { toast('مقدرتش أجيب توكن الإشعارات'); return; }
-      try { localStorage.setItem(FCM_TOKEN_KEY, token); } catch (e) { /* تجاهل */ }
-      await pushSendToken(token);
+      const ep = await pushEnsureSub(true);
+      if (!ep) { toast('مقدرتش أسجل الإشعارات'); return; }
       toast('الإشعارات اتشغلت');
       pushPaint();
     } catch (e) { toast('مش قادر أشغل الإشعارات دلوقتي'); }
@@ -6185,7 +6145,7 @@ const CU_FORM_ITEMS = [
       return;
     }
     const perm = Notification.permission;
-    el.textContent = perm === 'granted' ? (pushTokenLocal() ? 'شغالة' : 'مسموح — بيجهّز') : (perm === 'denied' ? 'مقفولة من المتصفح' : 'مقفولة');
+    el.textContent = perm === 'granted' ? (pushSubLocal() ? 'شغالة' : 'مسموح — بيجهّز') : (perm === 'denied' ? 'مقفولة من المتصفح' : 'مقفولة');
     if (btn) {
       btn.classList.toggle('hidden', perm === 'granted');
       btn.textContent = 'فعّل';
