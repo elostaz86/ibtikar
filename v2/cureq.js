@@ -927,7 +927,7 @@
   }
 
   window.CUREQ = {
-    render, reminderSheet,
+    render, reminderSheet, openRequestDetail,
     openTab: (tab, opts) => {
       S.tab = tab || 'mine';
       const b = B();
