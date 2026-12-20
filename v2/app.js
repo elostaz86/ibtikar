@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '129';
+  const APP_VERSION = '130';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -413,6 +413,7 @@
     try {
       const data = await net(path, opts);
       const method = opts.method || 'GET';
+      if (method !== 'GET' && /^\/api\/cureq\//.test(path)) { try { setTimeout(() => { notifSync(); }, 400); } catch (e) { /* تجاهل */ } }
       if (method === 'GET' && /^\/api\/records(\?|$)/.test(path) && data && data.records) {
         offMirrorFromServer(data.records);
       } else if (method !== 'GET' && data && data.record) {
@@ -603,6 +604,7 @@
     const viaPasskey = !!(opts && opts.passkey);
     /* أول ما يدخل: نسجل موقعه على طول (لو الإذن متاح) ونوريه إن التسجيل شغال */
     try { setTimeout(() => { locCapture(true); locPaint(); }, 2500); } catch (e) { /* تجاهل */ }
+    try { setTimeout(() => { notifRefresh(); }, 1200); } catch (e) { /* تجاهل */ }
     state.mode = 'hub';
     setRoute('home');
     state.q = '';
@@ -646,6 +648,7 @@
     btn.onclick = () => { btn.disabled = true; (on ? pkDisable() : pkEnable()).finally(() => { btn.disabled = false; }); };
   }
   function openSettings() {
+    try { setTimeout(() => { notifRefresh().then(() => { try { notifPaintSetting(); } catch (e) {} }); }, 80); } catch (e) { /* تجاهل */ }
     try { setTimeout(() => { locPaint(); }, 60); } catch (e) { /* تجاهل */ }
     if (!state.user) return;
     setRoute('settings');
@@ -796,6 +799,111 @@
     return '<div class="home-brand"><img src="../icon-192.png" alt="ابتكار" style="width:150px;height:150px;object-fit:contain"><div><b>ابتكار</b><span>by Mohamed Farag</span></div></div>';
   }
 
+  /* ================= الإشعارات: حاجة مستنية إجراء ================= */
+  let _notif = { open: 0, items: [], at: 0 };
+  function notifPaintBadge() {
+    const b = $('#hmBellBadge');
+    if (!b) return;
+    const n = Number(_notif.open || 0);
+    if (n > 0) { b.textContent = n > 9 ? '9+' : String(n); b.classList.remove('hidden'); }
+    else b.classList.add('hidden');
+  }
+  async function notifRefresh() {
+    try {
+      const d = await api('/api/notif');
+      _notif = { open: Number(d.open || 0), items: d.notifications || [], at: Date.now() };
+    } catch (e) { /* أوفلاين: بنسيب آخر قايمة */ }
+    notifPaintBadge();
+    try { paintNotifHomeCard(); } catch (e) { /* تجاهل */ }
+    return _notif;
+  }
+  async function notifSync() {
+    try { await api('/api/notif/sync', { method: 'POST', body: {} }); } catch (e) { /* تجاهل */ }
+    try { await notifRefresh(); } catch (e) { /* تجاهل */ }
+  }
+  function notifOpenItems() { return (_notif.items || []).filter((x) => x.state === 'open'); }
+  function notifAgo(ms) {
+    const d = Math.max(0, Date.now() - Number(ms || 0));
+    const m = Math.floor(d / 60000);
+    if (m < 1) return 'دلوقتي';
+    if (m < 60) return 'من ' + toAr(m) + ' دقيقة';
+    const h = Math.floor(m / 60);
+    if (h < 24) return 'من ' + toAr(h) + ' ساعة';
+    return 'من ' + toAr(Math.floor(h / 24)) + ' يوم';
+  }
+  function notifRowHTML(n) {
+    return '<div data-notif-row="' + esc(n.id) + '" style="padding:10px 0;border-bottom:1px solid #eef2f8;cursor:pointer">' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">' +
+      '<b style="font-size:13.5px;color:#0f2b46">' + esc(n.title || '') + '</b>' +
+      '<span class="hint" style="font-size:11px;white-space:nowrap">' + esc(notifAgo(n.created_at)) + '</span></div>' +
+      (n.body ? '<div class="hint" style="font-size:12.5px">' + esc(n.body) + '</div>' : '') + '</div>';
+  }
+  function paintNotifHomeCard() {
+    const host = $('#hubNotifCard');
+    if (!host) return;
+    const open = notifOpenItems();
+    if (!open.length || !(state.user && state.user.notifOn)) { host.innerHTML = ''; return; }
+    host.innerHTML = '<div class="alert-card" style="display:block;text-align:right">' +
+      '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px">' +
+      '<b style="font-size:13.5px">عندك ' + toAr(open.length) + ' حاجة مستنية إجراء</b>' +
+      '<button class="btn btn-sm btn-ghost" id="hubNotifAll">شوف الكل</button></div>' +
+      open.slice(0, 3).map(notifRowHTML).join('') + '</div>';
+    const all = $('#hubNotifAll');
+    if (all) all.onclick = () => openNotifSheet();
+    $$('#hubNotifCard [data-notif-row]').forEach((el) => {
+      el.onclick = () => notifTap(el.getAttribute('data-notif-row'));
+    });
+  }
+  async function openNotifSheet() {
+    await notifRefresh();
+    const open = notifOpenItems();
+    const done = (_notif.items || []).filter((x) => x.state !== 'open').slice(0, 10);
+    const box = document.createElement('div');
+    box.className = 'picker';
+    box.id = 'notifPick';
+    box.innerHTML = '<div class="picker-box" style="max-height:78vh;overflow:auto">' +
+      '<h3 style="margin:0 0 8px">الإشعارات</h3>' +
+      (open.length ? open.map(notifRowHTML).join('') : '<p class="hint">مفيش حاجة مستنية إجراء دلوقتي.</p>') +
+      (done.length ? '<div class="hint" style="margin:12px 0 4px;font-weight:700">اتنفذت</div>' +
+        done.map((n) => '<div style="padding:8px 0;border-bottom:1px solid #f1f4f8;opacity:.6">' +
+          '<div style="font-size:13px">' + esc(n.title || '') + '</div></div>').join('') : '') +
+      '<button class="btn btn-ghost btn-wide" id="notifClose" style="margin-top:10px">إغلاق</button></div>';
+    document.body.appendChild(box);
+    const close = () => { try { box.remove(); } catch (e) { /* تجاهل */ } };
+    box.addEventListener('click', (ev) => { if (ev.target === box) close(); });
+    const cb = $('#notifClose');
+    if (cb) cb.onclick = close;
+    $$('#notifPick [data-notif-row]').forEach((el) => {
+      el.onclick = () => { const id = el.getAttribute('data-notif-row'); close(); notifTap(id); };
+    });
+  }
+  async function notifTap(id) {
+    const n = (_notif.items || []).find((x) => String(x.id) === String(id));
+    if (!n) return;
+    try { await api('/api/notif/read', { method: 'POST', body: { ids: [n.id] } }); } catch (e) { /* تجاهل */ }
+    notifRefresh();
+    let t = null;
+    try { t = n.target ? JSON.parse(n.target) : null; } catch (e) { t = null; }
+    if (t && t.sec === 'cureq' && t.id) {
+      state.mode = 'cureq';
+      if (window.CUREQ) {
+        window.CUREQ.openTab('mine');
+        setTimeout(() => { try { window.CUREQ.openRequestDetail(t.id); } catch (e) { /* تجاهل */ } }, 350);
+      }
+      return;
+    }
+    if (t && t.sec === 'new') { openNew(t.kind || 'timesheet'); return; }
+    if (window.CUREQ) window.CUREQ.openTab('mine');
+  }
+  function notifPaintSetting() {
+    const el = $('#stNotif');
+    const btn = $('#stNotifBtn');
+    if (!el || !state.user) return;
+    const on = !!state.user.notifOn;
+    el.textContent = on ? ('شغالة' + (_notif.open ? ' · ' + toAr(_notif.open) + ' مستنية' : '')) : 'مقفولة';
+    if (btn) btn.textContent = on ? 'وقّفها' : 'شغّلها';
+  }
+
   function renderHome() {
     const body = $('#hmBody');
     if (state.mode === 'cureq' && window.CUREQ) return window.CUREQ.render(body);
@@ -806,6 +914,7 @@
   }
 
   function renderHub(body) {
+    setTimeout(() => { try { paintNotifHomeCard(); } catch (e) { /* تجاهل */ } }, 30);
     const role = state.user.role;
     const mine = visibleKinds();
     const all = ['survey', 'timesheet', 'custody', 'distribution', 'handover'];
@@ -818,6 +927,7 @@
           '<div class="brand-sub"><span class="num-ltr">01027754700</span></div>' +
         '</div>' +
         '<div class="alert-card hidden" id="hubTsCard"><b id="hubTsHint"></b></div>' +
+        '<div id="hubNotifCard"></div>' +
         '<div class="home-actions">' +
           all.map((k) => {
             /* كل الأقسام بتظهر للكل — اللي مالوش صلاحية بيظهر مطفي ومكتوب عليه «ليس لديك صلاحية» */
@@ -6697,7 +6807,21 @@ const CU_FORM_ITEMS = [
     $('#setupForm').addEventListener('submit', doSetup);
     $('#loginForm').addEventListener('submit', doLogin);
     try {
-      const locBtn = $('#stLocBtn');
+      const bell = $('#hmBell');
+    if (bell) bell.onclick = () => openNotifSheet();
+    const nbtn = $('#stNotifBtn');
+    if (nbtn) nbtn.onclick = async () => {
+      if (!state.user) return;
+      const on = !state.user.notifOn;
+      try {
+        const d = await api('/api/me/notif', { method: 'POST', body: { on } });
+        state.user.notifOn = !!(d && d.notifOn);
+        toast(state.user.notifOn ? 'الإشعارات اتشغلت' : 'الإشعارات اتقفلت');
+      } catch (e) { toast(e.message || 'مش قادر أغير الإعداد'); }
+      await notifRefresh();
+      notifPaintSetting();
+    };
+    const locBtn = $('#stLocBtn');
     if (locBtn) locBtn.onclick = async () => {
       const on = !!(state.user && state.user.locOn);
       if (on) {
@@ -6872,6 +6996,7 @@ const CU_FORM_ITEMS = [
         try { setTimeout(() => { pushMaybePrompt(); }, 6000); } catch (e) { /* تجاهل */ }
         try { setTimeout(() => { summaryAutoCheck(); }, 9000); } catch (e) { /* تجاهل */ }
         try { setTimeout(() => { locCapture(true); }, 4000); } catch (e) { /* تجاهل */ }
+        try { setTimeout(() => { notifRefresh(); }, 1500); } catch (e) { /* تجاهل */ }
         try { loadOptions(); } catch (e) { /* تجاهل */ }
         return;
       } catch (e) {
