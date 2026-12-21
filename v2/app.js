@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '141';
+  const APP_VERSION = '142';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -600,6 +600,50 @@
     } catch (e) { /* مش مشكلة */ }
   }
 
+  /* ===== v142: تغيير الباسورد الافتراضي إجباري أول دخول ===== */
+  function forcePasswordChange() {
+    return new Promise((resolve) => {
+      if (document.getElementById('pwForce')) { resolve(); return; }
+      const el = document.createElement('div');
+      el.id = 'pwForce';
+      el.className = 'picker';
+      el.style.zIndex = '9998';
+      el.innerHTML = '<div class="picker-box" style="border-radius:18px;max-width:520px;margin:0 auto">' +
+        '<h3>أهلاً بيك في تطبيق ابتكار</h3>' +
+        '<p class="hint" style="margin:0 4px 14px;font-size:14px">لازم تغيّر الباسورد دلوقتي عشان تكمّل.</p>' +
+        '<div class="field"><label for="pfNew">الباسورد الجديد</label><input id="pfNew" type="password" autocomplete="new-password" placeholder="8 حروف على الأقل"></div>' +
+        '<div class="field"><label for="pfNew2">تأكيد الباسورد الجديد</label><input id="pfNew2" type="password" autocomplete="new-password"></div>' +
+        '<button class="btn btn-primary" id="pfGo" type="button">تغيير الباسورد</button>' +
+        '<div class="msg" id="pfMsg"></div></div>';
+      document.body.appendChild(el);
+      const msg = el.querySelector('#pfMsg');
+      const btn = el.querySelector('#pfGo');
+      const a1 = el.querySelector('#pfNew');
+      const a2 = el.querySelector('#pfNew2');
+      btn.onclick = async () => {
+        msg.textContent = '';
+        const pw = a1.value;
+        const pw2 = a2.value;
+        if (!pw || pw.length < 8) { msg.textContent = 'الباسورد الجديد لازم 8 حروف على الأقل'; return; }
+        if (pw !== pw2) { msg.textContent = 'الباسورد واللي أكده مش زي بعض'; return; }
+        if (pw === '00000000') { msg.textContent = 'اختار باسورد غير الباسورد الافتراضي 00000000'; return; }
+        btn.disabled = true;
+        btn.textContent = 'بيحفظ…';
+        try {
+          await api('/api/me/password', { method: 'POST', body: { password: pw } });
+          if (state.user) state.user.mustChangePassword = false;
+          try { el.remove(); } catch (e) { /* تجاهل */ }
+          toast('تم تغيير الباسورد');
+          resolve();
+        } catch (e) {
+          msg.textContent = e.message || 'مش قادر أغيّر الباسورد';
+          btn.disabled = false;
+          btn.textContent = 'تغيير الباسورد';
+        }
+      };
+    });
+  }
+
   async function afterLogin(opts) {
     const viaPasskey = !!(opts && opts.passkey);
     /* أول ما يدخل: نسجل موقعه على طول (لو الإذن متاح) ونوريه إن التسجيل شغال */
@@ -610,6 +654,8 @@
     state.q = '';
     state.kind = 'survey';
     await refreshMeta();
+    /* v142: الباسورد الافتراضي بيتغيّر قبل أي شاشة تانية — مفيش طريق يتخطاه */
+    if (state.user && state.user.mustChangePassword) { try { await forcePasswordChange(); } catch (e) { /* تجاهل */ } }
     goHome();
     try { await paintPermGate(); } catch (e) { /* تجاهل */ }
     if (!viaPasskey) setTimeout(() => { pkMaybeAsk().catch(() => {}); }, 2500);
@@ -5636,7 +5682,8 @@ const CU_FORM_ITEMS = [
       '<div class="field"><label>اسم المستخدم</label><input id="euUser" autocapitalize="none" spellcheck="false" value="' + esc(u.username) + '"></div>' +
       '<div class="field"><label>باسورد جديد (سيبه فاضي لو مش عايز تغيّره)</label>' +
         '<div class="row"><input id="euPass" placeholder="8 حروف على الأقل"><button class="btn btn-sm btn-soft" id="euGen" type="button">توليد</button></div>' +
-        '<p class="hint" style="margin-top:6px">لو غيّرت الباسورد، هيتطلب منه يسجل البصمة من جديد.</p></div>' +
+        '<p class="hint" style="margin-top:6px">لو غيّرت الباسورد، هيتطلب منه يسجل البصمة من جديد، وهيبقى مجبور يغيّره أول دخول.</p>' +
+        '<label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:6px"><input type="checkbox" id="euKeep" style="width:auto;min-height:auto"> الباسورد يفضل زي ما هو (مش مجبور يغيّره)</label></div>' +
       '<div class="field"><label>رقم واتساب (بصيغة دولية)</label><input id="euPhone" inputmode="tel" placeholder="2010xxxxxxxx" value="' + esc(u.phone || '') + '"></div>' +
       '<div class="field"><label>الصلاحية</label><select id="euRole">' +
         ['tech', 'coordinator', 'manager'].map((r) => '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + esc(ROLE_LABEL[r] || r) + '</option>').join('') +
@@ -5666,7 +5713,7 @@ const CU_FORM_ITEMS = [
         if (role !== u.role) body.role = role;
         const phone = el.querySelector('#euPhone').value.trim();
         if (phone !== String(u.phone || '')) body.phone = phone;
-        if (pw) body.password = pw;
+        if (pw) { body.password = pw; body.keep_password = !!el.querySelector('#euKeep').checked; }
         if (Object.keys(body).length) await api('/api/users/' + u.id, { method: 'PATCH', body: body });
         if (uname && uname !== u.username) {
           await api('/api/users/' + u.id + '/username', { method: 'POST', body: { username: uname } });
@@ -5688,13 +5735,11 @@ const CU_FORM_ITEMS = [
     el.className = 'picker';
     el.innerHTML = '<div class="picker-box" style="border-radius:18px;max-width:520px;margin:0 auto">' +
       '<h3>مشاركة حساب ' + esc(u.name) + '</h3>' +
-      '<p class="hint" style="margin:0 4px 12px;font-size:13.5px">هيتبعت ٣ رسائل منفصلة على واتساب: لينك التطبيق، اسم المستخدم، والباسورد. الباسورد مش متخزن مقروء، فالمشاركة بتعمل <b>باسورد جديد</b> والباسورد القديم ما بقاش شغال.</p>' +
+      '<p class="hint" style="margin:0 4px 12px;font-size:13.5px">هيتبعت ٣ رسائل منفصلة على واتساب: لينك التطبيق، اسم المستخدم، والباسورد الافتراضي <b>00000000</b> مع تنبيه إنه لازم يغيّره أول دخول.</p>' +
       '<div class="field"><label>رقم واتساب (بصيغة دولية)</label><input id="shPhone" inputmode="tel" placeholder="2010xxxxxxxx" value="' + esc(u.phone || '') + '"></div>' +
       '<div class="field"><label>لينك التطبيق</label><input id="shLink" readonly value="' + esc(APP_SHARE_LINK) + '"></div>' +
       '<div class="field"><label>اسم المستخدم</label><input id="shUser" readonly value="' + esc(u.username) + '"></div>' +
-      '<div class="field"><label>الباسورد</label><div class="row"><input id="shPass" readonly value="' + esc(genPass12()) + '"><button class="btn btn-sm btn-soft" id="shRegen" type="button">جديد</button></div></div>' +
-      '<p class="hint" style="margin:0 4px 12px;font-size:12.5px">الباسورد اللي فوق لسه <b>مش متحفظ</b>. لازم تدوس «حفظ الباسورد» الأول قبل ما تبعته، وإلا مش هيشتغل.</p>' +
-      '<button class="btn btn-primary" id="shSave" type="button">حفظ الباسورد الجديد</button>' +
+      '<div class="field"><label>الباسورد الافتراضي</label><input id="shPass" readonly value="00000000"></div>' +
       '<div style="height:10px"></div>' +
       '<button class="btn btn-soft" id="shWa1" type="button" disabled>ابعت لينك التطبيق</button>' +
       '<div style="height:8px"></div>' +
@@ -5707,36 +5752,13 @@ const CU_FORM_ITEMS = [
     document.body.appendChild(el);
     const $q = (sel) => el.querySelector(sel);
     const close = () => { try { el.remove(); } catch (e) { /* تجاهل */ } };
-    let saved = false;
     const sync = () => {
       const phoneOk = String($q('#shPhone').value || '').replace(/[^\d]/g, '').length >= 10;
-      ['#shWa1', '#shWa2', '#shWa3'].forEach((sel) => { $q(sel).disabled = !(phoneOk && saved); });
+      ['#shWa1', '#shWa2', '#shWa3'].forEach((sel) => { $q(sel).disabled = !phoneOk; });
     };
     $q('#shPhone').oninput = sync;
     $q('#shClose').onclick = close;
-    $q('#shRegen').onclick = () => { $q('#shPass').value = genPass12(); saved = false; sync(); $q('#shMsg').textContent = ''; };
-    $q('#shSave').onclick = async () => {
-      const msg = $q('#shMsg');
-      const btn = $q('#shSave');
-      const pw = $q('#shPass').value;
-      msg.textContent = '';
-      if (pw.length < 8) { msg.textContent = 'الباسورد لازم 8 حروف على الأقل'; return; }
-      btn.disabled = true;
-      const phone = String($q('#shPhone').value || '').trim();
-      try {
-        const body = { password: pw };
-        if (phone && phone !== String(u.phone || '')) body.phone = phone;
-        await api('/api/users/' + u.id, { method: 'PATCH', body: body });
-        u.phone = phone || u.phone;
-        saved = true;
-        toast('اتحفظ الباسورد الجديد');
-        msg.textContent = 'الباسورد بقى شغال — ابعت الرسايل دلوقتي.';
-        sync();
-      } catch (e) {
-        msg.textContent = e.message || 'مش قادر أحفظ الباسورد';
-        btn.disabled = false;
-      }
-    };
+    sync();
     const go = (text) => {
       const phone = $q('#shPhone').value;
       const url = waLink(phone, text);
@@ -5744,7 +5766,7 @@ const CU_FORM_ITEMS = [
     };
     $q('#shWa1').onclick = () => go('ابتكار — تطبيق شغل المواقع والعهد والتايم شيت. افتح الرابط وسجّل دخول بحسابك.\n' + APP_SHARE_LINK);
     $q('#shWa2').onclick = () => go('اسم المستخدم بتاعك في تطبيق ابتكار: ' + u.username);
-    $q('#shWa3').onclick = () => go('الباسورد الجديد بتاعك في تطبيق ابتكار: ' + $q('#shPass').value + '\n(اتغير دلوقتي، والباسورد القديم ما بقاش شغال. أول دخول هيسألك تسجل البصمة.)');
+    $q('#shWa3').onclick = () => go('الباسورد الافتراضي بتاعك في تطبيق ابتكار: 00000000\nلازم تغيّره أول ما تدخل — التطبيق مش هيسيبك تكمّل قبل كده.');
   }
 
   async function renderUsers(box) {
@@ -5766,8 +5788,7 @@ const CU_FORM_ITEMS = [
       '<div class="field"><label>الاسم</label><input id="nuName" placeholder="اسم الكوردينيتور"></div>' +
       '<div class="field"><label>اسم المستخدم</label><input id="nuUser" autocapitalize="none" spellcheck="false" placeholder="مثال: ahmed"></div>' +
       '<div class="field"><label>الباسورد</label>' +
-      '<div class="row"><input id="nuPass" placeholder="8 حروف على الأقل"><button class="btn btn-sm btn-soft" id="nuGen">توليد</button></div>' +
-      '<p class="hint" style="margin-top:6px">ابعتله اسم المستخدم والباسورد، وأول ما يدخل هيطلب منه يسجل البصمة.</p></div>' +
+      '<p class="hint" style="margin:0">كل حساب جديد بيبدأ بباسورد افتراضي <b>00000000</b>، وأول دخول لازم يغيّره. ابعتله البيانات من زرار «مشاركة».</p></div>' +
       '<div class="field"><label>رقم واتساب (اختياري — بصيغة دولية)</label><input id="nuPhone" inputmode="tel" placeholder="2010xxxxxxxx"></div>' +
       '<div class="field"><label>الصلاحية</label><select id="nuRole">' +
       '<option value="coordinator">كوردينيتور</option><option value="tech">فني</option>' +
@@ -5780,6 +5801,7 @@ const CU_FORM_ITEMS = [
         '<div class="uinfo"><b>' + esc(u.name) + '</b>' +
         '<div class="hint" style="font-size:12.5px">' + esc(u.username) + ' · ' + esc(ROLE_LABEL[u.role] || u.role) +
         (u.active ? '' : ' · <span style="color:#a52020">موقوف</span>') +
+        (u.must_change_password ? ' · <span style="color:#8a5a00;font-weight:800">لسه على الباسورد الافتراضي</span>' : '') +
         (Number(u.perms) ? ' · ' + u.perms + ' قسم' : '') + '</div></div>' +
         '<div class="uacts">' +
         '<button class="btn btn-sm btn-ghost" data-act="loc" data-id="' + esc(u.id) + '" data-name="' + esc(u.name) + '">الموقع</button>' +
@@ -5793,15 +5815,6 @@ const CU_FORM_ITEMS = [
         '</div></div>'
       )).join('') + '</div></div>';
 
-    $('#nuGen').onclick = () => {
-      const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
-      const buf = new Uint32Array(12);
-      crypto.getRandomValues(buf);
-      let s = '';
-      for (let i = 0; i < buf.length; i++) s += chars[buf[i] % chars.length];
-      $('#nuPass').value = s;
-    };
-
     $('#nuSave').onclick = async () => {
       const msg = $('#nuMsg');
       msg.textContent = '';
@@ -5813,7 +5826,6 @@ const CU_FORM_ITEMS = [
           body: {
             name: $('#nuName').value.trim(),
             username: $('#nuUser').value.trim(),
-            password: $('#nuPass').value,
             role: $('#nuRole').value,
             phone: $('#nuPhone').value.trim(),
           },
@@ -7374,6 +7386,8 @@ const CU_FORM_ITEMS = [
         state.user = d.user;
         state.grants = d.grants || [];
         state.byKind = d.byKind || {};
+        /* v142: لو لسه على الباسورد الافتراضي، الشاشة الإجبارية الأول */
+        if (state.user && state.user.mustChangePassword) { try { await forcePasswordChange(); } catch (e) { /* تجاهل */ } }
         restoreRoute();
         try { bkAuto(); } catch (e) { /* تجاهل */ }
         try { offCount(); offFlush(); } catch (e) { /* تجاهل */ }
