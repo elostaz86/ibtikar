@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '137';
+  const APP_VERSION = '138';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -1329,7 +1329,9 @@
     let noGeo = false;
     try {
       const pp = payloadOf(r) || {};
-      noGeo = (r.kind === 'survey' || r.kind === 'handover') && pp.geo_ok === false;
+      /* v138: القايمة بترجع payload فاضي — السيرفر لازم يبعت p_geo_ok في لستة السجلات */
+      const flag = (r.p_geo_ok !== undefined && r.p_geo_ok !== null) ? r.p_geo_ok : pp.geo_ok;
+      noGeo = (r.kind === 'survey' || r.kind === 'handover') && (flag === false || flag === 0 || flag === '0');
     } catch (e) { noGeo = false; }
     const geoChip = noGeo ? '<span style="display:inline-block;margin-top:4px;margin-inline-start:6px;font-size:11.5px;font-weight:800;color:#fff;background:#b91c1c;border-radius:8px;padding:1px 7px">بدون موقع — مسودة</span>' : '';
     return '<div class="rec-card">' +
