@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '134';
+  const APP_VERSION = '135';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -5384,9 +5384,24 @@ const CU_FORM_ITEMS = [
         (s.status === 'done' ? ' · <span style="color:#1a7f37">تم</span>' : ' · <b>جديد</b>') + '</div>' +
         (s.text ? '<div style="margin-top:4px;white-space:pre-wrap">' + esc(s.text) + '</div>' : '') +
         (s.img ? '<div style="margin-top:6px"><img src="' + s.img + '" alt="" style="max-width:100%;border-radius:10px;border:1px solid #dde3ea"></div>' : '') +
-        (s.audio ? '<audio controls src="' + s.audio + '" style="width:100%;margin-top:6px"></audio>' : '') +
+        (s.audio ? '<div class="hint" data-durlab="' + esc(s.id) + '" style="margin-top:6px">مدة التسجيل: ' + esc(String(Math.round(Number(s.dur) || 0))) + ' ثانية</div>' +
+          '<audio controls preload="metadata" data-audio="' + esc(s.id) + '" src="' + s.audio + '" style="width:100%;margin-top:4px"></audio>' : '') +
         (s.status === 'done' ? '' : '<button class="btn btn-sm btn-soft" data-sdone="' + esc(s.id) + '" style="margin-top:6px">تم</button>') +
         '</div>').join('') + '</div></div>';
+    /* بعض تسجيلات الويب بتوصل من غير مدة (Infinity) — بنقراها من الملف نفسه ونحدّث السطر */
+    $$('#adBody audio[data-audio]').forEach((au) => {
+      const lab = document.querySelector('[data-durlab="' + au.getAttribute('data-audio') + '"]');
+      const paint = () => {
+        if (!lab) return;
+        if (isFinite(au.duration) && au.duration > 0) lab.textContent = 'مدة التسجيل: ' + String(Math.round(au.duration)) + ' ثانية';
+      };
+      au.addEventListener('loadedmetadata', () => {
+        if (!isFinite(au.duration)) { try { au.currentTime = 1e101; } catch (e) { /* تجاهل */ } }
+        paint();
+      });
+      au.addEventListener('durationchange', paint);
+      au.addEventListener('seeked', () => { try { au.currentTime = 0; } catch (e) { /* تجاهل */ } paint(); });
+    });
     $$('#adBody [data-sdone]').forEach((b) => {
       b.onclick = async () => {
         try {
