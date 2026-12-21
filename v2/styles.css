@@ -327,3 +327,34 @@ body.phv-open{overflow:hidden}
 
 /* حقول التاريخ: عشان البلاسهولدر ما يطلعش مقلوب في RTL */
 input[type="date"], input[type="month"], input[type="datetime-local"] { direction: ltr; text-align: right; }
+
+/* ---------- الأونبوردننج (v139) ---------- */
+#scr-onboard .auth{padding:18px 14px 26px;justify-content:flex-start;padding-top:30px}
+#scr-onboard .brand{margin-bottom:16px}
+.ob-card{max-width:520px;margin:0 auto;width:100%}
+.ob-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.ob-step{font-size:12px;font-weight:800;color:var(--blue-d);background:var(--blue-l);border:1px solid #cfe0f8;border-radius:999px;padding:4px 11px}
+.ob-dots{display:flex;gap:6px;align-items:center}
+.ob-dots i{width:8px;height:8px;border-radius:50%;background:#dbe4f2;display:block}
+.ob-dots i.on{background:var(--blue);width:20px;border-radius:999px}
+.ob-dots i.done{background:#9dbbeb}
+.ob-title{font-size:21px;font-weight:900;color:var(--blue-d);text-align:center;line-height:1.4}
+.ob-sub{font-size:14px;margin:8px 0 16px;text-align:center}
+.ob-state{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#f7f9fd;
+  border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:14px}
+.ob-state-l{font-size:13px;font-weight:700;color:var(--muted)}
+.ob-chip{font-size:12.5px;font-weight:800;border-radius:999px;padding:3px 10px;border:1px solid}
+.ob-chip.ok{color:#0a7439;background:#e8f7ee;border-color:#bfe6cf}
+.ob-chip.no{color:#b91c1c;background:#fdecec;border-color:#f6cfcf}
+.ob-chip.wait{color:#8a5a00;background:#fff6e5;border-color:#f2dcb0}
+#obMsg{color:var(--amber);font-weight:700;font-size:13px}
+.inst-steps{margin-top:14px;background:#f7f9fd;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.inst-steps-h{font-weight:800;font-size:14px;color:var(--blue-d);margin-bottom:6px}
+.inst-ol{margin:0;padding-inline-start:20px;font-size:14px;line-height:1.9;color:var(--ink)}
+.inst-ol li{margin-bottom:3px}
+.inst-ico{display:inline-block;font-weight:900;color:var(--blue);font-size:15px}
+@media (max-width:360px){
+  .ob-title{font-size:19px}
+  .ob-sub{font-size:13px}
+  .inst-ol{font-size:13px;padding-inline-start:18px}
+}
