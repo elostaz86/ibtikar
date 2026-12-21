@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '135';
+  const APP_VERSION = '136';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -914,7 +914,7 @@
   }
 
   function renderHub(body) {
-    setTimeout(() => { try { paintNotifHomeCard(); } catch (e) { /* تجاهل */ } }, 30);
+    setTimeout(() => { try { paintNotifHomeCard(); } catch (e) { /* تجاهل */ } try { paintPermGate().catch(() => {}); } catch (e) { /* تجاهل */ } }, 30);
     const role = state.user.role;
     const mine = visibleKinds();
     const all = ['survey', 'timesheet', 'custody', 'distribution', 'handover'];
@@ -927,6 +927,7 @@
           '<div class="brand-sub"><span class="num-ltr">01027754700</span></div>' +
         '</div>' +
         '<div class="alert-card hidden" id="hubTsCard"><b id="hubTsHint"></b></div>' +
+        '<div id="hubPermBanner"></div>' +
         '<div id="hubNotifCard"></div>' +
         '<div class="home-actions">' +
           all.map((k) => {
@@ -6276,7 +6277,8 @@ const CU_FORM_ITEMS = [
     return reg;
   }
   /* يسجّل اشتراك جديد لو مفيش، ويبعت بياناته للسيرفر — كل مرة التطبيق يفتح */
-  async function pushEnsureSub(force) {
+  /* ملحوظة: مفيش أي طلب إذن هنا. الطلب بس من دوسة المستخدم (pushEnable). */
+  async function pushEnsureSub() {
     if (!pushSupported() || Notification.permission !== 'granted') return '';
     const reg = await pushReg();
     const kd = await api('/api/push/key');
@@ -6284,40 +6286,70 @@ const CU_FORM_ITEMS = [
     const want = b64uToBytes(kd.key);
     let sub = await reg.pushManager.getSubscription();
     if (sub) {
-      /* الاشتراك القديم لو متسجل بمفتاح تاني (زي مفتاح فايربيز القديم) لازم يتشال ويتعمل من جديد */
+      /* الاشتراك القديم لو متسجل بمفتاح تاني (زي مفتاح فايربيز القديم) بس هو اللي يتشال */
       const cur = sub.options && sub.options.applicationServerKey ? new Uint8Array(sub.options.applicationServerKey) : null;
       let same = !!cur && cur.length === want.length;
       if (same) { for (let i = 0; i < want.length; i += 1) { if (cur[i] !== want[i]) { same = false; break; } } }
-      if (!same || force) { try { await sub.unsubscribe(); } catch (e) { /* تجاهل */ } sub = null; }
+      if (!same) { try { await sub.unsubscribe(); } catch (e) { /* تجاهل */ } sub = null; }
     }
-    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
+    if (!sub) {
+      try {
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
+      } catch (e) {
+        /* الاشتراك القديم ساعات بيبقى متعلق بمفتاح مش موجود — بنشيله ونجرب مرة واحدة */
+        try {
+          const old = await reg.pushManager.getSubscription();
+          if (old) await old.unsubscribe();
+        } catch (e2) { /* تجاهل */ }
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
+      }
+    }
     const j = sub.toJSON ? sub.toJSON() : { endpoint: sub.endpoint, keys: {} };
     const keys = j.keys || {};
     if (!j.endpoint || !keys.p256dh || !keys.auth) throw new Error('bad-sub');
     await api('/api/push/sub', { method: 'POST', body: { endpoint: j.endpoint, p256dh: keys.p256dh, auth: keys.auth, ua: String(navigator.userAgent || '').slice(0, 180) } });
     try { localStorage.setItem(PUSH_SUB_KEY, j.endpoint); } catch (e) { /* تجاهل */ }
+    state.pushErr = '';
     return j.endpoint;
   }
-  /* بيتنفذ لوحده كل مرة التطبيق يفتح أو الـSW يتحدث — من غير أي تدخل */
+  /* بيتنفذ لوحده كل مرة التطبيق يفتح — بس لما الإذن مسموح، ومن غير أي طلب إذن */
   async function pushRefresh() {
     if (!pushSupported()) return;
     if (Notification.permission !== 'granted') { pushPaint(); return; }
-    try { await pushEnsureSub(false); } catch (e) { /* مفيش إزعاج */ }
+    try { await pushEnsureSub(); } catch (e) {
+      state.pushErr = String((e && (e.name || e.message)) || '');
+    }
     pushPaint();
   }
+  /* الطلب الوحيد للإذن — جوه دوسة المستخدم وبس */
   async function pushEnable() {
     if (!pushSupported()) { toast('التليفون أو المتصفح ده مش بيدعم الإشعارات'); return; }
     try {
-      const perm = await Notification.requestPermission();
-      if (perm !== 'granted') { toast('الإشعارات مقفولة — تشغلها من إعدادات المتصفح لو حبيت'); pushPaint(); return; }
+      if (Notification.permission === 'default') {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') {
+          toast(perm === 'denied' ? 'المتصفح رفض الإشعارات — تفتحها من العلامة 🔒 جنب اللينك' : 'الإشعارات لسه مقفولة');
+          pushPaint();
+          try { await paintPermGate(); } catch (e2) { /* تجاهل */ }
+          return;
+        }
+      } else if (Notification.permission === 'denied') {
+        toast('الإشعارات مرفوضة من المتصفح — العلامة 🔒 جنب اللينك ← الأذونات ← الإشعارات ← السماح');
+        pushPaint();
+        try { await paintPermGate(); } catch (e2) { /* تجاهل */ }
+        return;
+      }
       toast('بيجهّز الإشعارات…');
-      const ep = await pushEnsureSub(true);
+      const ep = await pushEnsureSub();
       if (!ep) { toast('مقدرتش أسجل الإشعارات'); return; }
       toast('الإشعارات اتشغلت');
       pushPaint();
+      try { await paintPermGate(); } catch (e2) { /* تجاهل */ }
     } catch (e) {
       const nm = String((e && (e.name || e.message)) || '');
+      state.pushErr = nm;
       toast('مش قادر أشغل الإشعارات' + (nm ? ' (' + nm + ')' : ''));
+      pushPaint();
     }
   }
   function pushPaint() {
@@ -6332,10 +6364,15 @@ const CU_FORM_ITEMS = [
       return;
     }
     const perm = Notification.permission;
-    el.textContent = perm === 'granted' ? (pushSubLocal() ? 'شغالة' : 'مسموح — بيجهّز') : (perm === 'denied' ? 'مقفولة من المتصفح' : 'مقفولة');
+    const subbed = !!pushSubLocal();
+    if (perm === 'granted') {
+      el.textContent = subbed ? 'شغالة' : (state.pushErr ? 'مسموح بس مش متسجل (' + state.pushErr + ')' : 'مسموح — بيتسجل');
+    } else {
+      el.textContent = perm === 'denied' ? 'مقفولة من المتصفح' : 'مقفولة';
+    }
     if (btn) {
-      btn.classList.toggle('hidden', perm === 'granted');
-      btn.textContent = 'فعّل';
+      btn.classList.toggle('hidden', perm === 'granted' && subbed);
+      btn.textContent = perm === 'granted' ? 'جرب تاني' : 'فعّل';
     }
     if (hint) hint.classList.toggle('hidden', perm !== 'denied');
   }
@@ -6515,52 +6552,72 @@ const CU_FORM_ITEMS = [
       '<div class="hint" style="margin:4px 0 0;font-size:13px">' + esc(why) + '</div>' +
       btn + '</div>';
   }
+  /* ===== إذن الإشعارات: شيت مرة واحدة عند أول دخول + شريط في الرئيسية — ومفيش أي حجب للتطبيق ===== */
+  const PERM_ASKED_KEY = 'srv2.permAskedAt';
+  const PERM_LATER_KEY = 'srv2.permLaterAt';
+  function permStamp(key) { try { return Number(localStorage.getItem(key) || 0) || 0; } catch (e) { return 0; } }
+  function permMark(key) { try { localStorage.setItem(key, String(Date.now())); } catch (e) { /* تجاهل */ } }
+  function permLaterActive() { const t = permStamp(PERM_LATER_KEY); return !!t && (Date.now() - t) < 3 * 24 * 3600 * 1000; }
+
+  function permGateHTML(ns) {
+    const denied = ns === 'denied';
+    return '<div class="picker-box" style="border-radius:18px;max-width:520px;margin:0 auto">' +
+      '<h3>تفعيل الإشعارات</h3>' +
+      '<p class="hint" style="margin:0 4px 12px;font-size:14px">عشان يوصلك إشعار التحرك وطلبات العهدة أول ما تحصل، حتى والتطبيق مقفول. مش إجباري — تقدر تفعّلها بعدين من الإعدادات.</p>' +
+      '<div class="sheet" style="margin:0 0 10px;padding:12px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">' +
+          '<b style="font-size:15px">الإشعارات</b>' +
+          '<span style="font-size:12px;font-weight:800;color:' + (denied ? '#b91c1c' : '#92400e') + '">' + (denied ? 'مرفوض من المتصفح' : 'مطلوب') + '</span>' +
+        '</div>' +
+        '<div class="hint" style="margin:4px 0 0;font-size:13px">' + (denied
+          ? 'المتصفح مش هيسأل تاني لوحده. دوس على العلامة 🔒 (أو «إعدادات الموقع») جنب عنوان اللينك ← الأذونات ← الإشعارات ← السماح، وبعدها «جرب تاني».'
+          : 'دوس «اسمح بالإشعارات» ووافق من الرسالة اللي هتظهر.') + '</div>' +
+      '</div>' +
+      '<button class="btn btn-primary btn-wide" id="permGo" type="button">' + (denied ? 'جرب تاني' : 'اسمح بالإشعارات') + '</button>' +
+      '<div style="height:8px"></div>' +
+      '<button class="btn btn-ghost btn-wide" id="permLater" type="button">مش دلوقتي — أكمل التطبيق</button>' +
+      '</div>';
+  }
+
+  function permBannerHTML(ns) {
+    const denied = ns === 'denied';
+    return '<div class="alert-card" style="display:block;text-align:right;margin:0 0 10px">' +
+      '<b style="font-size:13.5px">' + (denied ? 'الإشعارات مقفولة من المتصفح' : 'فعّل الإشعارات') + '</b>' +
+      '<div class="hint" style="font-size:12.5px;margin:4px 0 8px">' + (denied
+        ? 'المتصفح مش هيسأل تاني لوحده. العلامة 🔒 جنب اللينك ← الأذونات ← الإشعارات ← السماح، وبعدها «جرب تاني».'
+        : 'عشان يوصلك إشعار التحرك وطلبات العهدة حتى والتطبيق مقفول.') + '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<button class="btn btn-sm btn-primary" id="permBannerGo" type="button">' + (denied ? 'جرب تاني' : 'اسمح بالإشعارات') + '</button>' +
+        '<button class="btn btn-sm btn-ghost" id="permBannerLater" type="button">مش دلوقتي</button>' +
+      '</div></div>';
+  }
+
   async function paintPermGate() {
     const gate = $('#permGate');
-    if (!gate) return;
+    const host = $('#hubPermBanner');
     const ns = notifState();
-    /* الموقع مقفول افتراضيًا، فالبوابة بتطلب الإشعارات بس */
-    const gs = await geoState();
-    const needGeo = false;
-    const need = !permReady(ns);
-    if (!state.user || !state.token || !need) { gate.classList.add('hidden'); return; }
-    const rows = $('#permRows');
-    const note = $('#permNote');
-    let html = '';
-    if (!permReady(ns)) html += permRowHTML('notif', 'الإشعارات', 'عشان يوصلك إشعار التحرك وطلبات العهدة أول ما تحصل، حتى والتطبيق مقفول.', ns);
-
-    if (rows) rows.innerHTML = html;
-    if (note) {
-      if (ns === 'denied' || (needGeo && gs === 'denied')) {
-        note.innerHTML = '<b>المتصفح مش هيسأل تاني — لازم تفتح الإذن بنفسك:</b><br>' +
-          '١) دوس على العلامة 🔒 (أو أيقونة الإعدادات) جنب عنوان اللينك فوق.<br>' +
-          '٢) اختار <b>Permissions</b> / «الأذونات».<br>' +
-          '٣) <b>Notifications</b> → <b>Allow</b>، و<b>Location</b> → <b>Allow</b>.<br>' +
-          '٤) ارجع للتطبيق واضغط <b>«جرب تاني»</b>.';
-      } else {
-        note.textContent = 'التطبيق مش هيكمل غير لما الإشعارات تكون مسموحة على الجهاز. لو الإذن مقبول عندك أصلاً مش هنسألك. تسجيل الموقع مقفول افتراضيًا، وتقدر تفتحه أو تقفله من الإعدادات وقت ما تحب. الباسورد والدخول مالهمش علاقة.';
+    const need = !!state.user && !!state.token && ns !== 'granted' && ns !== 'unsupported';
+    /* الشريط في الرئيسية */
+    if (host) {
+      if (!need || permLaterActive()) { host.innerHTML = ''; }
+      else {
+        host.innerHTML = permBannerHTML(ns);
+        const go = $('#permBannerGo');
+        if (go) go.onclick = async () => { go.disabled = true; await pushEnable(); try { await paintPermGate(); } catch (e) { /* تجاهل */ } };
+        const later = $('#permBannerLater');
+        if (later) later.onclick = () => { permMark(PERM_LATER_KEY); host.innerHTML = ''; };
       }
     }
+    if (!gate) return;
+    /* الشيت بيفتح مرة واحدة بس على الجهاز، وبعدها مفيش أي حجب */
+    if (!need || permStamp(PERM_ASKED_KEY) || permLaterActive()) { gate.classList.add('hidden'); return; }
+    permMark(PERM_ASKED_KEY);
+    gate.innerHTML = permGateHTML(ns);
     gate.classList.remove('hidden');
-    (rows ? rows.querySelectorAll('[data-perm]') : []).forEach((b) => {
-      b.onclick = async () => {
-        const k = b.getAttribute('data-perm');
-        b.disabled = true;
-        try {
-          const st = (k === 'notif') ? notifState() : await geoState();
-          if (st === 'denied') {
-            /* المتصفح مش هيسأل تاني — بنشرح الخطوات ونعيد الفحص بس */
-            toast('افتح إعدادات الموقع من العلامة 🔒 جنب اللينك، فعّل الإذن، وبعدين دوس «جرب تاني»');
-          } else if (k === 'notif') {
-            await pushEnable();
-          } else {
-            await askGeoPermission();
-          }
-        } catch (e) { /* تجاهل */ }
-        b.disabled = false;
-        await paintPermGate();
-      };
-    });
+    const go = $('#permGo');
+    if (go) go.onclick = async () => { go.disabled = true; await pushEnable(); gate.classList.add('hidden'); try { await paintPermGate(); } catch (e) { /* تجاهل */ } };
+    const later = $('#permLater');
+    if (later) later.onclick = () => { permMark(PERM_LATER_KEY); gate.classList.add('hidden'); };
   }
 
   /* الموقع بيتطلب وقت رفع الشغل بس — مش حجب على كل التطبيق */
@@ -6672,29 +6729,7 @@ const CU_FORM_ITEMS = [
   }
 
   function pushMaybePrompt() {
-    try {
-      if (!pushSupported() || !state.user) return;
-      if (state.user.pushPrompted) return;
-      if (Notification.permission !== 'default') return;
-      if (document.getElementById('pushPrompt')) return;
-      const el = document.createElement('div');
-      el.id = 'pushPrompt';
-      el.className = 'picker';
-      el.innerHTML = '<div class="picker-box">' +
-        '<h3>فعّل الإشعارات</h3>' +
-        '<p class="hint" style="margin:0 4px 14px;font-size:14px">عشان يوصلك تذكير التايم شيت والملخص الشهري على طول.</p>' +
-        '<button class="btn btn-primary btn-wide" id="pushPromptGo">فعّل الإشعارات</button>' +
-        '<div style="height:8px"></div>' +
-        '<button class="btn btn-ghost btn-wide" id="pushPromptLater">مش دلوقتي</button>' +
-        '</div>';
-      document.body.appendChild(el);
-      const mark = async () => {
-        state.user.pushPrompted = true;
-        try { await api('/api/push/prompted', { method: 'POST', body: {} }); } catch (e) { /* تجاهل */ }
-      };
-      el.querySelector('#pushPromptGo').onclick = async () => { el.remove(); await pushEnable(); await mark(); };
-      el.querySelector('#pushPromptLater').onclick = async () => { el.remove(); await mark(); };
-    } catch (e) { /* تجاهل */ }
+    /* اتشال في v136: مفيش أي طلب إذن تلقائي — الطلب بقى من الشريط أو الإعدادات بس، وجوه دوسة */
   }
 
 
@@ -7865,7 +7900,7 @@ const CU_FORM_ITEMS = [
         navigator.serviceWorker.getRegistration()
           .then((reg) => {
             if (reg) { try { return reg.update(); } catch (e) { return null; } }
-            return navigator.serviceWorker.register(pushSwUrl(), { scope: './', updateViaCache: 'none' });
+            return navigator.serviceWorker.register('sw.js', { scope: './', updateViaCache: 'none' });
           })
           .catch(() => {});
       }, 5000);
@@ -7946,6 +7981,7 @@ const CU_FORM_ITEMS = [
     if (document.visibilityState === 'visible') {
       checkUpdate();
       try { paintPermGate().catch(() => {}); } catch (e) { /* تجاهل */ }
+      try { if (state.user && state.token) pushRefresh(); } catch (e) { /* تجاهل */ }
     }
   });
   window.addEventListener('focus', () => { if (!formOpenNow()) checkUpdate(); });
