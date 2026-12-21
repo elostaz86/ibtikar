@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '138';
+  const APP_VERSION = '139';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -7217,6 +7217,12 @@ const CU_FORM_ITEMS = [
   async function boot() {
     bind();
     backGuardStart();
+    /* v139: بوابة التثبيت — مفيش دخول ولا إذن إشعارات قبل ما التطبيق يتثبت */
+    try { await obRun(); } catch (e) { /* تجاهل */ }
+    await bootFlow();
+  }
+
+  async function bootFlow() {
     if (state.token) {
       try {
         const d = await api('/api/me');
@@ -7254,6 +7260,8 @@ const CU_FORM_ITEMS = [
     installEvt = e;
     const b = document.getElementById('hubInstall');
     if (b) b.classList.remove('hidden');
+    /* لو إحنا واقفين على خطوة التثبيت، الزرار بيظهر على طول */
+    try { if (!OB.done && OB.step === 'install') obRenderInstall(); } catch (err) { /* تجاهل */ }
   });
   async function doInstall() {
     if (!installEvt) { toast('من قائمة المتصفح: «إضافة إلى الشاشة الرئيسية»'); return; }
@@ -7264,6 +7272,303 @@ const CU_FORM_ITEMS = [
     if (b) b.classList.add('hidden');
   }
 
+
+  /* ================= الأونبوردننج (v139) =================
+     الترتيب اللي محمد حدده:
+       ١) ثبّت التطبيق  ٢) اسمح بالإشعارات (إجباري)  ٣) اسمح بالموقع (إجباري + قراءة فعلية)  ٤) دخول
+     الكاميرا والمايك والمعرض مش هنا خالص — بتتطلب وقت الاستخدام.
+     كل خطوة بزرارها لوحدها وطلب واحد بس: ممنوع طلبين ورا بعض،
+     كروم بيرفض الطلبات المتلزقة (permissions cooldown).
+     مفيش تعدّي من غير إذن، ومفيش طريق مسدود: «جرب تاني» + خطوات
+     المتصفح، ورقم مسؤول النظام لو الإذن مش راضي يفتح. */
+  const OB = { queue: [], at: 0, step: '', done: false, resolve: null, timer: 0, waited: false, tried: {}, fix: null };
+
+  function obIsStandalone() {
+    try {
+      const m = window.matchMedia;
+      if (m && (m('(display-mode: standalone)').matches || m('(display-mode: fullscreen)').matches || m('(display-mode: minimal-ui)').matches)) return true;
+    } catch (e) { /* تجاهل */ }
+    if (navigator.standalone === true) return true;
+    try { if (String(document.referrer || '').indexOf('android-app://') === 0) return true; } catch (e) { /* تجاهل */ }
+    return false;
+  }
+  function obIsIOS() {
+    const ua = String(navigator.userAgent || '');
+    if (/iPad|iPhone|iPod/i.test(ua)) return true;
+    /* آيباد الجديد بيتعرّف كـ Mac — بنفرقه باللمس */
+    return /Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1;
+  }
+  function obNotifState() {
+    const s = notifState();
+    return s === 'default' ? 'prompt' : s;
+  }
+  const GEO_FIX_KEY = 'srv2.geoFixAt';
+  function obGeoFixOk() { try { return Number(localStorage.getItem(GEO_FIX_KEY) || 0) > 0; } catch (e) { return false; } }
+  function obGeoFixMark() { try { localStorage.setItem(GEO_FIX_KEY, String(Date.now())); } catch (e) { /* تجاهل */ } }
+  function obSetMsg(t) {
+    const el = $('#obMsg');
+    if (el) el.textContent = t || '';
+  }
+  function obChip(st) {
+    if (st === 'granted') return '<span class="ob-chip ok">تم</span>';
+    if (st === 'denied') return '<span class="ob-chip no">محظور من المتصفح</span>';
+    if (st === 'nofix') return '<span class="ob-chip wait">مسموح — مفيش قراءة</span>';
+    if (st === 'unsupported') return '<span class="ob-chip wait">الجهاز مش بيدعمها</span>';
+    return '<span class="ob-chip wait">مطلوب</span>';
+  }
+  function obStepsBox(title, items, foot) {
+    return '<div class="inst-steps-h">' + title + '</div><ol class="inst-ol">' +
+      items.map((t) => '<li>' + t + '</li>').join('') + '</ol>' +
+      (foot ? '<div class="hint" style="margin-top:8px">' + foot + '</div>' : '');
+  }
+  const OB_HELP_LINE = '<div class="hint" style="margin-top:10px;text-align:center">لو الإذن مش راضي يفتح خالص: كلّم مسؤول النظام على <span class="num-ltr">01027754700</span></div>';
+  function obManualStepsHTML() {
+    if (obIsIOS()) {
+      return obStepsBox('التثبيت على الآيفون / الآيباد (سفاري)', [
+        'دوس على زر المشاركة <span class="inst-ico">⬆</span> في شريط سفاري اللي تحت.',
+        'اختار «إضافة إلى الشاشة الرئيسية» <span class="inst-ico">➕</span>.',
+        'دوس «إضافة» فوق على اليمين.',
+        'اقفل المتصفح وافتح «ابتكار» من الأيقونة الجديدة.',
+      ], 'لو زر المشاركة مش ظاهر: افتح اللينك في سفاري الأول، وبعدين كرر الخطوات.');
+    }
+    return obStepsBox('خطوات التثبيت اليدوي', [
+      'دوس على النقط الثلاثة <span class="inst-ico">⋮</span> في المتصفح (أو أيقونة التثبيت في شريط العنوان).',
+      'اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».',
+      'أكّد «تثبيت».',
+      'افتح «ابتكار» من الأيقونة اللي اتضافت.',
+    ], 'لو مش لاقي «تثبيت التطبيق»: دوّر على أيقونة التثبيت في شريط العنوان، أو «إضافة إلى الشاشة الرئيسية» في قائمة المتصفح.');
+  }
+  function obNotifHelpHTML() {
+    return obStepsBox('لو المتصفح حظر الإشعارات', [
+      'دوس على العلامة <span class="inst-ico">🔒</span> (أو «إعدادات الموقع») جنب عنوان اللينك.',
+      'اختار «الأذونات» ← «الإشعارات».',
+      'حوّلها لـ«السماح»، وارجع للتطبيق.',
+      'دوس «جرب تاني» — الحالة بتتحدث لوحدها.',
+    ]) + OB_HELP_LINE;
+  }
+  function obGeoHelpHTML() {
+    return obStepsBox('لو المتصفح حظر الموقع', [
+      'دوس على العلامة <span class="inst-ico">🔒</span> جنب عنوان اللينك.',
+      'اختار «الأذونات» ← «الموقع».',
+      'حوّلها لـ«السماح»، وارجع للتطبيق.',
+      'دوس «جرب تاني» — الحالة بتتحدث لوحدها.',
+    ]) + OB_HELP_LINE;
+  }
+  function obNoFixHelpHTML() {
+    return obStepsBox('الإذن تمام بس مفيش قراءة للموقع', [
+      'شغّل الـGPS من إعدادات التليفون (أو اسحب شريط الإشعارات ودوس الموقع).',
+      'اتأكد إن وضع الطيران مقفول، واطلع مكان مكشوف شوية.',
+      'ارجع للتطبيق ودوس «جرب تاني».',
+    ], 'لازم التطبيق يقرا موقعك فعليًا مرة واحدة قبل ما نكمل — مش كفاية إن الإذن مسموح.') + OB_HELP_LINE;
+  }
+
+  /* ---------- رسم الخطوات ---------- */
+  function obRenderInstall() {
+    const body = $('#obBody');
+    if (!body) return;
+    body.innerHTML = '<h2 class="ob-title">ثبّت التطبيق الأول</h2>' +
+      '<p class="hint ob-sub">التطبيق لازم يتفتح من الأيقونة اللي على شاشتك، مش من جوه المتصفح. التثبيت هو اللي بيخلّي الإشعارات توصل والسجل يتحفظ صح.</p>' +
+      '<button class="btn btn-primary" id="obInstallBtn" type="button">ثبّت التطبيق</button>' +
+      '<div class="msg" id="obMsg"></div>' +
+      '<div class="inst-steps hidden" id="obStepsBox"></div>' +
+      '<button class="btn btn-ghost hidden" id="obSkip" type="button" style="margin-top:10px">أكمل في المتصفح</button>';
+    const btn = $('#obInstallBtn');
+    if (btn) btn.onclick = () => { obInstallNow().catch(() => {}); };
+    const skip = $('#obSkip');
+    if (skip) skip.onclick = () => { obSetMsg(''); obNext(); };
+    if (installEvt) return;
+    /* نستنى المتصفح شوية — لو مجابش تثبيت خالص، بنعرض الخطوات اليدوية */
+    OB.waited = false;
+    OB.timer = setTimeout(() => {
+      if (OB.done || OB.step !== 'install') return;
+      OB.waited = true;
+      if (!installEvt) obShowManualSteps();
+    }, 2600);
+  }
+  function obShowManualSteps() {
+    const box = $('#obStepsBox');
+    if (!box) return;
+    if (!box.innerHTML) box.innerHTML = obManualStepsHTML();
+    box.classList.remove('hidden');
+    const btn = $('#obInstallBtn');
+    if (btn) btn.classList.add('hidden');
+    /* المخرج الضيق ده للحالة دي بس: المتصفح مش عارض تثبيت خالص + مش آيفون */
+    const skip = $('#obSkip');
+    if (skip && !obIsIOS()) skip.classList.remove('hidden');
+  }
+  async function obInstallNow() {
+    const btn = $('#obInstallBtn');
+    if (!installEvt) {
+      if (obIsIOS() || OB.waited) { obShowManualSteps(); obSetMsg(''); return; }
+      obSetMsg('بستنى المتصفح يجهّز التثبيت…');
+      return;
+    }
+    const evt = installEvt;
+    if (btn) btn.disabled = true;
+    obSetMsg('');
+    try { evt.prompt(); } catch (e) { /* تجاهل */ }
+    let outcome = '';
+    try { const r = await evt.userChoice; outcome = (r && r.outcome) || ''; } catch (e) { /* تجاهل */ }
+    installEvt = null;
+    if (btn) btn.disabled = false;
+    const hub = document.getElementById('hubInstall');
+    if (hub) hub.classList.add('hidden');
+    if (outcome === 'accepted') {
+      obSetMsg('تمام — كمّل التثبيت من نافذة المتصفح.');
+      /* لو المتصفح مابعتش appinstalled، منسيبش حد واقف */
+      setTimeout(() => { if (!OB.done && OB.step === 'install' && obIsStandalone()) obNext(); }, 3000);
+      return;
+    }
+    obShowManualSteps();
+    obSetMsg('التثبيت مكملش — جرّب الخطوات اللي تحت.');
+  }
+
+  function obRenderNotif(st) {
+    const body = $('#obBody');
+    if (!body) return;
+    const granted = st === 'granted';
+    const un = st === 'unsupported';
+    const blocked = st === 'denied';
+    const label = (granted || un) ? 'التالي' : (blocked ? 'جرب تاني' : 'اسمح بالإشعارات');
+    const help = blocked || !!OB.tried.notif;
+    body.innerHTML = '<h2 class="ob-title">اسمح بالإشعارات</h2>' +
+      '<p class="hint ob-sub">الإشعارات هي اللي بتوصلك بيها طلب عهدة أو ميعاد تحرك أول ما يحصل. لازم تسمح بيها قبل ما نكمل.</p>' +
+      '<div class="ob-state"><span class="ob-state-l">حالة الإذن</span>' + obChip(st) + '</div>' +
+      '<button class="btn btn-primary" id="obNotifBtn" type="button">' + label + '</button>' +
+      '<div class="inst-steps' + (help ? '' : ' hidden') + '">' + obNotifHelpHTML() + '</div>';
+    const btn = $('#obNotifBtn');
+    if (btn) btn.onclick = async () => {
+      if (st === 'granted' || st === 'unsupported') { obNext(); return; }
+      btn.disabled = true;
+      OB.tried.notif = true;
+      /* طلب واحد بس — من جوه دوسة المستخدم */
+      if (st === 'prompt') {
+        try { await Notification.requestPermission(); } catch (e) { /* تجاهل */ }
+      }
+      btn.disabled = false;
+      obRenderNotif(obNotifState());
+    };
+  }
+
+  function obRenderGeo(st) {
+    const body = $('#obBody');
+    if (!body) return;
+    const ok = st === 'granted';
+    const un = st === 'unsupported';
+    const blocked = st === 'denied';
+    const label = (ok || un) ? 'التالي' : (st === 'prompt' ? 'اسمح بالموقع' : 'جرب تاني');
+    const help = blocked || st === 'nofix' || !!OB.tried.geo;
+    body.innerHTML = '<h2 class="ob-title">اسمح بالموقع</h2>' +
+      '<p class="hint ob-sub">الموقع بيتسجل مع صور السيرفي عشان نعرف مكان الشغل على الموقع. لازم نقرا موقعك مرة واحدة قبل ما نكمل.</p>' +
+      '<div class="ob-state"><span class="ob-state-l">حالة الإذن</span>' + obChip(st) + '</div>' +
+      '<button class="btn btn-primary" id="obGeoBtn" type="button">' + label + '</button>' +
+      '<div class="inst-steps' + (help ? '' : ' hidden') + '">' + (st === 'nofix' ? obNoFixHelpHTML() : obGeoHelpHTML()) + '</div>';
+    const btn = $('#obGeoBtn');
+    if (btn) btn.onclick = async () => {
+      if (ok || un) { obNext(); return; }
+      btn.disabled = true;
+      OB.tried.geo = true;
+      const next = await obGeoAsk();
+      btn.disabled = false;
+      obRenderGeo(next);
+    };
+  }
+  async function obGeoAsk() {
+    const before = await geoState();
+    if (before === 'unsupported') return 'unsupported';
+    if (before === 'denied') return 'denied';
+    /* مش كفاية الإذن مسموح — لازم قراءة فعلية بإحداثيات */
+    const c = await geoTryGet();
+    const after = await geoState();
+    if (after === 'denied') return 'denied';
+    if (c) { obGeoFixMark(); return 'granted'; }
+    return after === 'granted' ? 'nofix' : 'prompt';
+  }
+
+  /* ---------- التحكم في الترتيب ---------- */
+  /* ترتيب الخطوات ثابت (تثبيت ← إشعارات ← موقع) حتى لو خطوة عدّت خلاص،
+     عشان الرقم يفضل مفهوم: خطوة ٢ من ٣ دايمًا هي الإشعارات. */
+  const OB_SCALE = ['install', 'notif', 'geo'];
+  function obPaintHead() {
+    const stepEl = $('#obStep');
+    const dots = $('#obDots');
+    const idx = Math.max(0, OB_SCALE.indexOf(OB.step));
+    if (stepEl) stepEl.textContent = 'خطوة ' + (idx + 1) + ' من ' + OB_SCALE.length;
+    if (dots) {
+      let h = '';
+      for (let i = 0; i < OB_SCALE.length; i++) h += '<i class="' + (i < idx ? 'done' : (i === idx ? 'on' : '')) + '"></i>';
+      dots.innerHTML = h;
+    }
+  }
+  function obRender() {
+    if (OB.done) return;
+    const step = OB.queue[OB.at] || '';
+    OB.step = step;
+    if (!step) { obFinish(); return; }
+    obPaintHead();
+    if (step === 'install') { obRenderInstall(); return; }
+    if (step === 'notif') { obRenderNotif(obNotifState()); return; }
+    if (step === 'geo') {
+      obRenderGeo(obGeoFixOk() ? 'granted' : 'prompt');
+      geoState().then((st) => {
+        if (OB.done || OB.step !== 'geo') return;
+        if (st === 'denied' || st === 'unsupported') { obRenderGeo(st); return; }
+        if (st === 'granted' && !obGeoFixOk()) obRenderGeo('nofix');
+      }).catch(() => {});
+    }
+  }
+  function obNext() {
+    if (OB.done) return;
+    OB.at += 1;
+    if (OB.at >= OB.queue.length) { obFinish(); return; }
+    obRender();
+  }
+  function obFinish() {
+    if (OB.done) return;
+    OB.done = true;
+    try { clearTimeout(OB.timer); } catch (e) { /* تجاهل */ }
+    /* شيت الإشعارات القديم بعد الدخول ما يسألش تاني — الأونبوردننج سأل خلاص */
+    try { permMark(PERM_ASKED_KEY); } catch (e) { /* تجاهل */ }
+    const scr = $('#scr-onboard');
+    if (scr) scr.classList.remove('active');
+    const r = OB.resolve;
+    OB.resolve = null;
+    if (typeof r === 'function') r(true);
+  }
+  async function obRun() {
+    const q = [];
+    if (!obIsStandalone()) q.push('install');
+    const ns = obNotifState();
+    if (ns !== 'granted' && ns !== 'unsupported') q.push('notif');
+    let gs = 'prompt';
+    try { gs = await geoState(); } catch (e) { gs = 'prompt'; }
+    if (gs !== 'unsupported' && (gs !== 'granted' || !obGeoFixOk())) q.push('geo');
+    if (!q.length) return true;
+    const scr = $('#scr-onboard');
+    /* لو الشاشة مش موجودة لأي سبب، منقفلش التطبيق على الناس */
+    if (!scr) return true;
+    OB.queue = q;
+    OB.at = 0;
+    OB.done = false;
+    return new Promise((resolve) => {
+      OB.resolve = resolve;
+      show('scr-onboard');
+      try { hideSplash(); } catch (e) { /* تجاهل */ }
+      obRender();
+    });
+  }
+  /* التثبيت خلص في نفس الجلسة: نكمّل للخطوة اللي بعدها على طول من غير ريفريش */
+  window.addEventListener('appinstalled', () => {
+    try { if (!OB.done && OB.step === 'install') { obSetMsg(''); obNext(); } } catch (e) { /* تجاهل */ }
+  });
+  try {
+    const dmq = window.matchMedia('(display-mode: standalone)');
+    const dmChange = () => {
+      try { if (!OB.done && OB.step === 'install' && obIsStandalone()) { obSetMsg(''); obNext(); } } catch (e) { /* تجاهل */ }
+    };
+    if (dmq.addEventListener) dmq.addEventListener('change', dmChange);
+    else if (dmq.addListener) dmq.addListener(dmChange);
+  } catch (e) { /* تجاهل */ }
 
   /* ================= خطة التوزيع (v67) ================= */
   const DIST_INP = 'width:100%;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:#fff';
