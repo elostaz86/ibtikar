@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '136';
+  const APP_VERSION = '137';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -1326,12 +1326,18 @@
 
   function recordCardHTML(r) {
     const mine = !!r.can_edit;
+    let noGeo = false;
+    try {
+      const pp = payloadOf(r) || {};
+      noGeo = (r.kind === 'survey' || r.kind === 'handover') && pp.geo_ok === false;
+    } catch (e) { noGeo = false; }
+    const geoChip = noGeo ? '<span style="display:inline-block;margin-top:4px;margin-inline-start:6px;font-size:11.5px;font-weight:800;color:#fff;background:#b91c1c;border-radius:8px;padding:1px 7px">بدون موقع — مسودة</span>' : '';
     return '<div class="rec-card">' +
       '<button class="item" data-open="' + esc(r.id) + '">' +
         '<span class="ico">' + esc(KIND_ICON[r.kind] || '•') + '</span>' +
         '<span class="txt"><b>' + esc(r.title || r.id) +
           (r.pending ? ' <span class="chip-synced" style="color:#92400e;background:#fef3c7">مستني المزامنة</span>' : (r.synced ? ' <span class="chip-synced">اتزامن</span>' : '')) + '</b>' +
-        '<span>' + esc(fmtDate(r.date)) + (r.ref ? ' · ' + esc(r.ref) : '') + '</span></span>' +
+        '<span>' + esc(fmtDate(r.date)) + (r.ref ? ' · ' + esc(r.ref) : '') + geoChip + '</span></span>' +
         '<span class="go">‹</span></button>' +
       '<div class="ops-acts">' +
         (mine ? '<button class="ops-btn" data-act="edit" data-id="' + esc(r.id) + '"><span class="ic">✎</span>تعديل</button>' : '') +
@@ -4352,11 +4358,13 @@ const CU_FORM_ITEMS = [
 
     /* رفع شغل السيرفيه / التسليم: لازم إذن الموقع، والإحداثيات لو جت تتسجل مع السجل */
     if (k === 'survey' || k === 'handover') {
+      /* v137: إذن الموقع مطلوب ومحاول كل مرة، بس الشغل ما يضيعش — السجل بيتحفظ مسودة من غير موقع */
       const g = await ensureGeoForAction();
-      if (!g.ok) { msg.textContent = 'محتاجين إذن الموقع قبل الرفع — اسمح بالموقع وجرب تاني'; btn.disabled = false; return; }
       payload.geo = g.coords || null;
       payload.geo_ok = !!g.coords;
       payload.geo_at = Date.now();
+      payload.draft = !g.coords;
+      if (!g.coords) { try { toast('اتحفظ كمسودة من غير موقع — حدّد الموقع عشان يبقى سجل كامل'); } catch (e) { /* تجاهل */ } }
     }
 
     const editId = state.editId || null;
@@ -4413,6 +4421,27 @@ const CU_FORM_ITEMS = [
     }
   }
 
+  /* v137: تحديد موقع سجل محفوظ كمسودة، وبعدها يبقى سجل كامل */
+  async function geoFixRecord(r, quiet) {
+    try {
+      const g = await ensureGeoForAction();
+      if (!g || !g.coords) { if (!quiet) toast('الموقع لسه مش متاح — اسمح بالموقع وجرب تاني'); return false; }
+      const p = Object.assign({}, r.payload || {});
+      p.geo = g.coords;
+      p.geo_ok = true;
+      p.geo_at = Date.now();
+      p.draft = false;
+      await api('/api/records', { method: 'POST', body: { kind: r.kind, id: r.id, date: r.date, ref: r.ref || '', title: r.title || '', payload: p } });
+      toast('اتسجل الموقع — السجل بقى كامل');
+      try { await loadRecords(); } catch (e) { /* تجاهل */ }
+      try { await openRecord(r.id); } catch (e) { /* تجاهل */ }
+      return true;
+    } catch (e) {
+      if (!quiet) toast(e.message || 'مش قادر أحدّث السجل');
+      return false;
+    }
+  }
+
   /* ---------- عرض سجل ---------- */
   async function openRecord(id) {
     show('scr-record');
@@ -4439,13 +4468,20 @@ const CU_FORM_ITEMS = [
           });
         } catch (e) { /* مفيش سيرفيهات */ }
       }
+      const noGeo = (r.kind === 'survey' || r.kind === 'handover') && p && p.geo_ok === false;
       if (r.kind === 'survey') html = renderSurvey(p, r);
       else if (r.kind === 'timesheet') html = renderTimesheet(p, r);
       else if (r.kind === 'custody') html = renderCustody(p);
       else if (r.kind === 'distribution') html = renderDistribution(p, r, distSites);
       else html = renderHandover(p, r);
       /* زرار مشاركة واضح فوق الملخص — بيبعت الورقة نفسها كصورة */
-      html = '<div class="sec" style="padding:12px 14px 2px">' +
+      html = (noGeo
+        ? '<div class="sec" style="padding:12px 14px 2px"><div class="alert-card" style="display:block;text-align:right;background:#fee2e2;border-color:#fca5a5">' +
+            '<b style="color:#b91c1c">مسودة — السجل محفوظ من غير موقع</b>' +
+            '<div class="hint" style="font-size:12.5px">الشغل محفوظ ومش هيضيع، بس السجل مش كامل ومش بيتبعت لحد لحد ما الموقع يتحدد.</div>' +
+            '<button class="btn btn-primary btn-wide" id="rcFixGeo" style="margin-top:8px">حدّد الموقع دلوقتي</button></div></div>'
+        : '') +
+        '<div class="sec" style="padding:12px 14px 2px">' +
         (r.kind === 'distribution' ? '<button class="btn btn-primary btn-wide" id="rcShareDist">شارك خطة اليوم (صورة)</button>' +
           '<button class="btn btn-soft btn-wide" id="rcShareSum" style="margin-top:8px">شارك الملخص (صورة)</button>' : '') +
         (r.kind === 'distribution' ? '' : '<button class="btn btn-primary btn-wide" id="rcShareBig">' +
@@ -4464,6 +4500,20 @@ const CU_FORM_ITEMS = [
       }
       html += '<div class="sheet" id="rcHistory"><h3>سجل التعديلات</h3><div class="hint">بيحمّل…</div></div>';
       setHTML($('#rcBody'), html);
+      if (noGeo) {
+        /* السجل مسودة: الإرسال مقفول، ومحاولة تحديد الموقع كل مرة يتفتح السجل ده */
+        setTimeout(() => {
+          ['#rcShareBig', '#rcDownload'].forEach((sel) => {
+            const b = $(sel);
+            if (!b) return;
+            b.style.opacity = '.55';
+            b.onclick = () => { toast('السجل مسودة من غير موقع — حدّد الموقع الأول'); };
+          });
+          const fx = $('#rcFixGeo');
+          if (fx) fx.onclick = () => { fx.disabled = true; geoFixRecord(r).catch(() => { fx.disabled = false; }); };
+        }, 0);
+        setTimeout(() => { geoFixRecord(r, true).catch(() => {}); }, 500);
+      }
       (async () => {
         const box = $('#rcHistory');
         if (!box) return;
