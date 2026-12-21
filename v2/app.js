@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '144';
+  const APP_VERSION = '145';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -68,10 +68,21 @@
   };
   const CU_ITEMS = [
     'انتقالات', 'سفر وإقامة', 'بنزين وزيت', 'رسوم حكومية', 'كورسات', 'تحليل وكشوفات',
-    'إكراميات', 'مصاريف نثرية', 'نت + موبايل', 'نقل واتوبيس', 'صيانة', 'نظافة ومحلفات',
-    'بوفيه وصباغة', 'غاز + كهرباء + مياه', 'ض.ق.م', 'ض.الجدول', 'حامات', 'عدد وأدوات',
+    'إكراميات', 'مصاريف نثرية', 'نت+موبايل', 'نقل ونولون', 'صيانة', 'نظافة ومخلفات',
+    'بوفيه وضيافة', 'غاز+كهرباء+مياه', 'ض.ق.م', 'ض.الجدول', 'خامات', 'عدد وأدوات',
     'إيجارات', 'مزايا عينية', 'أدوات مكتبية', 'تأمينات', 'جراج'
   ];
+  /* v145: أسماء البنود تطابق الفورمة الورقية بالحرف، والسجلات القديمة تتصلّح وقت العرض */
+  const CU_NAME_FIX = {
+    'نقل واتوبيس': 'نقل ونولون',
+    'نظافة ومحلفات': 'نظافة ومخلفات',
+    'بوفيه وصباغة': 'بوفيه وضيافة',
+    'حامات': 'خامات'
+  };
+  function cuItemName(n) {
+    const s = String(n == null ? '' : n).trim();
+    return CU_NAME_FIX[s] || s.replace(/\s*\+\s*/g, '+');
+  }
   const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
   /* ---------- أدوات ---------- */
@@ -2192,7 +2203,8 @@ function cuFormCanvas(rec){
     CU_FORM_ITEMS.forEach((it, idx) => {
       const src = items[idx] || {};
       const amt = (Number(src.amount) > 0) ? String(src.amount) : "";
-      txt(String(it[0]), cx[0] + cw[0] / 2, y + rowH / 2, 7.5, "center", cw[0] - 2);
+      /* v145: الترقيم من ترتيب الصف نفسه — مستحيل يتكرر أو ينط */
+      txt(String(idx + 1), cx[0] + cw[0] / 2, y + rowH / 2, 7.5, "center", cw[0] - 2);
       txt(it[1], cx[1] + cw[1] / 2, y + rowH / 2, 7.5, "center", cw[1] - 2);
       txt(amt, cx[2] + cw[2] / 2, y + rowH / 2, 9, "center", cw[2] - 2);
       txt(src.note || "", cx[3] + cw[3] / 2, y + rowH / 2, 8, "center", cw[3] - 3);
@@ -2461,7 +2473,7 @@ const CU_FORM_ITEMS = [
   [1,"انتقالات"],[2,"سفر وإقامة"],[3,"بنزين وزيت"],[4,"رسوم حكومية"],[5,"كورسات"],[6,"تحليل وكشوفات"],
   [7,"إكراميات"],[8,"مصاريف نثرية"],[9,"نت+موبايل"],[10,"نقل ونولون"],[11,"صيانة"],[12,"نظافة ومخلفات"],
   [13,"بوفيه وضيافة"],[14,"غاز+كهرباء+مياه"],[15,"ض.ق.م"],[16,"ض.الجدول"],[17,"خامات"],[18,"عدد وأدوات"],
-  [19,"إيجارات"],[14,"مزايا عينية"],[15,"أدوات مكتبية"],[16,"تأمينات"],[17,"جراج"]
+  [19,"إيجارات"],[20,"مزايا عينية"],[21,"أدوات مكتبية"],[22,"تأمينات"],[23,"جراج"]
 ];
 
     try { window.__cuCanvas = cuFormCanvas; window.__setProfile = setProfileName; window.__sumCanvas = distSummaryCanvas; window.__planCanvas = distPlanCanvas; } catch (e) { /* معاينة */ }
@@ -2562,7 +2574,7 @@ const CU_FORM_ITEMS = [
       push('Site ID', p.site);
       push('الكوردينيتور', p.coord);
       (Array.isArray(p.items) ? p.items : []).forEach((it) => {
-        if (it && (Number(it.amount) || it.note)) push(it.name, money(it.amount) + (it.note ? ' — ' + it.note : ''));
+        if (it && (Number(it.amount) || it.note)) push(cuItemName(it.name), money(it.amount) + (it.note ? ' — ' + it.note : ''));
       });
       push('الإجمالي', money(p.total) + ' جنيه');
       notes = p.notes || '';
@@ -2823,7 +2835,7 @@ const CU_FORM_ITEMS = [
       if (p.site) lines.push('Site ID: ' + p.site);
       if (p.coord) lines.push('الكوردينيتور: ' + p.coord);
       (Array.isArray(p.items) ? p.items : []).forEach((it) => {
-        if (it && (Number(it.amount) || it.note)) lines.push('• ' + it.name + ': ' + money(it.amount) + (it.note ? ' — ' + it.note : ''));
+        if (it && (Number(it.amount) || it.note)) lines.push('• ' + cuItemName(it.name) + ': ' + money(it.amount) + (it.note ? ' — ' + it.note : ''));
       });
       lines.push('الإجمالي: ' + money(p.total));
     }
@@ -5378,7 +5390,7 @@ const CU_FORM_ITEMS = [
   function renderCustody(p) {
     const items = Array.isArray(p.items) ? p.items.filter((it) => (it && (Number(it.amount) || it.note))) : [];
     let rows = items.map((it) => (
-      '<div class="kv"><span class="k">' + esc(it.name) + (it.note ? '<br><span style="font-size:12px">' + esc(it.note) + '</span>' : '') +
+      '<div class="kv"><span class="k">' + esc(cuItemName(it.name)) + (it.note ? '<br><span style="font-size:12px">' + esc(it.note) + '</span>' : '') +
       '</span><span class="v">' + money(it.amount) + '</span></div>'
     )).join('');
     return '<div class="sheet"><h3>تسوية عهدة</h3>' +
