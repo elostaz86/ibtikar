@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '139';
+  const APP_VERSION = '140';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -7363,64 +7363,73 @@ const CU_FORM_ITEMS = [
   }
 
   /* ---------- رسم الخطوات ---------- */
+  /* خطوة التثبيت: الزرار الأساسي بيظهر بس لو المتصفح فعلاً عارض التثبيت
+     (beforeinstallprompt موجود). غير كده الخطوات اليدوية + «أكمل في
+     المتصفح» بيظهروا على طول — عشان مفيش حد يدوس زرار وميحصلش حاجة. */
   function obRenderInstall() {
     const body = $('#obBody');
     if (!body) return;
+    const canPrompt = !!installEvt;
+    const ios = obIsIOS();
     body.innerHTML = '<h2 class="ob-title">ثبّت التطبيق الأول</h2>' +
       '<p class="hint ob-sub">التطبيق لازم يتفتح من الأيقونة اللي على شاشتك، مش من جوه المتصفح. التثبيت هو اللي بيخلّي الإشعارات توصل والسجل يتحفظ صح.</p>' +
-      '<button class="btn btn-primary" id="obInstallBtn" type="button">ثبّت التطبيق</button>' +
+      '<button class="btn btn-primary' + (canPrompt ? '' : ' hidden') + '" id="obInstallBtn" type="button">ثبّت التطبيق</button>' +
       '<div class="msg" id="obMsg"></div>' +
-      '<div class="inst-steps hidden" id="obStepsBox"></div>' +
-      '<button class="btn btn-ghost hidden" id="obSkip" type="button" style="margin-top:10px">أكمل في المتصفح</button>';
+      '<div class="inst-steps' + (canPrompt ? ' hidden' : '') + '" id="obStepsBox">' + (canPrompt ? '' : obManualStepsHTML()) + '</div>' +
+      '<button class="btn btn-ghost' + (canPrompt || ios ? ' hidden' : '') + '" id="obSkip" type="button" style="margin-top:10px">أكمل في المتصفح</button>';
     const btn = $('#obInstallBtn');
     if (btn) btn.onclick = () => { obInstallNow().catch(() => {}); };
     const skip = $('#obSkip');
     if (skip) skip.onclick = () => { obSetMsg(''); obNext(); };
-    if (installEvt) return;
-    /* نستنى المتصفح شوية — لو مجابش تثبيت خالص، بنعرض الخطوات اليدوية */
-    OB.waited = false;
-    OB.timer = setTimeout(() => {
-      if (OB.done || OB.step !== 'install') return;
-      OB.waited = true;
-      if (!installEvt) obShowManualSteps();
-    }, 2600);
   }
   function obShowManualSteps() {
+    if (OB.done || OB.step !== 'install') return;
     const box = $('#obStepsBox');
     if (!box) return;
     if (!box.innerHTML) box.innerHTML = obManualStepsHTML();
     box.classList.remove('hidden');
     const btn = $('#obInstallBtn');
-    if (btn) btn.classList.add('hidden');
+    if (btn) { btn.classList.add('hidden'); btn.disabled = false; }
     /* المخرج الضيق ده للحالة دي بس: المتصفح مش عارض تثبيت خالص + مش آيفون */
     const skip = $('#obSkip');
     if (skip && !obIsIOS()) skip.classList.remove('hidden');
   }
   async function obInstallNow() {
     const btn = $('#obInstallBtn');
-    if (!installEvt) {
-      if (obIsIOS() || OB.waited) { obShowManualSteps(); obSetMsg(''); return; }
-      obSetMsg('بستنى المتصفح يجهّز التثبيت…');
-      return;
-    }
+    /* الحدث مش موجود وقت الدوسة: الخطوات اليدوية على طول — مش زرار معطّل */
+    if (!installEvt) { obShowManualSteps(); obSetMsg(''); return; }
     const evt = installEvt;
     if (btn) btn.disabled = true;
     obSetMsg('');
-    try { evt.prompt(); } catch (e) { /* تجاهل */ }
     let outcome = '';
-    try { const r = await evt.userChoice; outcome = (r && r.outcome) || ''; } catch (e) { /* تجاهل */ }
-    installEvt = null;
-    if (btn) btn.disabled = false;
+    try {
+      const pr = evt.prompt();
+      if (pr && typeof pr.then === 'function') { try { await pr; } catch (e) { /* تجاهل */ } }
+      /* لو نافذة التثبيت معلّقتش أو المتصفح رفض يفتحها، بنفتح الطريق اليدوي
+         بدل ما الزرار يفضل معطّل للأبد */
+      outcome = await Promise.race([
+        Promise.resolve(evt.userChoice).then((r) => (r && r.outcome) || 'dismissed').catch(() => 'dismissed'),
+        new Promise((res) => setTimeout(() => res('timeout'), 2500)),
+      ]);
+    } catch (e) { outcome = 'error'; }
     const hub = document.getElementById('hubInstall');
     if (hub) hub.classList.add('hidden');
     if (outcome === 'accepted') {
       obSetMsg('تمام — كمّل التثبيت من نافذة المتصفح.');
       /* لو المتصفح مابعتش appinstalled، منسيبش حد واقف */
-      setTimeout(() => { if (!OB.done && OB.step === 'install' && obIsStandalone()) obNext(); }, 3000);
+      setTimeout(() => {
+        if (OB.done || OB.step !== 'install') return;
+        if (obIsStandalone()) { obSetMsg(''); obNext(); return; }
+        installEvt = null;
+        obShowManualSteps();
+        obSetMsg('لو نافذة التثبيت لسه مفتوحة كمّلها، أو استخدم الخطوات اللي تحت.');
+      }, 4000);
       return;
     }
+    installEvt = null;
+    if (btn) btn.disabled = false;
     obShowManualSteps();
-    obSetMsg('التثبيت مكملش — جرّب الخطوات اللي تحت.');
+    obSetMsg(outcome === 'timeout' ? 'المتصفح مفتحش نافذة التثبيت — استخدم الخطوات اللي تحت.' : 'التثبيت مكملش — جرّب الخطوات اللي تحت.');
   }
 
   function obRenderNotif(st) {
