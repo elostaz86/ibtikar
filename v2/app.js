@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '133';
+  const APP_VERSION = '134';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -5243,9 +5243,163 @@ const CU_FORM_ITEMS = [
       '</div>' + (p.notes ? '<div class="sheet"><h3>ملاحظات</h3><div class="note">' + esc(p.notes) + '</div></div>' : '');
   }
 
+  /* ---------- الاقتراحات ---------- */
+  let _suggImg = '';
+  let _suggAudio = '';
+  let _suggRec = null;
+  let _suggTimer = null;
+  let _suggDur = 0;
+
+  function suggShrink(file) {
+    return new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => {
+        const im = new Image();
+        im.onload = () => {
+          const max = 1280;
+          let w = im.width; let hh = im.height;
+          if (w > max || hh > max) { const k = Math.min(max / w, max / hh); w = Math.round(w * k); hh = Math.round(hh * k); }
+          const cv = document.createElement('canvas');
+          cv.width = w; cv.height = hh;
+          cv.getContext('2d').drawImage(im, 0, 0, w, hh);
+          res(cv.toDataURL('image/jpeg', 0.8));
+        };
+        im.onerror = () => rej(new Error('الصورة مش مقروءة'));
+        im.src = String(fr.result || '');
+      };
+      fr.onerror = () => rej(new Error('الصورة مش مقروءة'));
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function openSuggest() {
+    _suggImg = ''; _suggAudio = ''; _suggDur = 0;
+    const box = document.createElement('div');
+    box.className = 'picker';
+    box.id = 'suggPick';
+    box.innerHTML = '<div class="picker-box" style="max-height:82vh;overflow:auto">' +
+      '<h3 style="margin:0 0 4px">اقتراح</h3>' +
+      '<div class="hint" style="margin:0 0 10px">هيتبعت باسم: ' + esc((state.user && (state.user.name || state.user.username)) || '') + (state.user && state.user.username ? ' (' + esc(state.user.username) + ')' : '') + '</div>' +
+      '<div class="field"><label>اكتب اقتراحك</label><textarea id="sgText" rows="4" placeholder="إيه اللي نفسك يتغير أو يتضاف؟"></textarea></div>' +
+      '<div class="field"><label>صورة (اختياري)</label><div class="row">' +
+      '<button class="btn btn-sm btn-soft" id="sgImgBtn">اختار صورة</button>' +
+      '<input type="file" id="sgImgIn" accept="image/*" class="hidden"><span class="hint" id="sgImgNote"></span></div></div>' +
+      '<div class="field"><label>تسجيل صوتي (اختياري)</label><div class="row">' +
+      '<button class="btn btn-sm btn-soft" id="sgRecBtn">ابدأ التسجيل</button><span class="hint" id="sgRecNote"></span></div>' +
+      '<div class="hint" id="sgRecHint">لو سجلت صوت، ابدأ بكلمة تعرّف بنفسك.</div></div>' +
+      '<button class="btn btn-primary btn-wide" id="sgSend" style="margin-top:10px">إرسال الاقتراح</button>' +
+      '<button class="btn btn-ghost btn-wide" id="sgClose" style="margin-top:8px">إغلاق</button>' +
+      '<div class="msg" id="sgMsg"></div></div>';
+    document.body.appendChild(box);
+    const close = () => {
+      try { if (_suggRec && _suggRec.state === 'recording') _suggRec.stop(); } catch (e) { /* تجاهل */ }
+      try { clearInterval(_suggTimer); } catch (e) { /* تجاهل */ }
+      try { box.remove(); } catch (e) { /* تجاهل */ }
+    };
+    box.addEventListener('click', (ev) => { if (ev.target === box) close(); });
+    $('#sgClose').onclick = close;
+
+    const imgBtn = $('#sgImgBtn');
+    const imgIn = $('#sgImgIn');
+    const imgNote = $('#sgImgNote');
+    imgBtn.onclick = () => imgIn.click();
+    imgIn.onchange = async () => {
+      const f = imgIn.files && imgIn.files[0];
+      if (!f) return;
+      imgNote.textContent = 'بيجهّز…';
+      try {
+        _suggImg = await suggShrink(f);
+        imgNote.textContent = 'الصورة اتضافت';
+      } catch (e) { imgNote.textContent = 'مش قادر أقرا الصورة'; _suggImg = ''; }
+    };
+
+    const recBtn = $('#sgRecBtn');
+    const recNote = $('#sgRecNote');
+    const canRec = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+    if (!canRec) { recBtn.classList.add('hidden'); recNote.textContent = 'التسجيل مش مدعوم على الجهاز ده'; }
+    recBtn.onclick = async () => {
+      if (_suggRec && _suggRec.state === 'recording') { try { _suggRec.stop(); } catch (e) { /* تجاهل */ } return; }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const chunks = [];
+        const mr = new MediaRecorder(stream);
+        _suggRec = mr;
+        _suggDur = 0;
+        mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+        mr.onstop = () => {
+          clearInterval(_suggTimer);
+          stream.getTracks().forEach((t) => { try { t.stop(); } catch (e) { /* تجاهل */ } });
+          const type = mr.mimeType || 'audio/webm';
+          const blob = new Blob(chunks, { type });
+          const fr = new FileReader();
+          fr.onload = () => {
+            _suggAudio = String(fr.result || '');
+            recNote.textContent = 'اتسجل ' + String(_suggDur) + ' ثانية';
+            recBtn.textContent = 'سجّل تاني';
+          };
+          fr.readAsDataURL(blob);
+        };
+        mr.start();
+        recBtn.textContent = 'وقّف التسجيل';
+        _suggTimer = setInterval(() => {
+          _suggDur += 1;
+          recNote.textContent = String(_suggDur) + ' ثانية';
+          if (_suggDur >= 60) { try { mr.stop(); } catch (e) { /* تجاهل */ } }
+        }, 1000);
+      } catch (e) {
+        toast('محتاج إذن المايك عشان تسجل');
+      }
+    };
+
+    $('#sgSend').onclick = async () => {
+      const msg = $('#sgMsg');
+      const btn = $('#sgSend');
+      const text = ($('#sgText').value || '').trim();
+      if (!text && !_suggImg && !_suggAudio) { msg.textContent = 'اكتب حاجة أو ضيف صورة أو تسجيل'; return; }
+      btn.disabled = true;
+      msg.textContent = 'بيبعت…';
+      try {
+        await api('/api/suggest', { method: 'POST', body: { text, img: _suggImg, audio: _suggAudio || '', dur: _suggDur } });
+        toast('وصل الاقتراح — شكرًا');
+        close();
+      } catch (e) {
+        msg.textContent = e.message || 'مش قادر أبعت';
+        btn.disabled = false;
+      }
+    };
+  }
+
+  async function renderSuggestions(box) {
+    box.innerHTML = '<div class="empty">بيحمّل…</div>';
+    let d = null;
+    try { d = await api('/api/suggest'); } catch (e) { box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return; }
+    const items = (d && d.items) || [];
+    if (!items.length) { box.innerHTML = '<div class="empty">مفيش اقتراحات لسه.</div>'; return; }
+    box.innerHTML = '<div class="sec"><h2>الاقتراحات (' + items.length + ')</h2><div class="sheet" style="padding:6px 12px">' +
+      items.map((s) => '<div style="padding:10px 0;border-bottom:1px solid #eef2f7">' +
+        '<div style="font-weight:700;font-size:14px">' + esc(s.name || s.user_name || '—') + '</div>' +
+        '<div class="hint" style="font-size:12px">' + esc(s.username || '') +
+        (s.role ? ' · ' + esc(ROLE_LABEL[s.role] || s.role) : '') + ' · ' +
+        esc(new Date(Number(s.created_at) || 0).toLocaleString('ar-EG')) +
+        (s.status === 'done' ? ' · <span style="color:#1a7f37">تم</span>' : ' · <b>جديد</b>') + '</div>' +
+        (s.text ? '<div style="margin-top:4px;white-space:pre-wrap">' + esc(s.text) + '</div>' : '') +
+        (s.img ? '<div style="margin-top:6px"><img src="' + s.img + '" alt="" style="max-width:100%;border-radius:10px;border:1px solid #dde3ea"></div>' : '') +
+        (s.audio ? '<audio controls src="' + s.audio + '" style="width:100%;margin-top:6px"></audio>' : '') +
+        (s.status === 'done' ? '' : '<button class="btn btn-sm btn-soft" data-sdone="' + esc(s.id) + '" style="margin-top:6px">تم</button>') +
+        '</div>').join('') + '</div></div>';
+    $$('#adBody [data-sdone]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          await api('/api/suggest/done', { method: 'POST', body: { id: b.getAttribute('data-sdone') } });
+          renderSuggestions(box);
+        } catch (e) { toast(e.message); }
+      };
+    });
+  }
+
   /* ---------- الإدارة ---------- */
   function openAdmin(tab) {
-    state.adminTab = ['users', 'perms', 'import'].includes(tab) ? tab : 'users';
+    state.adminTab = ['users', 'perms', 'import', 'usage', 'suggest'].includes(tab) ? tab : 'users';
     setRoute('admin/' + state.adminTab);
     show('scr-admin');
     $('#adWho').textContent = state.user ? (state.user.name + ' · ' + state.user.username) : '';
@@ -5270,6 +5424,7 @@ const CU_FORM_ITEMS = [
     if (state.adminTab === 'users') return renderUsers(box);
     if (state.adminTab === 'perms') return renderPerms(box);
     if (state.adminTab === 'usage') return renderUsage(box);
+    if (state.adminTab === 'suggest') return renderSuggestions(box);
     return renderImport(box);
   }
 
@@ -5421,6 +5576,7 @@ const CU_FORM_ITEMS = [
         (Number(u.perms) ? ' · ' + u.perms + ' قسم' : '') + '</div></div>' +
         '<div class="uacts">' +
         '<button class="btn btn-sm btn-ghost" data-act="loc" data-id="' + esc(u.id) + '" data-name="' + esc(u.name) + '">الموقع</button>' +
+        (state.user && state.user.role === 'admin' ? '<button class="btn btn-sm btn-ghost" data-act="uname" data-id="' + esc(u.id) + '">اسم المستخدم</button>' : '') +
         '<button class="btn btn-sm btn-ghost" data-act="pass" data-id="' + esc(u.id) + '">باسورد</button>' +
         '<button class="btn btn-sm btn-ghost" data-act="act" data-id="' + esc(u.id) + '">' + (u.active ? 'إيقاف' : 'تشغيل') + '</button>' +
         (state.user && u.id === state.user.id ? '' : '<button class="btn btn-sm btn-danger" data-act="del" data-id="' + esc(u.id) + '">حذف</button>') +
@@ -5466,6 +5622,14 @@ const CU_FORM_ITEMS = [
         if (act === 'loc') { locShowUser(id, b.getAttribute('data-name') || ''); return; }
         const u = users.find((x) => x.id === id);
         try {
+          if (act === 'uname') {
+            const nw = prompt('اسم المستخدم الجديد لـ ' + u.name + '\nالحالي: ' + u.username + '\n(حروف إنجليزي وأرقام و . _ - من غير مسافات، 3 لـ32 حرف)');
+            if (!nw) return;
+            const r = await api('/api/users/' + id + '/username', { method: 'POST', body: { username: String(nw).trim() } });
+            toast(r && r.unchanged ? 'الاسم زي ما هو' : 'اتغير اسم المستخدم');
+            renderUsers(box);
+            return;
+          }
           if (act === 'pass') {
             const pw = prompt('باسورد جديد لـ ' + u.name + ' (8 حروف على الأقل):');
             if (!pw) return;
@@ -6789,6 +6953,8 @@ const CU_FORM_ITEMS = [
       await notifRefresh();
       notifPaintSetting();
     };
+    const suggBtn = $('#stSuggBtn');
+    if (suggBtn) suggBtn.onclick = () => openSuggest();
     const locBtn = $('#stLocBtn');
     if (locBtn) locBtn.onclick = async () => {
       const on = !!(state.user && state.user.locOn);
