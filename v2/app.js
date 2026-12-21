@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '142';
+  const APP_VERSION = '143';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -5727,46 +5727,87 @@ const CU_FORM_ITEMS = [
       }
     };
   }
+  /* v143: مشاركة بشير شيت واحد — زرار واحد، رسالة واحدة، ومفيش كتابة رقم */
+  function shareAccountText(u) {
+    return 'بيانات حسابك في تطبيق ابتكار\n' +
+      'اللينك: ' + APP_SHARE_LINK + '\n' +
+      'اسم المستخدم: ' + String(u.username || '') + '\n' +
+      'الباسورد: 00000000\n' +
+      'لازم تغيّر الباسورد أول ما تدخل — التطبيق مش هيسيبك تكمّل قبل كده.';
+  }
+  function copyText(text) {
+    return new Promise((resolve) => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => resolve(true)).catch(() => resolve(false));
+          return;
+        }
+      } catch (e) { /* تجاهل */ }
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        const ok = document.execCommand('copy');
+        ta.remove();
+        resolve(!!ok);
+      } catch (e) { resolve(false); }
+    });
+  }
   function openUserShare(u) {
     if (!u) return;
     if (document.getElementById('usrShare')) return;
+    const text = shareAccountText(u);
     const el = document.createElement('div');
     el.id = 'usrShare';
     el.className = 'picker';
     el.innerHTML = '<div class="picker-box" style="border-radius:18px;max-width:520px;margin:0 auto">' +
       '<h3>مشاركة حساب ' + esc(u.name) + '</h3>' +
-      '<p class="hint" style="margin:0 4px 12px;font-size:13.5px">هيتبعت ٣ رسائل منفصلة على واتساب: لينك التطبيق، اسم المستخدم، والباسورد الافتراضي <b>00000000</b> مع تنبيه إنه لازم يغيّره أول دخول.</p>' +
-      '<div class="field"><label>رقم واتساب (بصيغة دولية)</label><input id="shPhone" inputmode="tel" placeholder="2010xxxxxxxx" value="' + esc(u.phone || '') + '"></div>' +
-      '<div class="field"><label>لينك التطبيق</label><input id="shLink" readonly value="' + esc(APP_SHARE_LINK) + '"></div>' +
-      '<div class="field"><label>اسم المستخدم</label><input id="shUser" readonly value="' + esc(u.username) + '"></div>' +
-      '<div class="field"><label>الباسورد الافتراضي</label><input id="shPass" readonly value="00000000"></div>' +
-      '<div style="height:10px"></div>' +
-      '<button class="btn btn-soft" id="shWa1" type="button" disabled>ابعت لينك التطبيق</button>' +
-      '<div style="height:8px"></div>' +
-      '<button class="btn btn-soft" id="shWa2" type="button" disabled>ابعت اسم المستخدم</button>' +
-      '<div style="height:8px"></div>' +
-      '<button class="btn btn-soft" id="shWa3" type="button" disabled>ابعت الباسورد</button>' +
+      '<p class="hint" style="margin:0 4px 12px;font-size:13.5px">زرار واحد بيفتح شير شيت الموبايل. تختار واتساب، وبعدين تختار الشخص من عندك — الرسالة واحدة فيها كل حاجة.</p>' +
+      (u.phone
+        ? '<div class="field"><label>رقم واتساب المحفوظ على الحساب</label><input readonly value="' + esc(u.phone) + '"></div>'
+        : '<p class="hint" style="margin:0 4px 12px;font-size:12.5px">مفيش رقم محفوظ على الحساب — مش مشكلة، هتختار الشخص من واتساب نفسه.</p>') +
+      '<div class="field"><label>لينك التطبيق</label><input readonly dir="ltr" style="text-align:left" value="' + esc(APP_SHARE_LINK) + '"></div>' +
+      '<div class="field"><label>اسم المستخدم</label><input readonly value="' + esc(u.username) + '"></div>' +
+      '<div class="field"><label>الباسورد الافتراضي</label><input readonly value="00000000"></div>' +
+      '<div class="field"><label>الرسالة اللي هتتبعت</label>' +
+        '<div class="hint" style="white-space:pre-line;background:#f7f9fd;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:12.5px">' + esc(text) + '</div></div>' +
+      '<button class="btn btn-primary" id="shSend" type="button">مشاركة</button>' +
       '<div style="height:8px"></div>' +
       '<button class="btn btn-ghost" id="shClose" type="button">إغلاق</button>' +
       '<div class="msg" id="shMsg"></div></div>';
     document.body.appendChild(el);
     const $q = (sel) => el.querySelector(sel);
     const close = () => { try { el.remove(); } catch (e) { /* تجاهل */ } };
-    const sync = () => {
-      const phoneOk = String($q('#shPhone').value || '').replace(/[^\d]/g, '').length >= 10;
-      ['#shWa1', '#shWa2', '#shWa3'].forEach((sel) => { $q(sel).disabled = !phoneOk; });
-    };
-    $q('#shPhone').oninput = sync;
     $q('#shClose').onclick = close;
-    sync();
-    const go = (text) => {
-      const phone = $q('#shPhone').value;
-      const url = waLink(phone, text);
-      try { window.open(url, '_blank'); } catch (e) { location.href = url; }
+    $q('#shSend').onclick = async () => {
+      const btn = $q('#shSend');
+      const msg = $q('#shMsg');
+      msg.textContent = '';
+      btn.disabled = true;
+      try {
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: 'بيانات حسابك في تطبيق ابتكار', text: text });
+            btn.disabled = false;
+            return;
+          } catch (e) {
+            if (e && (e.name === 'AbortError' || String(e.name || '').indexOf('Abort') === 0)) { btn.disabled = false; return; }
+          }
+        }
+        const ok = await copyText(text);
+        toast(ok ? 'تم النسخ' : 'مش قادر أنسخ — انسخ من النص اللي فوق');
+        if (!ok) msg.textContent = 'المتصفح مش بيدعم الشير — انسخ النص من فوق وابعته بنفسك.';
+      } catch (e) {
+        toast('مش قادر أشارك');
+      }
+      btn.disabled = false;
     };
-    $q('#shWa1').onclick = () => go('ابتكار — تطبيق شغل المواقع والعهد والتايم شيت. افتح الرابط وسجّل دخول بحسابك.\n' + APP_SHARE_LINK);
-    $q('#shWa2').onclick = () => go('اسم المستخدم بتاعك في تطبيق ابتكار: ' + u.username);
-    $q('#shWa3').onclick = () => go('الباسورد الافتراضي بتاعك في تطبيق ابتكار: 00000000\nلازم تغيّره أول ما تدخل — التطبيق مش هيسيبك تكمّل قبل كده.');
   }
 
   async function renderUsers(box) {
