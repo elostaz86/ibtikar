@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '143';
+  const APP_VERSION = '144';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -1370,6 +1370,60 @@
     bindRecordActions();
   }
 
+  /* v144: مين صاحب العهدة في الصف + مين يقدر ينزّل الورقة */
+  function cuWhoName(r) {
+    if (!r || r.kind !== 'custody') return '';
+    let p = {};
+    try { p = payloadOf(r) || {}; } catch (e) { p = {}; }
+    return String(r.p_tech || p.tech_name || p.requester_name || r.by_name || '').trim();
+  }
+  function cuWhoChip(r) {
+    const n = cuWhoName(r);
+    if (!n) return '';
+    return ' · <span style="font-weight:800;color:#123c78">' + esc(n) + '</span>';
+  }
+  function canDownloadRecord(r) {
+    if (!r || r.kind !== 'custody') return false;
+    const role = state.user && state.user.role;
+    return role === 'admin' || role === 'manager' || role === 'coordinator';
+  }
+  async function downloadCustodyRecord(id) {
+    try {
+      toast('بيجهّز الملف…');
+      const d = await api('/api/records/' + encodeURIComponent(id));
+      const r = d.record;
+      const cu = payloadOf(r) || {};
+      const owner = { name: String(cu.tech_name || r.by_name || ''), empno: String(cu.tech_empno || r.by_empno || '') };
+      let cv = null;
+      RootExport.setProfileName(owner.name, owner.empno);
+      try { cv = await RootExport.cuFormCanvas(cu); } finally { RootExport.setProfileName('', ''); }
+      if (!cv) { toast('مش قادر أجهّز ورقة العهدة'); return; }
+      const blob = await canvasToBlob(cv);
+      if (!blob) { toast('مش قادر أجهّز ورقة العهدة'); return; }
+      const base = 'عهدة-' + String(r.date || todayISO()) + '-' + String(cu.site || cu.ibt || '').replace(/[^\w\u0600-\u06FF-]/g, '');
+      downloadBlob(blob, base + '.png');
+      /* أي صور مرفوعة مع العهدة تتنزّل لوحدها */
+      const shots = Array.isArray(cu.photos) ? cu.photos : [];
+      let n = 0;
+      for (let i = 0; i < shots.length; i++) {
+        const src = typeof shots[i] === 'string' ? shots[i] : (shots[i] && (shots[i].data || shots[i].url)) || '';
+        if (!src) continue;
+        n += 1;
+        setTimeout(() => {
+          try {
+            const a = document.createElement('a');
+            a.href = src;
+            a.download = base + '-صورة-' + (i + 1) + '.jpg';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          } catch (e) { /* تجاهل */ }
+        }, 350 * n);
+      }
+      toast(n ? ('نزّلنا الورقة و' + n + ' صورة') : 'نزّلنا ورقة العهدة');
+    } catch (e) { toast((e && e.message) || 'مش قادر أنزّل الورقة'); }
+  }
+
   function recordCardHTML(r) {
     const mine = !!r.can_edit;
     let noGeo = false;
@@ -1385,12 +1439,13 @@
         '<span class="ico">' + esc(KIND_ICON[r.kind] || '•') + '</span>' +
         '<span class="txt"><b>' + esc(r.title || r.id) +
           (r.pending ? ' <span class="chip-synced" style="color:#92400e;background:#fef3c7">مستني المزامنة</span>' : (r.synced ? ' <span class="chip-synced">اتزامن</span>' : '')) + '</b>' +
-        '<span>' + esc(fmtDate(r.date)) + (r.ref ? ' · ' + esc(r.ref) : '') + geoChip + '</span></span>' +
+        '<span>' + esc(fmtDate(r.date)) + (r.ref ? ' · ' + esc(r.ref) : '') + cuWhoChip(r) + geoChip + '</span></span>' +
         '<span class="go">‹</span></button>' +
       '<div class="ops-acts">' +
         (mine ? '<button class="ops-btn" data-act="edit" data-id="' + esc(r.id) + '"><span class="ic">✎</span>تعديل</button>' : '') +
         (mine ? '<button class="ops-btn del" data-act="del" data-id="' + esc(r.id) + '"><span class="ic">🗑</span>مسح</button>' : '') +
         '<button class="ops-btn wa" data-act="share" data-id="' + esc(r.id) + '"><span class="ic">↗</span>شير</button>' +
+        (canDownloadRecord(r) ? '<button class="ops-btn" data-act="download" data-id="' + esc(r.id) + '"><span class="ic">⤓</span>تحميل</button>' : '') +
       '</div></div>';
   }
   function bindRecordActions(root) {
@@ -1405,6 +1460,7 @@
         if (act === 'edit') editRecord(id);
         else if (act === 'del') deleteRecordUI(id);
         else if (act === 'share') shareRecord(id);
+        else if (act === 'download') downloadCustodyRecord(id);
       });
     });
   }
