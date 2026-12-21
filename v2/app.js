@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '140';
+  const APP_VERSION = '141';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -5610,6 +5610,143 @@ const CU_FORM_ITEMS = [
     go();
   }
 
+  /* ===== v141: تعديل ومشاركة حسابات المستخدمين — مسؤول النظام بس ===== */
+  const APP_SHARE_LINK = 'https://elostaz86.github.io/ibtikar/v2/';
+  function genPass12() {
+    const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    const buf = new Uint32Array(12);
+    crypto.getRandomValues(buf);
+    let out = '';
+    for (let i = 0; i < buf.length; i++) out += chars[buf[i] % chars.length];
+    return out;
+  }
+  function waLink(phone, text) {
+    const digits = String(phone || '').replace(/[^\d]/g, '');
+    return 'https://wa.me/' + digits + '?text=' + encodeURIComponent(text);
+  }
+  function openUserEdit(u, box) {
+    if (!u) return;
+    if (document.getElementById('usrEdit')) return;
+    const el = document.createElement('div');
+    el.id = 'usrEdit';
+    el.className = 'picker';
+    el.innerHTML = '<div class="picker-box" style="border-radius:18px;max-width:520px;margin:0 auto">' +
+      '<h3>تعديل حساب ' + esc(u.name) + '</h3>' +
+      '<div class="field"><label>الاسم</label><input id="euName" value="' + esc(u.name) + '"></div>' +
+      '<div class="field"><label>اسم المستخدم</label><input id="euUser" autocapitalize="none" spellcheck="false" value="' + esc(u.username) + '"></div>' +
+      '<div class="field"><label>باسورد جديد (سيبه فاضي لو مش عايز تغيّره)</label>' +
+        '<div class="row"><input id="euPass" placeholder="8 حروف على الأقل"><button class="btn btn-sm btn-soft" id="euGen" type="button">توليد</button></div>' +
+        '<p class="hint" style="margin-top:6px">لو غيّرت الباسورد، هيتطلب منه يسجل البصمة من جديد.</p></div>' +
+      '<div class="field"><label>رقم واتساب (بصيغة دولية)</label><input id="euPhone" inputmode="tel" placeholder="2010xxxxxxxx" value="' + esc(u.phone || '') + '"></div>' +
+      '<div class="field"><label>الصلاحية</label><select id="euRole">' +
+        ['tech', 'coordinator', 'manager'].map((r) => '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + esc(ROLE_LABEL[r] || r) + '</option>').join('') +
+      '</select></div>' +
+      '<button class="btn btn-primary" id="euSave" type="button">حفظ التعديل</button>' +
+      '<div style="height:8px"></div>' +
+      '<button class="btn btn-ghost" id="euCancel" type="button">إلغاء</button>' +
+      '<div class="msg" id="euMsg"></div></div>';
+    document.body.appendChild(el);
+    const close = () => { try { el.remove(); } catch (e) { /* تجاهل */ } };
+    el.querySelector('#euCancel').onclick = close;
+    el.querySelector('#euGen').onclick = () => { el.querySelector('#euPass').value = genPass12(); };
+    el.querySelector('#euSave').onclick = async () => {
+      const msg = el.querySelector('#euMsg');
+      const btn = el.querySelector('#euSave');
+      const name = el.querySelector('#euName').value.trim();
+      const uname = el.querySelector('#euUser').value.trim();
+      const pw = el.querySelector('#euPass').value;
+      const role = el.querySelector('#euRole').value;
+      msg.textContent = '';
+      if (!name) { msg.textContent = 'اكتب الاسم'; return; }
+      if (pw && pw.length < 8) { msg.textContent = 'الباسورد لازم 8 حروف على الأقل'; return; }
+      btn.disabled = true;
+      try {
+        const body = {};
+        if (name !== u.name) body.name = name;
+        if (role !== u.role) body.role = role;
+        const phone = el.querySelector('#euPhone').value.trim();
+        if (phone !== String(u.phone || '')) body.phone = phone;
+        if (pw) body.password = pw;
+        if (Object.keys(body).length) await api('/api/users/' + u.id, { method: 'PATCH', body: body });
+        if (uname && uname !== u.username) {
+          await api('/api/users/' + u.id + '/username', { method: 'POST', body: { username: uname } });
+        }
+        toast('اتحفظ التعديل');
+        close();
+        if (box) renderUsers(box);
+      } catch (e) {
+        msg.textContent = e.message || 'مش قادر أحفظ';
+        btn.disabled = false;
+      }
+    };
+  }
+  function openUserShare(u) {
+    if (!u) return;
+    if (document.getElementById('usrShare')) return;
+    const el = document.createElement('div');
+    el.id = 'usrShare';
+    el.className = 'picker';
+    el.innerHTML = '<div class="picker-box" style="border-radius:18px;max-width:520px;margin:0 auto">' +
+      '<h3>مشاركة حساب ' + esc(u.name) + '</h3>' +
+      '<p class="hint" style="margin:0 4px 12px;font-size:13.5px">هيتبعت ٣ رسائل منفصلة على واتساب: لينك التطبيق، اسم المستخدم، والباسورد. الباسورد مش متخزن مقروء، فالمشاركة بتعمل <b>باسورد جديد</b> والباسورد القديم ما بقاش شغال.</p>' +
+      '<div class="field"><label>رقم واتساب (بصيغة دولية)</label><input id="shPhone" inputmode="tel" placeholder="2010xxxxxxxx" value="' + esc(u.phone || '') + '"></div>' +
+      '<div class="field"><label>لينك التطبيق</label><input id="shLink" readonly value="' + esc(APP_SHARE_LINK) + '"></div>' +
+      '<div class="field"><label>اسم المستخدم</label><input id="shUser" readonly value="' + esc(u.username) + '"></div>' +
+      '<div class="field"><label>الباسورد</label><div class="row"><input id="shPass" readonly value="' + esc(genPass12()) + '"><button class="btn btn-sm btn-soft" id="shRegen" type="button">جديد</button></div></div>' +
+      '<p class="hint" style="margin:0 4px 12px;font-size:12.5px">الباسورد اللي فوق لسه <b>مش متحفظ</b>. لازم تدوس «حفظ الباسورد» الأول قبل ما تبعته، وإلا مش هيشتغل.</p>' +
+      '<button class="btn btn-primary" id="shSave" type="button">حفظ الباسورد الجديد</button>' +
+      '<div style="height:10px"></div>' +
+      '<button class="btn btn-soft" id="shWa1" type="button" disabled>ابعت لينك التطبيق</button>' +
+      '<div style="height:8px"></div>' +
+      '<button class="btn btn-soft" id="shWa2" type="button" disabled>ابعت اسم المستخدم</button>' +
+      '<div style="height:8px"></div>' +
+      '<button class="btn btn-soft" id="shWa3" type="button" disabled>ابعت الباسورد</button>' +
+      '<div style="height:8px"></div>' +
+      '<button class="btn btn-ghost" id="shClose" type="button">إغلاق</button>' +
+      '<div class="msg" id="shMsg"></div></div>';
+    document.body.appendChild(el);
+    const $q = (sel) => el.querySelector(sel);
+    const close = () => { try { el.remove(); } catch (e) { /* تجاهل */ } };
+    let saved = false;
+    const sync = () => {
+      const phoneOk = String($q('#shPhone').value || '').replace(/[^\d]/g, '').length >= 10;
+      ['#shWa1', '#shWa2', '#shWa3'].forEach((sel) => { $q(sel).disabled = !(phoneOk && saved); });
+    };
+    $q('#shPhone').oninput = sync;
+    $q('#shClose').onclick = close;
+    $q('#shRegen').onclick = () => { $q('#shPass').value = genPass12(); saved = false; sync(); $q('#shMsg').textContent = ''; };
+    $q('#shSave').onclick = async () => {
+      const msg = $q('#shMsg');
+      const btn = $q('#shSave');
+      const pw = $q('#shPass').value;
+      msg.textContent = '';
+      if (pw.length < 8) { msg.textContent = 'الباسورد لازم 8 حروف على الأقل'; return; }
+      btn.disabled = true;
+      const phone = String($q('#shPhone').value || '').trim();
+      try {
+        const body = { password: pw };
+        if (phone && phone !== String(u.phone || '')) body.phone = phone;
+        await api('/api/users/' + u.id, { method: 'PATCH', body: body });
+        u.phone = phone || u.phone;
+        saved = true;
+        toast('اتحفظ الباسورد الجديد');
+        msg.textContent = 'الباسورد بقى شغال — ابعت الرسايل دلوقتي.';
+        sync();
+      } catch (e) {
+        msg.textContent = e.message || 'مش قادر أحفظ الباسورد';
+        btn.disabled = false;
+      }
+    };
+    const go = (text) => {
+      const phone = $q('#shPhone').value;
+      const url = waLink(phone, text);
+      try { window.open(url, '_blank'); } catch (e) { location.href = url; }
+    };
+    $q('#shWa1').onclick = () => go('ابتكار — تطبيق شغل المواقع والعهد والتايم شيت. افتح الرابط وسجّل دخول بحسابك.\n' + APP_SHARE_LINK);
+    $q('#shWa2').onclick = () => go('اسم المستخدم بتاعك في تطبيق ابتكار: ' + u.username);
+    $q('#shWa3').onclick = () => go('الباسورد الجديد بتاعك في تطبيق ابتكار: ' + $q('#shPass').value + '\n(اتغير دلوقتي، والباسورد القديم ما بقاش شغال. أول دخول هيسألك تسجل البصمة.)');
+  }
+
   async function renderUsers(box) {
     box.innerHTML = '<div class="empty">بيحمّل…</div>';
     let users = [];
@@ -5624,12 +5761,14 @@ const CU_FORM_ITEMS = [
     if (state.user && state.user.role === 'manager') {
       users = users.filter((u) => u.role !== 'admin' && (u.role !== 'manager' || u.id === state.user.id));
     }
+    const isAdmin = !!(state.user && state.user.role === 'admin');
     box.innerHTML = '<div class="sec"><h2>مستخدم جديد</h2><div class="sheet">' +
       '<div class="field"><label>الاسم</label><input id="nuName" placeholder="اسم الكوردينيتور"></div>' +
       '<div class="field"><label>اسم المستخدم</label><input id="nuUser" autocapitalize="none" spellcheck="false" placeholder="مثال: ahmed"></div>' +
       '<div class="field"><label>الباسورد</label>' +
       '<div class="row"><input id="nuPass" placeholder="8 حروف على الأقل"><button class="btn btn-sm btn-soft" id="nuGen">توليد</button></div>' +
       '<p class="hint" style="margin-top:6px">ابعتله اسم المستخدم والباسورد، وأول ما يدخل هيطلب منه يسجل البصمة.</p></div>' +
+      '<div class="field"><label>رقم واتساب (اختياري — بصيغة دولية)</label><input id="nuPhone" inputmode="tel" placeholder="2010xxxxxxxx"></div>' +
       '<div class="field"><label>الصلاحية</label><select id="nuRole">' +
       '<option value="coordinator">كوردينيتور</option><option value="tech">فني</option>' +
       (state.user && state.user.role === 'admin' ? '<option value="manager">مدير</option>' : '') +
@@ -5644,10 +5783,13 @@ const CU_FORM_ITEMS = [
         (Number(u.perms) ? ' · ' + u.perms + ' قسم' : '') + '</div></div>' +
         '<div class="uacts">' +
         '<button class="btn btn-sm btn-ghost" data-act="loc" data-id="' + esc(u.id) + '" data-name="' + esc(u.name) + '">الموقع</button>' +
-        (state.user && state.user.role === 'admin' ? '<button class="btn btn-sm btn-ghost" data-act="uname" data-id="' + esc(u.id) + '">اسم المستخدم</button>' : '') +
-        '<button class="btn btn-sm btn-ghost" data-act="pass" data-id="' + esc(u.id) + '">باسورد</button>' +
-        '<button class="btn btn-sm btn-ghost" data-act="act" data-id="' + esc(u.id) + '">' + (u.active ? 'إيقاف' : 'تشغيل') + '</button>' +
-        (state.user && u.id === state.user.id ? '' : '<button class="btn btn-sm btn-danger" data-act="del" data-id="' + esc(u.id) + '">حذف</button>') +
+        (isAdmin
+          ? /* v141: تعديل/مشاركة/حذف — لمسؤول النظام بس، ومش موجودين خالص لغيره */
+            '<button class="btn btn-sm btn-soft" data-act="edit" data-id="' + esc(u.id) + '">تعديل</button>' +
+            (u.id === state.user.id ? '' : '<button class="btn btn-sm btn-soft" data-act="share" data-id="' + esc(u.id) + '">مشاركة</button>') +
+            (u.id === state.user.id ? '' : '<button class="btn btn-sm btn-danger" data-act="del" data-id="' + esc(u.id) + '">حذف</button>')
+          : '<button class="btn btn-sm btn-ghost" data-act="pass" data-id="' + esc(u.id) + '">باسورد</button>' +
+            '<button class="btn btn-sm btn-ghost" data-act="act" data-id="' + esc(u.id) + '">' + (u.active ? 'إيقاف' : 'تشغيل') + '</button>') +
         '</div></div>'
       )).join('') + '</div></div>';
 
@@ -5673,6 +5815,7 @@ const CU_FORM_ITEMS = [
             username: $('#nuUser').value.trim(),
             password: $('#nuPass').value,
             role: $('#nuRole').value,
+            phone: $('#nuPhone').value.trim(),
           },
         });
         toast('اتعمل الحساب');
@@ -5689,6 +5832,8 @@ const CU_FORM_ITEMS = [
         const act = b.getAttribute('data-act');
         if (act === 'loc') { locShowUser(id, b.getAttribute('data-name') || ''); return; }
         const u = users.find((x) => x.id === id);
+        if (act === 'edit') { openUserEdit(u, box); return; }
+        if (act === 'share') { openUserShare(u); return; }
         try {
           if (act === 'uname') {
             const nw = prompt('اسم المستخدم الجديد لـ ' + u.name + '\nالحالي: ' + u.username + '\n(حروف إنجليزي وأرقام و . _ - من غير مسافات، 3 لـ32 حرف)');
