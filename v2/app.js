@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '145';
+  const APP_VERSION = '146';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -786,7 +786,7 @@
   function visibleKinds() {
     if (state.user && state.user.role !== 'admin') {
       /* خطة التوزيع مقفولة على مسؤول النظام بس لحد ما تخلص التجربة */
-      const selfKinds = ['survey', 'timesheet', 'custody'];
+      const selfKinds = ['survey', 'timesheet', 'custody', 'handover'];
       const canDist = state.user.role === 'coordinator' && (state.grants || []).includes('distribution');
       return Object.keys(KIND_LABEL).filter((k) => (k !== 'distribution' || canDist) && (
         state.user.role !== 'coordinator' ? true
@@ -807,7 +807,7 @@
     /* تاب منفصلة لسجلات الآخرين — بس في الأقسام اللي الحساب ليه صلاحية عليها */
     if (state.user && state.user.role === 'coordinator') {
       /* السيرفيه مفتوح لكل الكوردينيتورز، والباقي بصلاحية القسم */
-      const kinds = Array.from(new Set((state.grants || []).concat(['survey'])));
+      const kinds = Array.from(new Set((state.grants || []).concat(['survey', 'handover'])));
       kinds.forEach((k) => {
         if (KIND_LABEL[k] && k !== 'distribution') out.push({ kind: k, scope: 'others', label: (KIND_LABEL[k] || k) + ' — الآخرون' });
       });
@@ -989,7 +989,7 @@
         '<div class="home-actions">' +
           all.map((k) => {
             /* كل الأقسام بتظهر للكل — اللي مالوش صلاحية بيظهر مطفي ومكتوب عليه «ليس لديك صلاحية» */
-            const built = k !== 'handover';
+            const built = true;
             /* خطة التوزيع: كل الناس تشوفها مطفيّة «ليس لديك صلاحية» غير مسؤول النظام */
             const open = built && mine.includes(k);
             if (!open) {
@@ -2838,6 +2838,11 @@ const CU_FORM_ITEMS = [
         if (it && (Number(it.amount) || it.note)) lines.push('• ' + cuItemName(it.name) + ': ' + money(it.amount) + (it.note ? ' — ' + it.note : ''));
       });
       lines.push('الإجمالي: ' + money(p.total));
+    } else if (r.kind === 'handover') {
+      if (p.site) lines.push('رقم الموقع: ' + p.site);
+      if (p.coord) lines.push('الكوردينيتور: ' + p.coord);
+      const ph = Array.isArray(p.photos) ? p.photos.length : 0;
+      if (ph) lines.push('الصور: ' + toAr(ph));
     }
     if (p.notes) lines.push('ملاحظات: ' + p.notes);
     lines.push('by Mohamed Farag — 01027754700');
@@ -3058,14 +3063,15 @@ const CU_FORM_ITEMS = [
   function allowedKinds() {
     const r = state.user ? state.user.role : 'coordinator';
     /* خطة التوزيع للمسؤول بس دلوقتي */
-    if (state.user && state.user.role === 'admin') return ['survey', 'timesheet', 'custody', 'distribution'];
+    /* v146: التسليم بقى مفتوح زي باقي الأنواع */
+    if (state.user && state.user.role === 'admin') return ['survey', 'timesheet', 'custody', 'distribution', 'handover'];
     /* كوردينيتور ممنوح له إدارة خطة التوزيع */
-    if (r === 'coordinator' && (state.grants || []).includes('distribution')) return ['survey', 'timesheet', 'custody', 'distribution'];
-    if (isBossRole()) return ['survey', 'timesheet', 'custody'];
-    /* كل حساب بيسجّل لنفسه في التلات أقسام — الاطلاع على شغل الناس بالصلاحيات */
-    return ['survey', 'timesheet', 'custody'];
+    if (r === 'coordinator' && (state.grants || []).includes('distribution')) return ['survey', 'timesheet', 'custody', 'distribution', 'handover'];
+    if (isBossRole()) return ['survey', 'timesheet', 'custody', 'handover'];
+    /* كل حساب بيسجّل لنفسه في الأقسام — الاطلاع على شغل الناس بالصلاحيات */
+    return ['survey', 'timesheet', 'custody', 'handover'];
   }
-  const SOON_KINDS = { handover: true };
+  const SOON_KINDS = {};
   const TS_REMIND_KEY = 'srv2.tsremind';
   const TS_DAYS_AR = ['الأحد', 'الاتنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   function tsPad(n) { return String(n).padStart(2, '0'); }
@@ -3361,6 +3367,7 @@ const CU_FORM_ITEMS = [
       '<div class="msg" id="nwMsg"></div></div>';
     setHTML($('#nwBody'), html);
     if (k === 'survey') bindSurveyForm();
+    if (k === 'handover') bindSurveyForm();  /* v146: نفس أدوات الصور */
     if (k === 'timesheet') bindTsForm();
     if (k === 'custody') bindCustodyForm();
     if (k === 'distribution') bindDistForm();
@@ -3460,7 +3467,7 @@ const CU_FORM_ITEMS = [
   /* سؤال القسم: جديد ولا محفوظ؟ */
   function openSectionPicker(kind) {
     const allowed = allowedKinds();
-    const canNew = kind !== 'handover' && allowed.includes(kind);
+    const canNew = allowed.includes(kind);
     const old = $('#secPicker');
     if (old) old.remove();
     const el = document.createElement('div');
@@ -3476,7 +3483,7 @@ const CU_FORM_ITEMS = [
           '<button class="btn btn-soft btn-wide" data-pick="new">إنشاء خطة عمل</button>'
         : canNew
         ? '<button class="btn btn-primary btn-wide" data-pick="new">سجل جديد</button>'
-        : '<button class="btn btn-disabled btn-wide" disabled>سجل جديد<span class="' + (kind === 'handover' ? 'soon' : 'soon soon-deny') + '">' + (kind === 'handover' ? 'متاح قريبًا' : 'ليس لديك صلاحية') + '</span></button>') +
+        : '<button class="btn btn-disabled btn-wide" disabled>سجل جديد<span class="soon soon-deny">ليس لديك صلاحية</span></button>') +
       '<button class="btn btn-soft btn-wide" data-pick="saved">' + (kind === 'custody' ? 'العهد المحفوظة' : 'السجلات المحفوظة') + '</button>' +
       '<button class="btn btn-ghost btn-wide" data-cancel="1">إلغاء</button>' +
       '</div>';
@@ -4321,9 +4328,21 @@ const CU_FORM_ITEMS = [
 
   function handoverFormHTML() {
     return '<div class="sheet"><h3>تسليم موقع</h3>' + dateField(todayISO(), '') +
-      '<div class="field"><label>رقم الموقع</label><input id="nwSite" placeholder="مثال: 1240"></div>' +
-      '<div class="field"><label>الكوردينيتور</label><input id="nwCoord" placeholder="اختياري"></div>' +
-      '<div class="field"><label>ملاحظات</label><textarea id="nwNotes" rows="3" style="' + taStyle() + '"></textarea></div></div>';
+        '<div class="field"><label>رقم الموقع</label><input id="nwSite" maxlength="40" placeholder="مثال: 1240"></div>' +
+        '<div class="field"><label>الكوردينيتور</label><input id="nwCoord" maxlength="40" placeholder="اختياري"></div></div>' +
+      '<div class="sheet"><h3>ملاحظات</h3><div class="field">' +
+        '<textarea id="nwNotes" rows="3" placeholder="أي ملاحظات على التسليم" style="' + taStyle() + '"></textarea></div></div>' +
+      '<div class="sheet"><h3>الصور <span class="hint" id="nwPhotoCount">٠ صورة</span></h3>' +
+        '<button class="btn btn-soft btn-wide" id="nwAddPhoto" type="button">📷 صوّر دلوقتي</button>' +
+        '<div style="height:8px"></div>' +
+        '<button class="btn btn-ghost btn-wide" id="nwGalPhoto" type="button">🖼 اختار من الجاليري</button>' +
+        '<div style="height:8px"></div>' +
+        '<button class="btn btn-soft btn-wide" id="nwToolsBtn" type="button">🧰 من مكتبة الأدوات</button>' +
+        '<input type="file" id="nwFilePhotos" accept="image/*" multiple class="hidden">' +
+        '<input type="file" id="nwFileCam" accept="image/*" capture="environment" class="hidden">' +
+        '<div class="hint hidden" id="nwPhotoOrderHint">دوس مطوّل على الصورة واسحبها علشان تغيّر ترتيبها</div>' +
+        '<div id="nwPhotos"></div><div class="sr-photo-order" id="nwPhotoOrderStatus" aria-live="polite"></div>' +
+        '<div class="hint" id="nwPhotoEmpty">مفيش صور لسه — اضغط «إضافة صورة»</div></div>';
   }
 
   async function exportSurveyFile() {
@@ -4358,7 +4377,21 @@ const CU_FORM_ITEMS = [
     const date = dateVal('#nwDate') || todayISO();
     let payload, title, ref, recDate;
 
-    if (k === 'survey') {
+    if (k === 'handover') {
+      /* v146: التسليم بقى ليه حفظه الخاص — الموقع والكوردينيتور والملاحظات والصور */
+      const site = ($('#nwSite') ? $('#nwSite').value : '').trim();
+      const coord = ($('#nwCoord') ? $('#nwCoord').value : '').trim();
+      const photos = (state.newPhotos || []).map((p) => p.src);
+      if (!site && !notes && !photos.length) { msg.textContent = 'اكتب رقم الموقع أو ملاحظة، أو ضيف صورة — الأول'; return; }
+      payload = {
+        v: 1, id: 'hnd-' + now.toString(36), date, site, coord, notes, photos,
+        tech_name: (state.user && state.user.name) || '', tech_empno: (state.user && state.user.empno) || '',
+        createdAt: now, updatedAt: now,
+      };
+      title = 'تسليم موقع' + (site ? ' — ' + site : ' — ' + fmtDate(date));
+      ref = site || '';
+      recDate = date;
+    } else if (k === 'survey') {
       const f = {};
       $$('#nwBody [data-f]').forEach((inp) => {
         const v = (inp.value || '').trim();
@@ -5404,10 +5437,25 @@ const CU_FORM_ITEMS = [
   }
 
   function renderHandover(p, r) {
-    return '<div class="sheet"><h3>تسليم موقع</h3>' +
-      '<div class="kv"><span class="k">التاريخ</span><span class="v">' + esc(fmtDate(p.date || r.date)) + '</span></div>' +
-      (p.site ? '<div class="kv"><span class="k">رقم الموقع</span><span class="v">' + esc(p.site) + '</span></div>' : '') +
-      '</div>' + (p.notes ? '<div class="sheet"><h3>ملاحظات</h3><div class="note">' + esc(p.notes) + '</div></div>' : '');
+    let out = '<div class="sheet"><h3>تسليم موقع</h3>' +
+      kvRow('التاريخ', fmtDate(p.date || r.date));
+    if (p.site) out += kvRow('رقم الموقع', p.site);
+    if (p.coord) out += kvRow('الكوردينيتور', p.coord);
+    if (p.tech_name) out += kvRow('الفني', p.tech_name);
+    out += '</div>';
+    if (p.notes) out += '<div class="sheet"><h3>ملاحظات</h3><div class="note">' + esc(p.notes) + '</div></div>';
+    const photos = Array.isArray(p.photos) ? p.photos : [];
+    if (photos.length) {
+      out += '<div class="sheet"><h3>الصور (' + photos.length + ')</h3><div style="display:flex;flex-wrap:wrap;gap:8px">' +
+        photos.map((ph, i) => {
+          const src = typeof ph === 'string' ? ph : (ph && (ph.src || ph.data || ph.url)) || '';
+          if (!src) return '';
+          return '<div style="position:relative;display:inline-block">' +
+            '<img loading="lazy" class="ph-shot" data-i="' + i + '" src="' + esc(src) + '" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:10px;border:1px solid var(--line);cursor:zoom-in">' +
+            '<span class="ph-num">' + toAr(i + 1) + '</span></div>';
+        }).join('') + '</div></div>';
+    }
+    return out;
   }
 
   /* ---------- الاقتراحات ---------- */
