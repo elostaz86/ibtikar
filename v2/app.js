@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '146';
+  const APP_VERSION = '147';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -14,6 +14,30 @@
 
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.prototype.slice.call((r || document).querySelectorAll(s));
+
+  /* ---------- تحميل وقت الحاجة (v147) ----------
+     محرر الرسم (editor.js) مش بيتحمّل مع فتح التطبيق خلاص — بيتحمّل أول ما حد
+     يدوس «رسم» أو يضيف صور، وفي الخلفية كمان بعد ما الشاشة تظهر. كان بياخد
+     ~136 كيلو من كل فتحة من غير ما حد يستخدمه. */
+  const _lazyScripts = {};
+  function ensureScript(src) {
+    if (_lazyScripts[src]) return _lazyScripts[src];
+    _lazyScripts[src] = new Promise((resolve, reject) => {
+      try {
+        const el = document.createElement('script');
+        el.src = src;
+        el.async = true;
+        el.onload = () => resolve(true);
+        el.onerror = () => { delete _lazyScripts[src]; reject(new Error('مش قادر أحمّل ' + src)); };
+        document.head.appendChild(el);
+      } catch (e) { delete _lazyScripts[src]; reject(e); }
+    });
+    return _lazyScripts[src];
+  }
+  function ensureEditor() {
+    if (window.ServefyEditor) return Promise.resolve(true);
+    return ensureScript('editor.js?v=' + APP_VERSION);
+  }
 
   const state = {
     token: localStorage.getItem('srv2.token') || '',
@@ -3751,10 +3775,12 @@ const CU_FORM_ITEMS = [
       b.onclick = () => { state.newPhotos.splice(+b.getAttribute('data-del'), 1); paintPhotos(); };
     });
     $$('#nwPhotos [data-draw]').forEach((b) => {
-      b.onclick = () => {
+      b.onclick = async () => {
         const i = +b.getAttribute('data-draw');
         const ph = (state.newPhotos || [])[i];
-        if (!ph || !window.ServefyEditor) { toast('محرر الرسم مش محمّل'); return; }
+        if (!ph) return;
+        try { await ensureEditor(); } catch (e) { /* تجاهل */ }
+        if (!window.ServefyEditor) { toast('محرر الرسم مش محمّل'); return; }
         const photos = state.newPhotos, baseSrc = ph.baseSrc || ph.src;
         window.ServefyEditor.open(baseSrc, ph.baseSrc ? (ph.marks || []) : [], async (out) => {
           if (!out.src) return;
@@ -4098,6 +4124,9 @@ const CU_FORM_ITEMS = [
   function bindSurveyForm() {
     bindToday();
     paintPhotos();
+    /* محرر الرسم بيتحمّل هنا في الخلفية — يعني جاهز قبل ما حد يدوس «رسم»،
+       ومن غير ما ياخد حاجة من سرعة فتح التطبيق نفسه (v147) */
+    try { ensureEditor().catch(() => {}); } catch (e) { /* تجاهل */ }
     const cam = $('#nwAddPhoto');
     if (cam) cam.onclick = () => { try { locCapture(true); } catch (e) { /* تجاهل */ } const c = $('#nwFileCam'); if (c) c.click(); };
     const gal = $('#nwGalPhoto');
@@ -4113,8 +4142,9 @@ const CU_FORM_ITEMS = [
     const onPhotoFiles = async (ev) => {
       const input = ev.target, files = Array.from(input.files || []);
       input.value = '';
-      const editor = window.ServefyEditor, photos = state.newPhotos;
       if (!files.length || cam.disabled || gal.disabled) return;
+      try { await ensureEditor(); } catch (e) { /* تجاهل */ }
+      const editor = window.ServefyEditor, photos = state.newPhotos;
       if (!editor || !editor.openBatch) { toast('محرر الرسم مش محمّل'); return; }
       const pending = files.slice(0, Math.max(0, MAX_PHOTOS - photos.length));
       if (pending.length < files.length) toast('الحد الأقصى ' + toAr(MAX_PHOTOS) + ' صورة في السجل الواحد');
