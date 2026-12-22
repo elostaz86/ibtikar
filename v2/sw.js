@@ -1,16 +1,23 @@
-/* ابتكار — سيرفس وركر
-   القاعدة: أي تحديث للواجهة لازم يغيّر SW_VERSION، وده بيغيّر اسم الكاش
-   فالمتصفح مايستخدمش نسخة قديمة من الملفات. */
-const SW_VERSION = 'v2-146';
+/* ابتكار — سيرفس وركر (v147)
+   القواعد:
+   ١) أي تعديل في أي ملف واجهة لازم يغيّر SW_VERSION *و* رقم ?v= في index.html
+      مع بعض — الكاش بيتسمّى بالنسخة، فأي نسخة جديدة بتبدأ من كاش فاضي.
+   ٢) الصفحة (HTML) بتيجي من الشبكة الأول — عشان أي تحديث يبان فورًا.
+   ٣) الملفات الثابتة (app.js, styles.css, cureq.js...) بقت «الكاش الأول».
+      اسمها فيه رقم النسخة (?v=147) يعني محتواها ما بيتغيّرش، فمفيش أي لزوم
+      نستنى الشبكة في كل فتحة — وده كان سبب بطء الفتح: كل فتحة كانت بتنزّل
+      الواجهة كلها من الأول تاني (حوالي ٢٨٥ كيلو).
+   ٤) version.json عمره ما يتخزن — بيتقري من الشبكة كل مرة. */
+const SW_VERSION = 'v2-147';
 const CACHE = 'servefy-' + SW_VERSION;
+const V = '?v=147';
 const ASSETS = [
   './',
-  './index.html?v=144',
-  './app.js?v=144',
-  './cureq.js?v=144',
-  './editor.js?v=144',
-  './styles.css?v=144',
-  './webauthn.js?v=144',
+  './index.html' + V,
+  './app.js' + V,
+  './cureq.js' + V,
+  './styles.css' + V,
+  './webauthn.js' + V,
   './manifest.json',
   './notif-icon.png'
 ];
@@ -29,41 +36,53 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+/* الملفات الثابتة: الكاش الأول، والشبكة بس لو مش موجود */
+async function cacheFirst(req) {
+  const c = await caches.open(CACHE);
+  const hit = await c.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res && res.ok) {
+    const copy = res.clone();
+    try { await c.put(req, copy); } catch (e) { /* تجاهل */ }
+  }
+  return res;
+}
+
+/* الصفحة: الشبكة الأول، والكاش بس لو مفيش نت */
+async function networkFirstHtml(req) {
+  const c = await caches.open(CACHE);
+  try {
+    const res = await fetch(req, { cache: 'no-store' });
+    if (res && res.ok) {
+      const copy = res.clone();
+      try { await c.put(req, copy); } catch (e) { /* تجاهل */ }
+    }
+    return res;
+  } catch (err) {
+    const r = await c.match(req);
+    if (r) return r;
+    const f = (await c.match('./index.html' + V)) || (await c.match('./index.html'));
+    if (f) return f;
+    throw err;
+  }
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; /* الـ API على دومين تاني — مفيش تدخل */
 
-  /* الصفحات: الشبكة الأول عشان أي تحديث يبان فورًا، والكاش بس لو مفيش نت */
+  /* نسخة التطبيق لازم تتقري من الشبكة — لو اتخزنت، التحديث ما هيبانش */
+  if (/\/version\.json$/.test(url.pathname)) return;
+
   if (req.mode === 'navigate' || (req.headers.get('accept') || '').indexOf('text/html') >= 0) {
-    e.respondWith(
-      fetch(req, { cache: 'no-store' })
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
-          return res;
-        })
-        .catch(() => caches.match(req).then((r) => {
-          if (r) return r;
-          return caches.match('./index.html?v=144').then((x) => x || caches.match('./index.html'));
-        }))
-    );
+    e.respondWith(networkFirstHtml(req));
     return;
   }
 
-  /* الملفات: الشبكة الأول (عشان أي تحديث يبان فورًا)، والكاش لو مفيش نت */
-  e.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(() => caches.match(req))
-  );
+  e.respondWith(cacheFirst(req));
 });
 
 self.addEventListener('message', (e) => {
@@ -76,10 +95,7 @@ self.addEventListener('message', (e) => {
   }
 });
 
-/* ---------- إشعارات Web Push (VAPID) ----------
-   ملحوظة v136: بلوك فايربيز القديم اتشال. كان بيسحب سكربتين من جوجل في كل
-   تشغيل للـ SW وبيسجّل مستمع push وnotificationclick تاني — والاشتراك بقى
-   Web Push مباشر، فمفيش لازمة ليه. */
+/* ---------- إشعارات Web Push (VAPID) ---------- */
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { try { d = { body: e.data ? e.data.text() : '' }; } catch (e2) { d = {}; } }
