@@ -810,6 +810,20 @@
     const u = (typeof state !== 'undefined' && state && state.user) ? state.user : null;
     return u ? { id: u.id, empno: u.empno } : null;
   }
+  /* سجلات التايم شيت بتاعة صاحب الحساب: بنطلب «سجلي» من السيرفر، ولو رجّع صفر
+     بنجيب الكل ونصفّي محليًا — عشان الورقة ما تفضاش أبدًا */
+  async function tsMineRecords() {
+    try {
+      const d = await api('/api/records?kind=timesheet&scope=mine');
+      const recs = (d && d.records) || [];
+      if (recs.length) return recs;
+    } catch (e) { /* تجاهل — بنجرب الكل */ }
+    try {
+      const all = await api('/api/records?kind=timesheet');
+      const who = currentWho();
+      return ((all && all.records) || []).filter((r) => recBelongsTo(r, who));
+    } catch (e) { return []; }
+  }
   /* سجل يوم واحد: بنفضّل السجل الصريح على «إجازة أسبوعية» الافتراضية، وبعدها الأحدث */
   function recDayKind(r) { try { return String((payloadOf(r) || {}).kind || 'work'); } catch (e) { return 'work'; } }
   function dedupeDays(list) {
@@ -3083,8 +3097,7 @@ const CU_FORM_ITEMS = [
     };
     try {
       /* v148: ورقة الشهر بتتبني من سجلات صاحب الحساب بس */
-      const d = await api('/api/records?kind=timesheet&scope=mine');
-      const all = d.records || [];
+      const all = await tsMineRecords();
       const mine = dedupeDays(all.filter((r) => String(r.date || '').slice(0, 7) === month));
       RootExport.setRecords(all);
       const cv = await RootExport.tsFormCanvas(month, {});
@@ -3110,8 +3123,7 @@ const CU_FORM_ITEMS = [
   async function exportMonth() {
     const month = (state.tsExportMonth || todayISO().slice(0, 7));
     try {
-      const d = await api('/api/records?kind=timesheet&scope=mine');
-      RootExport.setRecords(d.records || []);
+      RootExport.setRecords(await tsMineRecords());
       const cv = await RootExport.tsFormCanvas(month, {});
       const blob = await canvasToBlob(cv);
       if (!blob) { toast('مش قادر أعمل الصورة'); return; }
@@ -8635,8 +8647,7 @@ const CU_FORM_ITEMS = [
       return cv.toDataURL('image/png');
     };
     window.__makeMonthImage = async (month) => {
-      const d = await api('/api/records?kind=timesheet&scope=mine');
-      RootExport.setRecords(d.records || []);
+      RootExport.setRecords(await tsMineRecords());
       const cv = await RootExport.tsFormCanvas(month, {});
       return cv.toDataURL('image/png');
     };
