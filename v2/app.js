@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '149';
+  const APP_VERSION = '150';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -822,7 +822,7 @@
     const boss = state.user && (state.user.role === 'admin' || state.user.role === 'manager');
     if (!boss) return [];
     try {
-      const all = await api('/api/records?kind=timesheet');
+      const all = await api('/api/records?kind=timesheet&scope=all');
       const who = currentWho();
       return ((all && all.records) || []).filter((r) => recBelongsTo(r, who));
     } catch (e) { return []; }
@@ -1099,7 +1099,7 @@
   async function loadPeopleForDate(date) {
     const st = peopleState();
     try {
-      const d = await api('/api/records?kind=distribution&phase=people');
+      const d = await api('/api/records?kind=distribution&phase=people&scope=all');
       const rec = (d.records || []).filter((r) => String(r.date) === String(date))[0];
       st.rows = rec && Array.isArray(rec.payload.people) ? rec.payload.people : [];
       st.teams = rec && rec.payload.teams ? rec.payload.teams : 3;
@@ -4706,7 +4706,7 @@ const CU_FORM_ITEMS = [
       if (r.kind === 'distribution') {
         distSites = {};
         try {
-          const sd = await api('/api/records?kind=survey');
+          const sd = await api('/api/records?kind=survey&scope=all');
           (sd.records || []).forEach((x) => {
             const st = String(x.p_site || (payloadOf(x).f || {}).site || x.ref || '').trim();
             if (st) distSites[st] = 1;
@@ -4840,7 +4840,7 @@ const CU_FORM_ITEMS = [
     let all = (state.records || []).filter((x) => x.kind === 'survey' && surveySiteOf(x) === site && x.id !== id);
     if (!all.length) {
       try {
-        const d = await api('/api/records?kind=survey');
+        const d = await api('/api/records?kind=survey&scope=all');
         all = (d.records || []).filter((x) => surveySiteOf(x) === site && x.id !== id);
       } catch (e) { all = []; }
     }
@@ -8129,7 +8129,7 @@ const CU_FORM_ITEMS = [
   async function loadDistPeople(date) {
     state.distDate = date || state.distDate || todayISO();
     try {
-      const d = await api('/api/records?kind=distribution&phase=people');
+      const d = await api('/api/records?kind=distribution&phase=people&scope=all');
       const rec = (d.records || []).filter((r) => String(r.date) === String(state.distDate))[0];
       state.distPeople = (rec && rec.payload) ? { teams: Number(rec.payload.teams) || 0, people: rec.payload.people || [] } : null;
     } catch (e) { state.distPeople = null; }
