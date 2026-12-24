@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '147';
+  const APP_VERSION = '148';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -789,12 +789,35 @@
     if (!el) { try { console.warn('[ibtikar] setHTML: element missing'); } catch (e) { /* تجاهل */ } return false; }
     try { el.innerHTML = html; return true; } catch (e) { return false; }
   }
+  /* v148: مين صاحب السجل — ورقة التايم شيت ما تخلطش سجلات الحسابات ببعض */
+  function recOwnerKey(r) {
+    let p = {};
+    try { p = payloadOf(r) || {}; } catch (e) { p = {}; }
+    return {
+      id: (r && r.owner_id !== undefined && r.owner_id !== null) ? String(r.owner_id) : '',
+      empno: String((p && p.tech_empno) || (r && r.by_empno) || ''),
+    };
+  }
+  function recBelongsTo(r, who) {
+    const o = recOwnerKey(r);
+    /* سجل قديم من غير أي علامة ملكية — يفضل ظاهر زي ما هو */
+    if (!o.id && !o.empno) return true;
+    const w = who || {};
+    if (o.id) return String(w.id || '') ? (o.id === String(w.id)) : true;
+    return String(w.empno || '') ? (o.empno === String(w.empno)) : true;
+  }
+  function currentWho() {
+    const u = (typeof state !== 'undefined' && state && state.user) ? state.user : null;
+    return u ? { id: u.id, empno: u.empno } : null;
+  }
   /* سجل يوم واحد: بنفضّل السجل الصريح على «إجازة أسبوعية» الافتراضية، وبعدها الأحدث */
   function recDayKind(r) { try { return String((payloadOf(r) || {}).kind || 'work'); } catch (e) { return 'work'; } }
   function dedupeDays(list) {
     const byDate = {};
+    const who = currentWho();
     (list || []).forEach((r) => {
       if (!r) return;
+      if (!recBelongsTo(r, who)) return;
       const d = String(r.date || '').slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
       const prev = byDate[d];
@@ -1169,6 +1192,12 @@
             '<datalist id="hmSearchList"></datalist>' +
             '<button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>' +
           '</div>') +
+      ((state.user && (state.user.role === 'admin' || state.user.role === 'manager'))
+        ? '<div class="row" style="gap:8px;margin-bottom:8px">' +
+            '<button class="btn btn-sm ' + (((state.scope || 'mine') === 'mine') ? 'btn-primary' : 'btn-soft') + '" id="hmScopeMine" style="flex:1">سجلي</button>' +
+            '<button class="btn btn-sm ' + ((state.scope === 'all') ? 'btn-primary' : 'btn-soft') + '" id="hmScopeAll" style="flex:1">كل الحسابات</button>' +
+          '</div>'
+        : '') +
       '<div class="alert-card hidden" id="tsListCard"><b id="tsListHint"></b></div>' +
       (state.kind === 'custody'
         ? '<div id="cuBar" style="margin-bottom:10px">' +
@@ -1205,6 +1234,10 @@
     $('#hmBackHub').onclick = () => { state.mode = 'hub'; state.q = ''; setRoute('home'); renderHome(); };
     paintTabs();
     $('#hmExport').addEventListener('click', exportCurrent);
+    const sMine = $('#hmScopeMine');
+    if (sMine) sMine.onclick = () => { state.scope = 'mine'; renderList($('#hmBody')); loadRecords(); };
+    const sAll = $('#hmScopeAll');
+    if (sAll) sAll.onclick = () => { state.scope = 'all'; renderList($('#hmBody')); loadRecords(); };
     const cuReqOpen = $('#cuReqOpen');
     if (cuReqOpen) cuReqOpen.onclick = () => { state.mode = 'cureq'; renderHome(); if (window.CUREQ) window.CUREQ.openTab('mine', { newForm: true }); };
     const cuReqMine = $('#cuReqMine');
@@ -1289,9 +1322,9 @@
     list.innerHTML = '<div class="empty">بيحمّل…</div>';
     try {
       const q = state.q ? '&q=' + encodeURIComponent(state.q) : '';
-      const boss = state.user && (state.user.role === 'admin' || state.user.role === 'manager');
       /* خطة التوزيع: المصرح له بإدارتها بيشوف كل الخطط، مش سجلاته بس */
-      const sc = (boss || state.kind === 'distribution') ? 'all' : (state.scope || 'mine');
+      /* v148: «سجلي» هو الافتراضي لكل الأقسام — الأدمن/المدير بيبدّل لـ«كل الحسابات» من فوق الليستة */
+      const sc = (state.kind === 'distribution') ? 'all' : (state.scope || 'mine');
       const d = await api('/api/records?kind=' + encodeURIComponent(state.kind) + '&scope=' + sc + q);
       if (Array.isArray(d.grants)) state.grants = d.grants;
       if (d.byKind) state.byKind = d.byKind;
@@ -1630,11 +1663,19 @@
     const PROFILE = { get: () => ({ name: PROFILE_NAME || (state.user && state.user.name) || '', empno: PROFILE_EMPNO || (state.user && state.user.empno) || '' }) };
     let PROFILE_EMPNO = '';
     function setProfileName(n, empno) { PROFILE_NAME = String(n || ''); PROFILE_EMPNO = String(empno || ''); }
+    /* صاحب الورقة: اللي فاتح التطبيق، أو صاحب السجل وقت المشاركة */
+    function sheetWho() {
+      if (PROFILE_NAME || PROFILE_EMPNO) return { id: '', empno: PROFILE_EMPNO };
+      return currentWho();
+    }
     function tsAll() {
       const out = {};
       const stamp = {};
+      const who = sheetWho();
       (RECORDS || []).forEach((r) => {
         if (!r || r.kind !== 'timesheet') return;
+        /* v148: الورقة بتاخد سجلات صاحبها بس — مفيش أيام حساب تاني */
+        if (!recBelongsTo(r, who)) return;
         const m = String(r.date || '').slice(0, 7);
         if (!/^\d{4}-\d{2}$/.test(m)) return;
         const d = parseInt(String(r.date).slice(8, 10), 10);
@@ -2904,7 +2945,10 @@ const CU_FORM_ITEMS = [
           };
         };
         if (r.kind === 'timesheet' && r.date) {
-          const d2 = await api('/api/records?kind=timesheet');
+          /* v148: لو بيشارك ورقة حد تاني (أدمن/مدير) بيجيب الكل ويصفّي على صاحب السجل */
+          const ow0 = ownerOf(r);
+          const ownSheet = !ow0.empno || !state.user || String(ow0.empno) === String(state.user.empno || '');
+          const d2 = await api('/api/records?kind=timesheet&scope=' + (ownSheet ? 'mine' : 'all'));
           RootExport.setRecords(d2.records || []);
           const ow = ownerOf(r);
           RootExport.setProfileName(ow.name, ow.empno);
@@ -3038,7 +3082,8 @@ const CU_FORM_ITEMS = [
       toast('اتحمّلت صورة الشهر');
     };
     try {
-      const d = await api('/api/records?kind=timesheet');
+      /* v148: ورقة الشهر بتتبني من سجلات صاحب الحساب بس */
+      const d = await api('/api/records?kind=timesheet&scope=mine');
       const all = d.records || [];
       const mine = dedupeDays(all.filter((r) => String(r.date || '').slice(0, 7) === month));
       RootExport.setRecords(all);
@@ -3065,7 +3110,7 @@ const CU_FORM_ITEMS = [
   async function exportMonth() {
     const month = (state.tsExportMonth || todayISO().slice(0, 7));
     try {
-      const d = await api('/api/records?kind=timesheet');
+      const d = await api('/api/records?kind=timesheet&scope=mine');
       RootExport.setRecords(d.records || []);
       const cv = await RootExport.tsFormCanvas(month, {});
       const blob = await canvasToBlob(cv);
@@ -3120,7 +3165,7 @@ const CU_FORM_ITEMS = [
   }
   async function loadTsStatus() {
     try {
-      const d = await api('/api/records?kind=timesheet');
+      const d = await api('/api/records?kind=timesheet&scope=mine');
       const set = new Set((d.records || []).map((r) => r.date).filter(Boolean));
       const m = todayISO().slice(0, 7);
       state.tsMiss = { month: m, days: tsMissingDays(m, set), today: set.has(todayISO()) };
@@ -4553,9 +4598,10 @@ const CU_FORM_ITEMS = [
     let mergedDay = false;
     if (!editId && k === 'timesheet') {
       try {
-        const ex = await api('/api/records?kind=timesheet');
+        const ex = await api('/api/records?kind=timesheet&scope=mine');
         const dayKey = String(recDate || '').slice(0, 10);
-        const dup = (ex.records || []).find((rr) => rr && String(rr.date || '').slice(0, 10) === dayKey);
+        /* v148: بنحدّث سجلنا إحنا بس — سجل حد تاني ما يتكتبش فوقه */
+        const dup = (ex.records || []).find((rr) => rr && String(rr.date || '').slice(0, 10) === dayKey && recBelongsTo(rr, currentWho()));
         if (dup && dup.id) {
           saveId = dup.id;
           mergedDay = true;
@@ -7138,7 +7184,7 @@ const CU_FORM_ITEMS = [
   }
   async function summaryData(month) {
     const [ts, sv] = await Promise.all([
-      api('/api/records?kind=timesheet'),
+      api('/api/records?kind=timesheet&scope=mine'),
       api('/api/records?kind=survey').catch(() => ({ records: [] })),
     ]);
     const tAll = (ts.records || []).filter((r) => String(r.date || '').slice(0, 7) === month);
@@ -8589,7 +8635,7 @@ const CU_FORM_ITEMS = [
       return cv.toDataURL('image/png');
     };
     window.__makeMonthImage = async (month) => {
-      const d = await api('/api/records?kind=timesheet');
+      const d = await api('/api/records?kind=timesheet&scope=mine');
       RootExport.setRecords(d.records || []);
       const cv = await RootExport.tsFormCanvas(month, {});
       return cv.toDataURL('image/png');
