@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '148';
+  const APP_VERSION = '149';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -818,6 +818,9 @@
       const recs = (d && d.records) || [];
       if (recs.length) return recs;
     } catch (e) { /* تجاهل — بنجرب الكل */ }
+    /* الرجوع لـ«الكل» للأدمن/المدير بس — لغيره ممنوع يطلب سجلات الناس */
+    const boss = state.user && (state.user.role === 'admin' || state.user.role === 'manager');
+    if (!boss) return [];
     try {
       const all = await api('/api/records?kind=timesheet');
       const who = currentWho();
@@ -1336,13 +1339,18 @@
     list.innerHTML = '<div class="empty">بيحمّل…</div>';
     try {
       const q = state.q ? '&q=' + encodeURIComponent(state.q) : '';
+      const boss = state.user && (state.user.role === 'admin' || state.user.role === 'manager');
       /* خطة التوزيع: المصرح له بإدارتها بيشوف كل الخطط، مش سجلاته بس */
-      /* v148: «سجلي» هو الافتراضي لكل الأقسام — الأدمن/المدير بيبدّل لـ«كل الحسابات» من فوق الليستة */
-      const sc = (state.kind === 'distribution') ? 'all' : (state.scope || 'mine');
+      /* v148: «سجلي» هو الافتراضي لكل الأقسام — الأدمن/المدير بيبدّل لـ«كل الحسابات» من فوق الليستة.
+         «سجلي» للأدمن بتتجاب من «الكل» + فلترة محلية، لأن سجلات قديمة كتير من غير owner_id
+         فسيرفر «mine» بيرجّع صفر. */
+      const wantMine = state.kind !== 'distribution' && (state.scope || 'mine') === 'mine';
+      const sc = (state.kind === 'distribution') ? 'all' : (wantMine && boss ? 'all' : (state.scope || 'mine'));
       const d = await api('/api/records?kind=' + encodeURIComponent(state.kind) + '&scope=' + sc + q);
       if (Array.isArray(d.grants)) state.grants = d.grants;
       if (d.byKind) state.byKind = d.byKind;
-      state.records = d.records || [];
+      const whoNow = currentWho();
+      state.records = (wantMine && boss) ? (d.records || []).filter((r) => recBelongsTo(r, whoNow)) : (d.records || []);
       const allowed = visibleKinds();
       if (allowed.length && !allowed.includes(state.kind) && !state._retab) {
         state._retab = true;
@@ -3177,8 +3185,8 @@ const CU_FORM_ITEMS = [
   }
   async function loadTsStatus() {
     try {
-      const d = await api('/api/records?kind=timesheet&scope=mine');
-      const set = new Set((d.records || []).map((r) => r.date).filter(Boolean));
+      const recs = await tsMineRecords();
+      const set = new Set((recs || []).map((r) => r.date).filter(Boolean));
       const m = todayISO().slice(0, 7);
       state.tsMiss = { month: m, days: tsMissingDays(m, set), today: set.has(todayISO()) };
       return state.tsMiss;
@@ -4610,7 +4618,7 @@ const CU_FORM_ITEMS = [
     let mergedDay = false;
     if (!editId && k === 'timesheet') {
       try {
-        const ex = await api('/api/records?kind=timesheet&scope=mine');
+        const ex = { records: await tsMineRecords() };
         const dayKey = String(recDate || '').slice(0, 10);
         /* v148: بنحدّث سجلنا إحنا بس — سجل حد تاني ما يتكتبش فوقه */
         const dup = (ex.records || []).find((rr) => rr && String(rr.date || '').slice(0, 10) === dayKey && recBelongsTo(rr, currentWho()));
@@ -7196,10 +7204,10 @@ const CU_FORM_ITEMS = [
   }
   async function summaryData(month) {
     const [ts, sv] = await Promise.all([
-      api('/api/records?kind=timesheet&scope=mine'),
+      tsMineRecords().catch(() => []),
       api('/api/records?kind=survey').catch(() => ({ records: [] })),
     ]);
-    const tAll = (ts.records || []).filter((r) => String(r.date || '').slice(0, 7) === month);
+    const tAll = (ts || []).filter((r) => String(r.date || '').slice(0, 7) === month);
     const sAll = (sv.records || []).filter((r) => String(r.date || '').slice(0, 7) === month);
     const out = { month, sites: sAll.length, workDays: 0, bonusCount: 0, travelDays: 0, extraDays: 0, leaveDays: 0 };
     tAll.forEach((r) => {
