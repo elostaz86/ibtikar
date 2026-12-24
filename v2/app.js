@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '150';
+  const APP_VERSION = '151';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -6535,14 +6535,24 @@ const CU_FORM_ITEMS = [
     } catch (e) { toast(e.message || 'مش قادر أنزّل النسخة'); }
   }
   /* ---------- درايف عبر السيرفر (refresh token على السيرفر، مش في المتصفح) ---------- */
-  let driveState = { connected: false, email: '', last_error: '', pending: 0 };
+  let driveState = { connected: false, email: '', last_error: '', pending: 0, waitingSpace: 0 };
+  /* v151: رسائل درايف بلغة مفهومة — مفيش نص أخطاء جوجل الخام قدام المستخدم */
+  function driveErrText(code) {
+    const k = String(code || '').trim();
+    if (!k) return '';
+    if (k === 'space') return 'مساحة جوجل درايف مليانة — أول ما تفضّي شوية مساحة النسخ هتترفع لوحدها';
+    if (k === 'revoked' || k === 'token-unreadable') return 'محتاج تربط درايف تاني مرة واحدة من الإعدادات';
+    if (k === 'refresh-failed') return 'جوجل رفض الترخيص — اربط درايف تاني مرة واحدة من الإعدادات';
+    return 'آخر محاولة مانجحتش — هيحاول لوحده تاني';
+  }
   async function driveRefresh() {
     try {
       const d = await api('/api/google/status');
-      driveState = { connected: !!d.connected, email: d.email || '', last_error: d.last_error || '', pending: 0 };
+      driveState = { connected: !!d.connected, email: d.email || '', last_error: d.last_error || '', pending: 0, waitingSpace: 0 };
       try {
         const q = await api('/api/google/queue');
         driveState.pending = Number((q && q.pending) || 0);
+        driveState.waitingSpace = Number((q && q.waitingSpace) || 0);
       } catch (e) { /* تجاهل */ }
     } catch (e) { /* تجاهل */ }
     paintDriveNote();
@@ -6671,8 +6681,12 @@ const CU_FORM_ITEMS = [
     let txt = '';
     if (driveState.connected) {
       txt = 'درايف مربوط' + (driveState.email ? ' (' + driveState.email + ')' : '') + ' — النسخة التلقائية بتترفع من السيرفر من غير أي دوسة.';
-      if (driveState.pending > 0) txt += ' فيه ' + toAr(String(driveState.pending)) + ' نسخة مستنية الرفع — هتترفع لوحدها أول ما النت يرجع.';
-      if (driveState.last_error) txt += ' آخر محاولة: ' + String(driveState.last_error).slice(0, 70);
+      if (driveState.pending > 0) {
+        txt += ' فيه ' + toAr(String(driveState.pending)) + ' نسخة مستنية الرفع';
+        txt += driveState.waitingSpace > 0 ? ' — مستنية مساحة في درايف، مش مشكلة نت.' : ' — هتترفع لوحدها أول ما النت يرجع.';
+      }
+      const errTxt = driveErrText(driveState.last_error);
+      if (errTxt) txt += ' ' + errTxt + '.';
     } else if (state.bkDriveNeedsLogin || bkDriveOn()) {
       txt = 'درايف مش مربوط. اضغط «ارفع على درايف» مرة واحدة ووافق على جوجل — بعد كده بيشتغل لوحده على طول.';
     }
