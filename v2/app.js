@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '152';
+  const APP_VERSION = '153';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -848,10 +848,10 @@
   }
 
   function visibleKinds() {
-    /* v152: السائق — مفيش أقسام مفتوحة افتراضيًا، والمسؤول هو اللي بيفتح له اللي محتاجه.
-       وأي قسم يتفتح له بيتعرض بسجلاته هو: السائق مالوش تاب «الآخرون» خالص. */
+    /* v152 (مواصفة محمد ٢٨ ديسمبر): السائق — تايم شيت وعهد بس، وبسجلاته هو.
+       السيرفيهات والتسليمات وخطة التوزيع بتظهر في الرئيسية ومكتوب عليها «ليس لديك صلاحية». */
     if (state.user && state.user.role === 'driver') {
-      return (state.grants || []).filter((k) => KIND_LABEL[k] && k !== 'distribution');
+      return ['timesheet', 'custody'];
     }
     if (state.user && state.user.role !== 'admin') {
       /* خطة التوزيع مقفولة على مسؤول النظام بس لحد ما تخلص التجربة */
@@ -1065,6 +1065,8 @@
             if (!open) {
               const why = built ? 'ليس لديك صلاحية' : 'متاح قريبًا';
               const cls = built ? 'soon soon-deny' : 'soon';
+              /* v152: القسم الممنوع بيفتح ويقول «ليس لديك صلاحية» — منع بالصلاحية مش إخفاء */
+              if (built) return '<button class="btn btn-disabled btn-wide" data-deny="' + k + '">' + esc(KIND_LABEL[k]) + '<span class="' + cls + '">' + why + '</span></button>';
               return '<button class="btn btn-disabled btn-wide" disabled>' + esc(KIND_LABEL[k]) + '<span class="' + cls + '">' + why + '</span></button>';
             }
             return '<button class="btn btn-soft btn-wide" data-sec="' + k + '">' + esc(KIND_LABEL[k]) + '</button>';
@@ -1072,7 +1074,7 @@
           (isBossRole() ? '<button class="btn btn-ghost btn-wide" id="hubAdmin">الإدارة</button>' : '') +
           '<button class="btn btn-ghost btn-wide hidden" id="hubInstall">تثبيت التطبيق على الموبايل</button>' +
         '</div>' +
-        ((role === 'coordinator' || role === 'driver') && !mine.length
+        (role === 'coordinator' && !mine.length
           ? '<p class="hint" style="text-align:center;margin-top:16px">مفيش أقسام مفتوحة لحسابك لسه — كلم مسؤول النظام.</p>'
           : '') +
         '<div class="home-foot" id="homeVer">IBTIKAR for Telecommunication Services · v' + esc(APP_VERSION) + '</div>' +
@@ -1086,6 +1088,9 @@
     }
     $$('#hmBody [data-sec]').forEach((btn) => {
       btn.onclick = () => openSectionPicker(btn.getAttribute('data-sec'));
+    });
+    $$('#hmBody [data-deny]').forEach((btn) => {
+      btn.onclick = () => denySheet(btn.getAttribute('data-deny'));
     });
     loadTsStatus().then((st) => {
       const card = $('#hubTsCard');
@@ -1358,6 +1363,12 @@
       const whoNow = currentWho();
       state.records = (wantMine && boss) ? (d.records || []).filter((r) => recBelongsTo(r, whoNow)) : (d.records || []);
       const allowed = visibleKinds();
+      /* v152: السائق لو وصل لقسم ممنوع (رابط مباشر) بيشوف رسالة واضحة مش شاشة فاضية */
+      if (isDriver() && !allowed.includes(state.kind)) {
+        list.innerHTML = '<div class="empty">ليس لديك صلاحية على ' + esc(KIND_LABEL[state.kind] || 'القسم ده') + '.<br>لو محتاجها كلم مسؤول النظام.</div>';
+        paintTabs();
+        return;
+      }
       if (allowed.length && !allowed.includes(state.kind) && !state._retab) {
         state._retab = true;
         state.kind = allowed[0];
@@ -3160,8 +3171,8 @@ const CU_FORM_ITEMS = [
     /* خطة التوزيع للمسؤول بس دلوقتي */
     /* v146: التسليم بقى مفتوح زي باقي الأنواع */
     if (state.user && state.user.role === 'admin') return ['survey', 'timesheet', 'custody', 'distribution', 'handover'];
-    /* v152: السائق بيسجل بس في الأقسام اللي المسؤول فتحها له، وباسمه هو */
-    if (state.user && state.user.role === 'driver') return (state.grants || []).filter((k) => KIND_LABEL[k] && k !== 'distribution');
+    /* v152: السائق بيسجل تايم شيت وتسوية عهدة بس — ممنوع عليه سيرفي أو تسليم موقع */
+    if (state.user && state.user.role === 'driver') return ['timesheet', 'custody'];
     /* كوردينيتور ممنوح له إدارة خطة التوزيع */
     if (r === 'coordinator' && (state.grants || []).includes('distribution')) return ['survey', 'timesheet', 'custody', 'distribution', 'handover'];
     if (isBossRole()) return ['survey', 'timesheet', 'custody', 'handover'];
@@ -3562,6 +3573,23 @@ const CU_FORM_ITEMS = [
   }
 
   /* سؤال القسم: جديد ولا محفوظ؟ */
+  /* v152: رسالة «ليس لديك صلاحية» — بتظهر في نفس المكان اللي بيحاول منه */
+  function denySheet(kind) {
+    const old = $('#denySheet');
+    if (old) old.remove();
+    const el = document.createElement('div');
+    el.id = 'denySheet';
+    el.className = 'picker';
+    el.innerHTML = '<div class="picker-box">' +
+      '<h3>' + esc(KIND_LABEL[kind] || '') + '</h3>' +
+      '<p class="hint" style="margin:0 4px 14px;font-size:14px">ليس لديك صلاحية على ' + esc(KIND_LABEL[kind] || 'القسم ده') + '. لو محتاجها كلم مسؤول النظام.</p>' +
+      '<button class="btn btn-ghost btn-wide" data-close="1">تمام</button></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', (ev) => {
+      if (ev.target === el || (ev.target.closest && ev.target.closest('[data-close]'))) el.remove();
+    });
+  }
+
   function openSectionPicker(kind) {
     const allowed = allowedKinds();
     const canNew = allowed.includes(kind);
@@ -6052,8 +6080,8 @@ const CU_FORM_ITEMS = [
       '<p class="hint" style="margin:0">كل حساب جديد بيبدأ بباسورد افتراضي <b>00000000</b>، وأول دخول لازم يغيّره. ابعتله البيانات من زرار «مشاركة».</p></div>' +
       '<div class="field"><label>رقم واتساب (اختياري — بصيغة دولية)</label><input id="nuPhone" inputmode="tel" placeholder="2010xxxxxxxx"></div>' +
       '<div class="field"><label>الصلاحية</label><select id="nuRole">' +
-      '<option value="coordinator">كوردينيتور</option><option value="tech">فني</option><option value="driver">سائق</option>' +
-      (state.user && state.user.role === 'admin' ? '<option value="manager">مدير</option>' : '') +
+      '<option value="coordinator">كوردينيتور</option><option value="tech">فني</option>' +
+      (state.user && state.user.role === 'admin' ? '<option value="driver">سائق</option><option value="manager">مدير</option>' : '') +
       '</select></div>' +
       '<button class="btn btn-primary" id="nuSave">إنشاء الحساب</button><div class="msg" id="nuMsg"></div></div></div>' +
       '<div class="sec"><h2>الحسابات (' + users.length + ')</h2><div class="sheet" style="padding:4px 12px">' +
@@ -6144,28 +6172,25 @@ const CU_FORM_ITEMS = [
     let users = [];
     try {
       const d = await api('/api/users');
-      /* v152: الصلاحيات بقت للكوردينيتور والسائق — السائق بيتفتح له الأقسام اللي محتاجها وبسجلاته هو */
-      users = (d.users || []).filter((u) => u.role === 'coordinator' || u.role === 'driver');
+      users = (d.users || []).filter((u) => u.role === 'coordinator');
     } catch (e) {
       box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
       return;
     }
     if (!users.length) {
-      box.innerHTML = '<div class="empty">الصلاحيات بتتحدد للكوردينيتور والسائق.<br>اعمل حساب من تبويب المستخدمين الأول.<br>(الفني والسائق بيشوفوا سجلاتهم هما بس، والمسؤول بيشوف الكل.)</div>';
+      box.innerHTML = '<div class="empty">الصلاحيات بتتحدد للكوردينيتور بس.<br>اعمل حساب كوردينيتور الأول من تبويب المستخدمين.<br>(الفني بيشوف سجلاته هو بس، والسائق تايم شيت وعهد بتاعه، والمسؤول بيشوف الكل.)</div>';
       return;
     }
     if (!state.permsUser || !users.some((u) => u.id === state.permsUser)) state.permsUser = users[0].id;
-    state.permsUsers = users;
     box.innerHTML = '<div class="sec"><h2>صلاحيات مين؟</h2><div class="sheet">' +
       '<div class="field"><select id="pmUser">' + users.map((u) =>
         '<option value="' + esc(u.id) + '"' + (u.id === state.permsUser ? ' selected' : '') + '>' + esc(u.name + ' — ' + u.username) + '</option>').join('') +
       '</select></div>' +
-      '<p class="hint">علّم على الأقسام اللي يشوفها. لو القسم مش متعلّم، مش هيشوف منه أي حاجة خالص.<br>كل كوردينيتور بيقدر كمان يسجل لنفسه سيرفي أو تسوية عهدة، وبيشوف اللي سجله هو دايماً.<br>السائق: الأقسام اللي بتتعلّم له بتفتح له التسجيل لنفسه بس — مبيشوفش سجلات حد تاني.</p>' +
+      '<p class="hint">علّم على الأقسام اللي يشوفها. لو القسم مش متعلّم، مش هيشوف منه أي حاجة خالص.<br>كل كوردينيتور بيقدر كمان يسجل لنفسه سيرفي أو تسوية عهدة، وبيشوف اللي سجله هو دايماً.</p>' +
       '<div id="pmKinds" style="margin-top:10px">بيحمّل…</div>' +
       '<div style="height:14px"></div><button class="btn btn-primary" id="pmSave">حفظ الصلاحيات</button><div class="msg" id="pmMsg"></div>' +
       '</div></div>';
     $('#pmUser').onchange = (e) => { state.permsUser = e.target.value; loadGrants(); };
-    state.permsUsers = users;
     loadGrants();
   }
 
@@ -6182,14 +6207,11 @@ const CU_FORM_ITEMS = [
     }
     const on = {};
     (d.grants || []).forEach((g) => { on[g.kind] = true; });
-    /* v152: السائق مالوش خطة توزيع — وواجهته بتقول «بتاعه هو» مش «عند كل الناس» */
-    const pu = (Array.isArray(state.permsUsers) ? state.permsUsers : []).filter((u) => u.id === state.permsUser)[0];
-    const drv = !!(pu && pu.role === 'driver');
-    holder.innerHTML = Object.keys(KIND_LABEL).filter((k) => !drv || k !== 'distribution').map((k) => (
+    holder.innerHTML = Object.keys(KIND_LABEL).map((k) => (
       '<label class="check" style="cursor:pointer">' +
       '<input type="checkbox" data-kind="' + k + '"' + (on[k] ? ' checked' : '') + '>' +
       '<div style="flex:1"><b style="font-size:14.5px">' + esc(KIND_LABEL[k]) + '</b>' +
-      '<div class="hint" style="font-size:12px">' + (drv ? ('يسجل ويشوف ' + esc(KIND_LABEL[k]) + ' بتاعه هو بس') : ('يشوف ' + esc(KIND_LABEL[k]) + ' عند كل الناس')) + '</div></div></label>'
+      '<div class="hint" style="font-size:12px">يشوف ' + esc(KIND_LABEL[k]) + ' عند كل الناس</div></div></label>'
     )).join('');
     $('#pmSave').onclick = async () => {
       const kinds = $$('#pmKinds input[data-kind]').filter((c) => c.checked).map((c) => c.getAttribute('data-kind'));
@@ -8035,6 +8057,13 @@ const CU_FORM_ITEMS = [
 
   function distOpts(field) {
     const base = (DIST_DEFAULTS[field] || []).slice();
+    /* v152: قايمة الأسماء بتتفلتر بالدور — السواق بيشوف السواقين، الكوردينيتور الكوردينيتورز، الأفراد الفنيين.
+       والأسماء المحفوظة قبل كده بتفضل موجودة زي ما هي عشان الخطط القديمة ما تتأثرش. */
+    const byRole = field === 'driver' ? (state.driverNames || [])
+      : field === 'coord' ? (state.coordNames || [])
+      : field === 'members' ? (state.techNames || [])
+      : [];
+    byRole.forEach((v) => { const sv = String(v == null ? '' : v).trim(); if (sv && base.indexOf(sv) < 0) base.push(sv); });
     const extra = (state.opts && state.opts[field]) || [];
     extra.forEach((v) => { if (base.indexOf(v) < 0) base.push(v); });
     return base;
@@ -8481,6 +8510,20 @@ const CU_FORM_ITEMS = [
         state.techNames = (d.techs || []).map((t) => String(t.name || '')).filter(Boolean);
         paintDistTeams();
       }).catch(() => { });
+    }
+    /* v152: أسامي السواقين والكوردينيتورز للقوايم المفلترة بالدور */
+    if (!state.driverNames) {
+      api('/api/drivers').then((d) => {
+        state.driverNames = (d.drivers || []).map((u) => String(u.name || '')).filter(Boolean);
+        paintDistTeams();
+        refreshDeliveryDriver();
+      }).catch(() => { state.driverNames = state.driverNames || []; });
+    }
+    if (!state.coordNames) {
+      api('/api/coordinators').then((d) => {
+        state.coordNames = (d.coordinators || []).map((u) => String(u.name || '')).filter(Boolean);
+        paintDistTeams();
+      }).catch(() => { state.coordNames = state.coordNames || []; });
     }
     paintStatusList();
     loadOptions().then(() => { paintDistTeams(); refreshCarSelect(); refreshDeliveryDriver(); paintStatusList(); });
