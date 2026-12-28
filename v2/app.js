@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '155';
+  const APP_VERSION = '156';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -632,6 +632,7 @@
       state.user = d.user;
       state.grants = d.grants || [];
       state.byKind = d.byKind || {};
+      if (d.rateHistory) state.rateHistory = d.rateHistory;
     } catch (e) { /* مش مشكلة */ }
   }
 
@@ -1607,13 +1608,13 @@
         '<div style="width:100%;text-align:right;font-size:19px;font-weight:800;color:#64748b;line-height:1.35">البيانات لسه مش كفاية</div>' +
         '<div class="hint" style="width:100%;text-align:right">مسجّل ' + toAr(curT.days) + ' يوم من ' + toAr(daysInCur) + ' — أول ما تكمّل بيانات الشهر الرقم هيظهر هنا</div></div>';
     } else {
-      const est = Math.round(curT.bonusCount * rates.bonus + prevT.travelDays * rates.travel + curT.extraDays * extraDayPay);
+      const est = Math.round(curT.bonusMoney + prevT.travelMoney + curT.extraDays * extraDayPay);
       estHTML = '<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;width:100%">' +
         '<div style="width:100%;text-align:right;font-size:13px;color:#334155;font-weight:600">' + estLabel + '</div>' +
         '<div style="width:100%;text-align:right;font-size:24px;font-weight:800;color:#1d4ed8;line-height:1.3">' + money(est) + ' <span style="font-size:14px;font-weight:600">جنيه</span></div>' +
         '<div class="hint" style="width:100%;text-align:right">محسوب على ' + toAr(curT.days) + ' يوم من ' + toAr(daysInCur) + ' · بيتحدّث كل ما تسجّل يوم</div>' +
-        '<div class="hint" style="width:100%;text-align:right">حافز ' + shortName(cur) + ' ' + toAr(curT.bonusCount) + ' × ' + money(rates.bonus) + ' = ' + money(curT.bonusCount * rates.bonus) +
-          ' · بدلات ' + shortName(prevMonthOf(cur)) + ' ' + toAr(prevT.travelDays) + ' × ' + money(rates.travel) + ' = ' + money(prevT.travelDays * rates.travel) +
+        '<div class="hint" style="width:100%;text-align:right">حافز ' + shortName(cur) + ' ' + toAr(curT.bonusCount) + (Math.round(curT.bonusCount * rates.bonus) === Math.round(curT.bonusMoney) ? ' × ' + money(rates.bonus) : '') + ' = ' + money(curT.bonusMoney) +
+          ' · بدلات ' + shortName(prevMonthOf(cur)) + ' ' + toAr(prevT.travelDays) + (Math.round(prevT.travelDays * rates.travel) === Math.round(prevT.travelMoney) ? ' × ' + money(rates.travel) : '') + ' = ' + money(prevT.travelMoney) +
           (curT.extraDays ? (' · إضافي ' + toAr(curT.extraDays) + ' × ' + money(extraDayPay)) : '') +
         '</div></div>';
     }
@@ -1781,16 +1782,34 @@ function tsSiteSplit(v){
   return { code: "", name: s };
 }
 
-function tsBonusAmount(r){
-  if(!r) return 0;
-  if(r.bonusAmt) return Number(r.bonusAmt) || 0;
-  return tsBonusCount(r) * tsRates().bonus;
+/* v156: سعر الحافز/البدل بيتحدد بتاريخ اليوم المسجّل — مش بسعر النهاردة */
+function tsRateAt(kind, day){
+  const key = (kind === "travel") ? "travel" : "bonus";
+  const d = String(day || "").slice(0, 10);
+  let hist = null;
+  try { hist = (typeof state !== "undefined" && state && state.rateHistory) ? state.rateHistory[key] : null; } catch(e){ hist = null; }
+  if (hist && hist.length) {
+    const list = hist.slice().sort((a, b) => String(a.from).localeCompare(String(b.from)));
+    let best = list[0];
+    list.forEach(h => { if (d && String(h.from) <= d) best = h; });
+    const v = Number(best && best.value);
+    if (isFinite(v) && v >= 0) return v;
+  }
+  return tsRates()[key];
 }
 
-function tsTravelAmount(r){
+function tsHasAmt(v){ return !(v === undefined || v === null || v === "" || (typeof v === "number" && !isFinite(v))); }
+
+function tsBonusAmount(r, day){
   if(!r) return 0;
-  if(r.travelAmt) return Number(r.travelAmt) || 0;
-  return tsTravelCount(r) * tsRates().travel;
+  if(tsHasAmt(r.bonusAmt)) return Number(r.bonusAmt) || 0;
+  return tsBonusCount(r) * tsRateAt("bonus", day || r.date);
+}
+
+function tsTravelAmount(r, day){
+  if(!r) return 0;
+  if(tsHasAmt(r.travelAmt)) return Number(r.travelAmt) || 0;
+  return tsTravelCount(r) * tsRateAt("travel", day || r.date);
 }
 
 function tsBonusCount(r){
@@ -2508,16 +2527,34 @@ function tsTotalText(month){
 
 function tsKindLabel(d){ return TS_KINDS[tsKindOf(d)]; }
 
-function tsBonusAmount(r){
-  if(!r) return 0;
-  if(r.bonusAmt) return Number(r.bonusAmt) || 0;
-  return tsBonusCount(r) * tsRates().bonus;
+/* v156: سعر الحافز/البدل بيتحدد بتاريخ اليوم المسجّل — مش بسعر النهاردة */
+function tsRateAt(kind, day){
+  const key = (kind === "travel") ? "travel" : "bonus";
+  const d = String(day || "").slice(0, 10);
+  let hist = null;
+  try { hist = (typeof state !== "undefined" && state && state.rateHistory) ? state.rateHistory[key] : null; } catch(e){ hist = null; }
+  if (hist && hist.length) {
+    const list = hist.slice().sort((a, b) => String(a.from).localeCompare(String(b.from)));
+    let best = list[0];
+    list.forEach(h => { if (d && String(h.from) <= d) best = h; });
+    const v = Number(best && best.value);
+    if (isFinite(v) && v >= 0) return v;
+  }
+  return tsRates()[key];
 }
 
-function tsTravelAmount(r){
+function tsHasAmt(v){ return !(v === undefined || v === null || v === "" || (typeof v === "number" && !isFinite(v))); }
+
+function tsBonusAmount(r, day){
   if(!r) return 0;
-  if(r.travelAmt) return Number(r.travelAmt) || 0;
-  return tsTravelCount(r) * tsRates().travel;
+  if(tsHasAmt(r.bonusAmt)) return Number(r.bonusAmt) || 0;
+  return tsBonusCount(r) * tsRateAt("bonus", day || r.date);
+}
+
+function tsTravelAmount(r, day){
+  if(!r) return 0;
+  if(tsHasAmt(r.travelAmt)) return Number(r.travelAmt) || 0;
+  return tsTravelCount(r) * tsRateAt("travel", day || r.date);
 }
 
 function tsBonusCount(r){
@@ -2671,8 +2708,8 @@ const CU_FORM_ITEMS = [
       push('الموقع', p.site);
       push('المدينة', p.gov);
       push('الكورس', p.course);
-      if (p.bonus === 'yes') push('حافز إنتاج', toAr(p.bonusNum || '') + ' = ' + money(Number(p.bonusNum || 0) * RATES.bonus) + ' جنيه');
-      if (p.travel === 'yes') push('بدل سفر', toAr(p.travelNum || '') + ' = ' + money(Number(p.travelNum || 0) * RATES.travel) + ' جنيه');
+      if (p.bonus === 'yes') push('حافز إنتاج', toAr(p.bonusNum || '') + ' = ' + money(tsBonusAmount(p, r && r.date)) + ' جنيه');
+      if (p.travel === 'yes') push('بدل سفر', toAr(p.travelNum || '') + ' = ' + money(tsTravelAmount(p, r && r.date)) + ' جنيه');
       if (p.extra === 'yes') push('يوم إضافي', toAr(p.extraNum || '') + (p.extraWhy ? ' · ' + p.extraWhy : ''));
       notes = p.notes || '';
     } else if (r.kind === 'custody') {
@@ -2769,12 +2806,14 @@ const CU_FORM_ITEMS = [
       .filter((r) => r.kind === 'timesheet' && String(r.date || '').slice(0, 7) === month)
       .sort((a, b) => String(a.date).localeCompare(String(b.date)));
     days.forEach((r) => { r.payload = payloadOf(r); });
-    let totalH = 0, totalBonus = 0, totalTravel = 0, workDays = 0;
+    let totalH = 0, totalBonus = 0, totalTravel = 0, totalBonusMoney = 0, totalTravelMoney = 0, workDays = 0;
     days.forEach((r) => {
       const p = payloadOf(r);
       if ((p.kind || 'work') === 'work') { workDays++; totalH += tsDayHours(p); }
       if (p.bonus === 'yes') totalBonus += Number(p.bonusNum || 0);
       if (p.travel === 'yes') totalTravel += Number(p.travelNum || 0);
+      totalBonusMoney += tsBonusAmount(p, r.date);
+      totalTravelMoney += tsTravelAmount(p, r.date);
     });
     const rowH = 56;
     const H = 300 + Math.max(days.length, 1) * rowH + 210;
@@ -2869,7 +2908,7 @@ const CU_FORM_ITEMS = [
     ctx.fillStyle = IMG_BLUE;
     ctx.font = '800 28px ' + IMG_FONT;
     ctx.fillText('إجمالي الساعات: ' + toAr(Math.round(totalH * 10) / 10) + ' ساعة  ·  إجمالي الحوافز: ' +
-      money(totalBonus * RATES.bonus) + ' جنيه  ·  إجمالي بدل السفر: ' + money(totalTravel * RATES.travel) + ' جنيه', W - pad, y + 10);
+      money(totalBonusMoney) + ' جنيه  ·  إجمالي بدل السفر: ' + money(totalTravelMoney) + ' جنيه', W - pad, y + 10);
     cvFooter(ctx, W, H);
     return cv;
   }
@@ -3036,7 +3075,7 @@ const CU_FORM_ITEMS = [
     return y + '-' + String(m).padStart(2, '0');
   }
   function monthTotals(month, records) {
-    const out = { bonusCount: 0, travelDays: 0, extraDays: 0, leaveDays: 0, days: 0 };
+    const out = { bonusCount: 0, travelDays: 0, extraDays: 0, leaveDays: 0, days: 0, bonusMoney: 0, travelMoney: 0 };
     /* يوم واحد بيتحسب مرة واحدة — التكرار في نفس التاريخ ما يضاعفش الحافز ولا البدل */
     dedupeDays((records || []).filter((r) => r && r.kind === 'timesheet')).forEach((r) => {
       if (r.kind !== 'timesheet') return;
@@ -3049,6 +3088,8 @@ const CU_FORM_ITEMS = [
       if (p.bonus === 'yes') out.bonusCount += Number(p.bonusNum || 0) || 0;
       if (p.travel === 'yes') out.travelDays += Number(p.travelNum || 0) || 0;
       if (p.extra === 'yes') out.extraDays += Number(p.extraNum || 0) || 0;
+      out.bonusMoney += tsBonusAmount(p, r.date);
+      out.travelMoney += tsTravelAmount(p, r.date);
     });
     return out;
   }
@@ -3066,15 +3107,15 @@ const CU_FORM_ITEMS = [
     const day5 = Math.max(0, base - deduct);
     /* اليوم الإضافي بيتدفع مع الحوافز يوم ٢٠ بقيمة الأساسي ÷ ٣٠ */
     const extraDayPay = base ? Math.round(base / 30) : 0;
-    const day20 = Math.round(a.bonusCount * rates.bonus + b.travelDays * rates.travel + a.extraDays * extraDayPay);
+    const day20 = Math.round(a.bonusMoney + b.travelMoney + a.extraDays * extraDayPay);
     const rows = [];
     rows.push('<div class="kv"><span class="k">المتوقع يوم ٥ (الأساسي)</span><span class="v">' +
       (base ? money(day5) + ' جنيه' : 'حدد راتبك الأساسي من الإعدادات') + '</span></div>');
     rows.push('<div class="kv"><span class="k">المتوقع يوم ٢٠ (حافز إنتاج وبدلات)</span><span class="v">' + money(day20) + ' جنيه</span></div>');
     const bits = [];
     if (base && cur.leaveDays) bits.push('خصم ' + toAr(cur.leaveDays) + ' يوم إجازة من الراتب (' + money(deduct) + ' جنيه)');
-    bits.push('حافز إنتاج ' + tsMonthName(prev) + ': ' + toAr(a.bonusCount) + ' × ' + money(rates.bonus) + ' = ' + money(a.bonusCount * rates.bonus) + ' جنيه');
-    bits.push('بدلات ' + tsMonthName(prevPrev) + ': ' + toAr(b.travelDays) + ' يوم × ' + money(rates.travel) + ' = ' + money(b.travelDays * rates.travel) + ' جنيه');
+    bits.push('حافز إنتاج ' + tsMonthName(prev) + ': ' + toAr(a.bonusCount) + (Math.round(a.bonusCount * rates.bonus) === Math.round(a.bonusMoney) ? ' × ' + money(rates.bonus) : '') + ' = ' + money(a.bonusMoney) + ' جنيه');
+    bits.push('بدلات ' + tsMonthName(prevPrev) + ': ' + toAr(b.travelDays) + ' يوم' + (Math.round(b.travelDays * rates.travel) === Math.round(b.travelMoney) ? ' × ' + money(rates.travel) : '') + ' = ' + money(b.travelMoney) + ' جنيه');
     if (a.extraDays) bits.push('أيام إضافي ' + tsMonthName(prev) + ': ' + toAr(a.extraDays) + (extraDayPay ? (' × ' + money(extraDayPay) + ' = ' + money(a.extraDays * extraDayPay) + ' جنيه') : ' يوم'));
     box.innerHTML = '<h3>المتوقع <span class="hint" style="font-weight:400">(تقديري — مش جزء من الفورمة المطبوعة)</span></h3>' +
       rows.join('') + '<div class="hint" style="margin-top:8px">تفاصيل المتوقع الحالي: ' + bits.join(' · ') + '</div>';
@@ -4565,6 +4606,9 @@ const CU_FORM_ITEMS = [
         d.extra = ($('#nwExtra').value || '') === 'yes' ? 'yes' : '';
         d.extraNum = d.extra ? ($('#nwExtraNum').value || '') : '';
         d.extraWhy = d.extra ? ($('#nwExtraWhy').value || '') : '';
+        /* v156: تجميد مبلغ الحافز/البدل بسعر اليوم المسجّل نفسه — تغيير السعر بعدين مش بيرجع يغيّره */
+        if (d.bonus === 'yes') d.bonusAmt = Math.round((Number(d.bonusNum || 0) || 0) * tsRateAt('bonus', date));
+        if (d.travel === 'yes') d.travelAmt = Math.round((Number(d.travelNum || 0) || 0) * tsRateAt('travel', date));
         const hasAny = d.site || d.notes || d.extra || d.bonus || d.travel;
         if (!hasAny) { msg.textContent = 'اليوم فاضي — مفيش حاجة تتحفظ'; return; }
       } else if (kind === 'course') {
@@ -5503,8 +5547,8 @@ const CU_FORM_ITEMS = [
     const bN = p.bonus === 'yes' ? Number(p.bonusNum || 0) : 0;
     const tN = p.travel === 'yes' ? Number(p.travelNum || 0) : 0;
     const eN = p.extra === 'yes' ? Number(p.extraNum || 0) : 0;
-    if (bN) out += kvRow('حافز إنتاج', toAr(bN) + ' = ' + money(bN * RATES.bonus) + ' جنيه');
-    if (tN) out += kvRow('بدل سفر', toAr(tN) + ' = ' + money(tN * RATES.travel) + ' جنيه');
+    if (bN) out += kvRow('حافز إنتاج', toAr(bN) + ' = ' + money(tsBonusAmount(p, r && r.date)) + ' جنيه');
+    if (tN) out += kvRow('بدل سفر', toAr(tN) + ' = ' + money(tsTravelAmount(p, r && r.date)) + ' جنيه');
     if (eN) out += kvRow('يوم إضافي', (eN > 1 ? toAr(eN) + ' أيام' : 'يوم') + (p.extraWhy ? ' · ' + p.extraWhy : ''));
     out += '</div>';
     if (p.notes) out += '<div class="sheet"><h3>ملاحظات</h3><div class="note">' + esc(p.notes) + '</div></div>';
@@ -7561,6 +7605,7 @@ const CU_FORM_ITEMS = [
       try {
         const d = await api('/api/me', { method: 'PATCH', body: Object.assign({ empno: state.user.empno || '' }, body) });
         if (d && d.user) { state.user.salary = d.user.salary; state.user.bonusRate = d.user.bonusRate; state.user.travelRate = d.user.travelRate; }
+        if (d && d.rateHistory) state.rateHistory = d.rateHistory;
         toast(msg);
         openSettings();
       } catch (e) { toast(e.message || 'مش قادر أحفظ'); }
@@ -7615,7 +7660,10 @@ const CU_FORM_ITEMS = [
       if (b === null) return;
       const tr = prompt('سعر يوم البدل (جنيه لليوم خارج القاهرة):', String(Number(state.user.travelRate == null ? 150 : state.user.travelRate)));
       if (tr === null) return;
-      saveSelf({ bonusRate: b, travelRate: tr }, 'اتحفظت الأسعار');
+      const fromRaw = prompt('السعر الجديد يسري من تاريخ (سنة-شهر-يوم) — الأيام اللي قبله بتفضل بسعرها القديم:', todayISO());
+      if (fromRaw === null) return;
+      const from = /^\d{4}-\d{2}-\d{2}$/.test(String(fromRaw || '').trim()) ? String(fromRaw).trim() : todayISO();
+      saveSelf({ bonusRate: b, travelRate: tr, rateFrom: from }, 'اتحفظت الأسعار — سارية من ' + from);
     };
     const empBtn = $('#stEmpBtn');
     if (empBtn) empBtn.onclick = () => askEmpno(true);
@@ -7691,6 +7739,7 @@ const CU_FORM_ITEMS = [
         state.user = d.user;
         state.grants = d.grants || [];
         state.byKind = d.byKind || {};
+        if (d.rateHistory) state.rateHistory = d.rateHistory;
         /* v142: لو لسه على الباسورد الافتراضي، الشاشة الإجبارية الأول */
         if (state.user && state.user.mustChangePassword) { try { await forcePasswordChange(); } catch (e) { /* تجاهل */ } }
         restoreRoute();
