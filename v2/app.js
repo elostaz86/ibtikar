@@ -1,8 +1,45 @@
 /* ابتكار — واجهة السيرفر */
+/* ===== v157: سعر الحافز/البدل بتاريخ سريان + تجميد مبلغ اليوم المسجّل ===== */
+window.__rateHist = window.__rateHist || null;
+function tsHasAmt(v){ return !(v === undefined || v === null || v === "" || (typeof v === "number" && !isFinite(v))); }
+function tsRateAt(kind, day){
+  const key = (kind === "travel") ? "travel" : "bonus";
+  const d = String(day || "").slice(0, 10);
+  let hist = null;
+  try { hist = window.__rateHist ? window.__rateHist[key] : null; } catch (e) { hist = null; }
+  if (hist && hist.length) {
+    const list = hist.slice().sort((a, b) => String(a.from).localeCompare(String(b.from)));
+    let best = list[0];
+    list.forEach((h) => { if (d && String(h.from) <= d) best = h; });
+    const v = Number(best && best.value);
+    if (isFinite(v) && v >= 0) return v;
+  }
+  try { return Number(window.__tsRates ? window.__tsRates()[key] : (key === "travel" ? 150 : 70)) || 0; } catch (e) { return key === "travel" ? 150 : 70; }
+}
+function tsBonusCount(r){
+  if (!r) return 0;
+  if (r.bonus === "yes") return Number(r.bonusNum || 0) || 0;
+  const v = Number(r.bonus || 0);
+  return isFinite(v) ? v : 0;
+}
+function tsTravelCount(r){
+  if (!r) return 0;
+  return r.travel === "yes" ? (Number(r.travelNum || 0) || 0) : 0;
+}
+function tsBonusAmount(r, day){
+  if (!r) return 0;
+  if (tsHasAmt(r.bonusAmt)) return Number(r.bonusAmt) || 0;
+  return tsBonusCount(r) * tsRateAt("bonus", day || r.date);
+}
+function tsTravelAmount(r, day){
+  if (!r) return 0;
+  if (tsHasAmt(r.travelAmt)) return Number(r.travelAmt) || 0;
+  return tsTravelCount(r) * tsRateAt("travel", day || r.date);
+}
 (function () {
   'use strict';
 
-  const APP_VERSION = '156';
+  const APP_VERSION = '155';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -632,7 +669,7 @@
       state.user = d.user;
       state.grants = d.grants || [];
       state.byKind = d.byKind || {};
-      if (d.rateHistory) state.rateHistory = d.rateHistory;
+      if (d.rateHistory) { state.rateHistory = d.rateHistory; window.__rateHist = d.rateHistory; }
     } catch (e) { /* مش مشكلة */ }
   }
 
@@ -1782,35 +1819,7 @@ function tsSiteSplit(v){
   return { code: "", name: s };
 }
 
-/* v156: سعر الحافز/البدل بيتحدد بتاريخ اليوم المسجّل — مش بسعر النهاردة */
-function tsRateAt(kind, day){
-  const key = (kind === "travel") ? "travel" : "bonus";
-  const d = String(day || "").slice(0, 10);
-  let hist = null;
-  try { hist = (typeof state !== "undefined" && state && state.rateHistory) ? state.rateHistory[key] : null; } catch(e){ hist = null; }
-  if (hist && hist.length) {
-    const list = hist.slice().sort((a, b) => String(a.from).localeCompare(String(b.from)));
-    let best = list[0];
-    list.forEach(h => { if (d && String(h.from) <= d) best = h; });
-    const v = Number(best && best.value);
-    if (isFinite(v) && v >= 0) return v;
-  }
-  return tsRates()[key];
-}
-
-function tsHasAmt(v){ return !(v === undefined || v === null || v === "" || (typeof v === "number" && !isFinite(v))); }
-
-function tsBonusAmount(r, day){
-  if(!r) return 0;
-  if(tsHasAmt(r.bonusAmt)) return Number(r.bonusAmt) || 0;
-  return tsBonusCount(r) * tsRateAt("bonus", day || r.date);
-}
-
-function tsTravelAmount(r, day){
-  if(!r) return 0;
-  if(tsHasAmt(r.travelAmt)) return Number(r.travelAmt) || 0;
-  return tsTravelCount(r) * tsRateAt("travel", day || r.date);
-}
+/* v157: الدوال دي معرّفة في أول الملف (نطاق عام) عشان كل الشاشات تشوفها */
 
 function tsBonusCount(r){
   if(!r) return 0;
@@ -2527,35 +2536,7 @@ function tsTotalText(month){
 
 function tsKindLabel(d){ return TS_KINDS[tsKindOf(d)]; }
 
-/* v156: سعر الحافز/البدل بيتحدد بتاريخ اليوم المسجّل — مش بسعر النهاردة */
-function tsRateAt(kind, day){
-  const key = (kind === "travel") ? "travel" : "bonus";
-  const d = String(day || "").slice(0, 10);
-  let hist = null;
-  try { hist = (typeof state !== "undefined" && state && state.rateHistory) ? state.rateHistory[key] : null; } catch(e){ hist = null; }
-  if (hist && hist.length) {
-    const list = hist.slice().sort((a, b) => String(a.from).localeCompare(String(b.from)));
-    let best = list[0];
-    list.forEach(h => { if (d && String(h.from) <= d) best = h; });
-    const v = Number(best && best.value);
-    if (isFinite(v) && v >= 0) return v;
-  }
-  return tsRates()[key];
-}
-
-function tsHasAmt(v){ return !(v === undefined || v === null || v === "" || (typeof v === "number" && !isFinite(v))); }
-
-function tsBonusAmount(r, day){
-  if(!r) return 0;
-  if(tsHasAmt(r.bonusAmt)) return Number(r.bonusAmt) || 0;
-  return tsBonusCount(r) * tsRateAt("bonus", day || r.date);
-}
-
-function tsTravelAmount(r, day){
-  if(!r) return 0;
-  if(tsHasAmt(r.travelAmt)) return Number(r.travelAmt) || 0;
-  return tsTravelCount(r) * tsRateAt("travel", day || r.date);
-}
+/* v157: الدوال دي معرّفة في أول الملف (نطاق عام) عشان كل الشاشات تشوفها */
 
 function tsBonusCount(r){
   if(!r) return 0;
@@ -7605,7 +7586,7 @@ const CU_FORM_ITEMS = [
       try {
         const d = await api('/api/me', { method: 'PATCH', body: Object.assign({ empno: state.user.empno || '' }, body) });
         if (d && d.user) { state.user.salary = d.user.salary; state.user.bonusRate = d.user.bonusRate; state.user.travelRate = d.user.travelRate; }
-        if (d && d.rateHistory) state.rateHistory = d.rateHistory;
+        if (d && d.rateHistory) { state.rateHistory = d.rateHistory; window.__rateHist = d.rateHistory; }
         toast(msg);
         openSettings();
       } catch (e) { toast(e.message || 'مش قادر أحفظ'); }
@@ -7739,7 +7720,7 @@ const CU_FORM_ITEMS = [
         state.user = d.user;
         state.grants = d.grants || [];
         state.byKind = d.byKind || {};
-        if (d.rateHistory) state.rateHistory = d.rateHistory;
+        if (d.rateHistory) { state.rateHistory = d.rateHistory; window.__rateHist = d.rateHistory; }
         /* v142: لو لسه على الباسورد الافتراضي، الشاشة الإجبارية الأول */
         if (state.user && state.user.mustChangePassword) { try { await forcePasswordChange(); } catch (e) { /* تجاهل */ } }
         restoreRoute();
