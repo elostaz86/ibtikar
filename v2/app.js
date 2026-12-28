@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '153';
+  const APP_VERSION = '154';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -7605,8 +7605,8 @@ const CU_FORM_ITEMS = [
       } catch (e) { toast(e.message || 'مش قادر أحفظ'); }
     };
     const ratesBtn = $('#stRatesBtn');
-    /* سعر البدل والحافز: مسؤول النظام والمديرين بس */
-    const canRates = !!(state.user && (state.user.role === 'admin' || state.user.role === 'manager'));
+    /* سعر البدل والحافز: مسؤول النظام بس */
+    const canRates = !!(state.user && state.user.role === 'admin');
     if (ratesBtn) ratesBtn.classList.toggle('hidden', !canRates);
     if (ratesBtn) ratesBtn.onclick = () => {
       const b = prompt('سعر حافز الإنتاج (جنيه لكل موقع):', String(Number(state.user.bonusRate == null ? 70 : state.user.bonusRate)));
