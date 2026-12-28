@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '154';
+  const APP_VERSION = '155';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -732,6 +732,8 @@
     try { setTimeout(() => { notifRefresh().then(() => { try { notifPaintSetting(); } catch (e) {} }); }, 80); } catch (e) { /* تجاهل */ }
     try { setTimeout(() => { locPaint(); }, 60); } catch (e) { /* تجاهل */ }
     if (!state.user) return;
+    /* سعر الحافز والبدل: لمسؤول النظام بس — بتتحسب هنا كل مرة تفتح الإعدادات */
+    try { const _rb = $('#stRatesBtn'); if (_rb) _rb.classList.toggle('hidden', !(state.user && state.user.role === 'admin')); } catch (e) { /* تجاهل */ }
     setRoute('settings');
     try { paintPasskeySetting().catch(() => {}); } catch (e) { /* تجاهل */ }
     $('#stWho').textContent = state.user.username;
