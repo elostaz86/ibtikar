@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '151';
+  const APP_VERSION = '152';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -52,7 +52,7 @@
     permsData: null,
   };
 
-  const ROLE_LABEL = { admin: 'مسؤول النظام', manager: 'مدير', coordinator: 'كوردينيتور', tech: 'فني' };
+  const ROLE_LABEL = { admin: 'مسؤول النظام', manager: 'مدير', coordinator: 'كوردينيتور', tech: 'فني', driver: 'سائق' };
   const KIND_LABEL = {
     survey: 'السيرفيهات',
     timesheet: 'التايم شيت',
@@ -848,6 +848,11 @@
   }
 
   function visibleKinds() {
+    /* v152: السائق — مفيش أقسام مفتوحة افتراضيًا، والمسؤول هو اللي بيفتح له اللي محتاجه.
+       وأي قسم يتفتح له بيتعرض بسجلاته هو: السائق مالوش تاب «الآخرون» خالص. */
+    if (state.user && state.user.role === 'driver') {
+      return (state.grants || []).filter((k) => KIND_LABEL[k] && k !== 'distribution');
+    }
     if (state.user && state.user.role !== 'admin') {
       /* خطة التوزيع مقفولة على مسؤول النظام بس لحد ما تخلص التجربة */
       const selfKinds = ['survey', 'timesheet', 'custody', 'handover'];
@@ -901,6 +906,7 @@
   }
 
   function isTech() { return state.user && state.user.role === 'tech'; }
+  function isDriver() { return state.user && state.user.role === 'driver'; }
 
   async function goHome() {
     if (!state.user) return;
@@ -1066,7 +1072,7 @@
           (isBossRole() ? '<button class="btn btn-ghost btn-wide" id="hubAdmin">الإدارة</button>' : '') +
           '<button class="btn btn-ghost btn-wide hidden" id="hubInstall">تثبيت التطبيق على الموبايل</button>' +
         '</div>' +
-        (role === 'coordinator' && !mine.length
+        ((role === 'coordinator' || role === 'driver') && !mine.length
           ? '<p class="hint" style="text-align:center;margin-top:16px">مفيش أقسام مفتوحة لحسابك لسه — كلم مسؤول النظام.</p>'
           : '') +
         '<div class="home-foot" id="homeVer">IBTIKAR for Telecommunication Services · v' + esc(APP_VERSION) + '</div>' +
@@ -1223,7 +1229,7 @@
               '<button class="btn btn-sm btn-soft" id="cuReqMine" style="flex:1">طلباتي</button>' +
               '<button class="btn btn-sm btn-soft" id="cuReqTodo" style="flex:1">المطلوب مني</button>' +
             '</div>' +
-            (isTech() ? '' : '<div class="row" style="gap:8px;margin-bottom:8px">' +
+            ((isTech() || isDriver()) ? '' : '<div class="row" style="gap:8px;margin-bottom:8px">' +
               '<button class="btn btn-sm btn-soft" id="cuRemind" style="flex:1">تذكير بتسوية العهدة</button>' +
             '</div>') +
             '<div class="row" style="gap:8px;margin-bottom:8px">' +
@@ -3154,6 +3160,8 @@ const CU_FORM_ITEMS = [
     /* خطة التوزيع للمسؤول بس دلوقتي */
     /* v146: التسليم بقى مفتوح زي باقي الأنواع */
     if (state.user && state.user.role === 'admin') return ['survey', 'timesheet', 'custody', 'distribution', 'handover'];
+    /* v152: السائق بيسجل بس في الأقسام اللي المسؤول فتحها له، وباسمه هو */
+    if (state.user && state.user.role === 'driver') return (state.grants || []).filter((k) => KIND_LABEL[k] && k !== 'distribution');
     /* كوردينيتور ممنوح له إدارة خطة التوزيع */
     if (r === 'coordinator' && (state.grants || []).includes('distribution')) return ['survey', 'timesheet', 'custody', 'distribution', 'handover'];
     if (isBossRole()) return ['survey', 'timesheet', 'custody', 'handover'];
@@ -4341,7 +4349,7 @@ const CU_FORM_ITEMS = [
   function techOptions() {
     const list = (Array.isArray(state.techList) ? state.techList : []).slice();
     const self = state.user ? { id: state.user.id, name: state.user.name, username: state.user.username, empno: state.user.empno, role: state.user.role } : null;
-    if (self && self.role !== 'tech' && !list.some((u) => u.id === self.id)) list.unshift(self);
+    if (self && self.role !== 'tech' && self.role !== 'driver' && !list.some((u) => u.id === self.id)) list.unshift(self);
     return list;
   }
   function syncTechHint() {
@@ -5898,7 +5906,7 @@ const CU_FORM_ITEMS = [
         '<label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:6px"><input type="checkbox" id="euKeep" style="width:auto;min-height:auto"> الباسورد يفضل زي ما هو (مش مجبور يغيّره)</label></div>' +
       '<div class="field"><label>رقم واتساب (بصيغة دولية)</label><input id="euPhone" inputmode="tel" placeholder="2010xxxxxxxx" value="' + esc(u.phone || '') + '"></div>' +
       '<div class="field"><label>الصلاحية</label><select id="euRole">' +
-        ['tech', 'coordinator', 'manager'].map((r) => '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + esc(ROLE_LABEL[r] || r) + '</option>').join('') +
+        ['tech', 'driver', 'coordinator', 'manager'].map((r) => '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + esc(ROLE_LABEL[r] || r) + '</option>').join('') +
       '</select></div>' +
       '<button class="btn btn-primary" id="euSave" type="button">حفظ التعديل</button>' +
       '<div style="height:8px"></div>' +
@@ -6044,7 +6052,7 @@ const CU_FORM_ITEMS = [
       '<p class="hint" style="margin:0">كل حساب جديد بيبدأ بباسورد افتراضي <b>00000000</b>، وأول دخول لازم يغيّره. ابعتله البيانات من زرار «مشاركة».</p></div>' +
       '<div class="field"><label>رقم واتساب (اختياري — بصيغة دولية)</label><input id="nuPhone" inputmode="tel" placeholder="2010xxxxxxxx"></div>' +
       '<div class="field"><label>الصلاحية</label><select id="nuRole">' +
-      '<option value="coordinator">كوردينيتور</option><option value="tech">فني</option>' +
+      '<option value="coordinator">كوردينيتور</option><option value="tech">فني</option><option value="driver">سائق</option>' +
       (state.user && state.user.role === 'admin' ? '<option value="manager">مدير</option>' : '') +
       '</select></div>' +
       '<button class="btn btn-primary" id="nuSave">إنشاء الحساب</button><div class="msg" id="nuMsg"></div></div></div>' +
@@ -6136,25 +6144,28 @@ const CU_FORM_ITEMS = [
     let users = [];
     try {
       const d = await api('/api/users');
-      users = (d.users || []).filter((u) => u.role === 'coordinator');
+      /* v152: الصلاحيات بقت للكوردينيتور والسائق — السائق بيتفتح له الأقسام اللي محتاجها وبسجلاته هو */
+      users = (d.users || []).filter((u) => u.role === 'coordinator' || u.role === 'driver');
     } catch (e) {
       box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>';
       return;
     }
     if (!users.length) {
-      box.innerHTML = '<div class="empty">الصلاحيات بتتحدد للكوردينيتور بس.<br>اعمل حساب كوردينيتور الأول من تبويب المستخدمين.<br>(الفني بيشوف سجلاته هو بس، والمسؤول بيشوف الكل.)</div>';
+      box.innerHTML = '<div class="empty">الصلاحيات بتتحدد للكوردينيتور والسائق.<br>اعمل حساب من تبويب المستخدمين الأول.<br>(الفني والسائق بيشوفوا سجلاتهم هما بس، والمسؤول بيشوف الكل.)</div>';
       return;
     }
     if (!state.permsUser || !users.some((u) => u.id === state.permsUser)) state.permsUser = users[0].id;
+    state.permsUsers = users;
     box.innerHTML = '<div class="sec"><h2>صلاحيات مين؟</h2><div class="sheet">' +
       '<div class="field"><select id="pmUser">' + users.map((u) =>
         '<option value="' + esc(u.id) + '"' + (u.id === state.permsUser ? ' selected' : '') + '>' + esc(u.name + ' — ' + u.username) + '</option>').join('') +
       '</select></div>' +
-      '<p class="hint">علّم على الأقسام اللي يشوفها. لو القسم مش متعلّم، مش هيشوف منه أي حاجة خالص.<br>كل كوردينيتور بيقدر كمان يسجل لنفسه سيرفي أو تسوية عهدة، وبيشوف اللي سجله هو دايماً.</p>' +
+      '<p class="hint">علّم على الأقسام اللي يشوفها. لو القسم مش متعلّم، مش هيشوف منه أي حاجة خالص.<br>كل كوردينيتور بيقدر كمان يسجل لنفسه سيرفي أو تسوية عهدة، وبيشوف اللي سجله هو دايماً.<br>السائق: الأقسام اللي بتتعلّم له بتفتح له التسجيل لنفسه بس — مبيشوفش سجلات حد تاني.</p>' +
       '<div id="pmKinds" style="margin-top:10px">بيحمّل…</div>' +
       '<div style="height:14px"></div><button class="btn btn-primary" id="pmSave">حفظ الصلاحيات</button><div class="msg" id="pmMsg"></div>' +
       '</div></div>';
     $('#pmUser').onchange = (e) => { state.permsUser = e.target.value; loadGrants(); };
+    state.permsUsers = users;
     loadGrants();
   }
 
@@ -6171,11 +6182,14 @@ const CU_FORM_ITEMS = [
     }
     const on = {};
     (d.grants || []).forEach((g) => { on[g.kind] = true; });
-    holder.innerHTML = Object.keys(KIND_LABEL).map((k) => (
+    /* v152: السائق مالوش خطة توزيع — وواجهته بتقول «بتاعه هو» مش «عند كل الناس» */
+    const pu = (Array.isArray(state.permsUsers) ? state.permsUsers : []).filter((u) => u.id === state.permsUser)[0];
+    const drv = !!(pu && pu.role === 'driver');
+    holder.innerHTML = Object.keys(KIND_LABEL).filter((k) => !drv || k !== 'distribution').map((k) => (
       '<label class="check" style="cursor:pointer">' +
       '<input type="checkbox" data-kind="' + k + '"' + (on[k] ? ' checked' : '') + '>' +
       '<div style="flex:1"><b style="font-size:14.5px">' + esc(KIND_LABEL[k]) + '</b>' +
-      '<div class="hint" style="font-size:12px">يشوف ' + esc(KIND_LABEL[k]) + ' عند كل الناس</div></div></label>'
+      '<div class="hint" style="font-size:12px">' + (drv ? ('يسجل ويشوف ' + esc(KIND_LABEL[k]) + ' بتاعه هو بس') : ('يشوف ' + esc(KIND_LABEL[k]) + ' عند كل الناس')) + '</div></div></label>'
     )).join('');
     $('#pmSave').onclick = async () => {
       const kinds = $$('#pmKinds input[data-kind]').filter((c) => c.checked).map((c) => c.getAttribute('data-kind'));
