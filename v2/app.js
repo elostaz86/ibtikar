@@ -39,7 +39,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '155';
+  const APP_VERSION = '158';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -3090,16 +3090,16 @@ const CU_FORM_ITEMS = [
     const extraDayPay = base ? Math.round(base / 30) : 0;
     const day20 = Math.round(a.bonusMoney + b.travelMoney + a.extraDays * extraDayPay);
     const rows = [];
-    rows.push('<div class="kv"><span class="k">المتوقع يوم ٥ (الأساسي)</span><span class="v">' +
+    rows.push('<div class="kv"><span class="k">يوم ٥ (الأساسي)</span><span class="v">' +
       (base ? money(day5) + ' جنيه' : 'حدد راتبك الأساسي من الإعدادات') + '</span></div>');
-    rows.push('<div class="kv"><span class="k">المتوقع يوم ٢٠ (حافز إنتاج وبدلات)</span><span class="v">' + money(day20) + ' جنيه</span></div>');
+    rows.push('<div class="kv"><span class="k">يوم ٢٠ (حافز إنتاج وبدلات)</span><span class="v">' + money(day20) + ' جنيه</span></div>');
     const bits = [];
     if (base && cur.leaveDays) bits.push('خصم ' + toAr(cur.leaveDays) + ' يوم إجازة من الراتب (' + money(deduct) + ' جنيه)');
     bits.push('حافز إنتاج ' + tsMonthName(prev) + ': ' + toAr(a.bonusCount) + (Math.round(a.bonusCount * rates.bonus) === Math.round(a.bonusMoney) ? ' × ' + money(rates.bonus) : '') + ' = ' + money(a.bonusMoney) + ' جنيه');
     bits.push('بدلات ' + tsMonthName(prevPrev) + ': ' + toAr(b.travelDays) + ' يوم' + (Math.round(b.travelDays * rates.travel) === Math.round(b.travelMoney) ? ' × ' + money(rates.travel) : '') + ' = ' + money(b.travelMoney) + ' جنيه');
     if (a.extraDays) bits.push('أيام إضافي ' + tsMonthName(prev) + ': ' + toAr(a.extraDays) + (extraDayPay ? (' × ' + money(extraDayPay) + ' = ' + money(a.extraDays * extraDayPay) + ' جنيه') : ' يوم'));
-    box.innerHTML = '<h3>المتوقع <span class="hint" style="font-weight:400">(تقديري — مش جزء من الفورمة المطبوعة)</span></h3>' +
-      rows.join('') + '<div class="hint" style="margin-top:8px">تفاصيل المتوقع الحالي: ' + bits.join(' · ') + '</div>';
+    box.innerHTML = '<h3>الدفعة اللي جاية يوم ٢٠ <span class="hint" style="font-weight:400">(تقديري — مش جزء من الفورمة المطبوعة)</span></h3>' +
+      rows.join('') + '<div class="hint" style="margin-top:8px">تفاصيل الدفعة: ' + bits.join(' · ') + '</div>';
   }
 
   async function openMonthView(month) {
@@ -3120,7 +3120,7 @@ const CU_FORM_ITEMS = [
         '<b style="flex:1;text-align:center;font-size:16px;color:var(--blue-d)">تايم شيت ' + esc(tsMonthName(month)) + '</b>' +
       '</div>' +
       '<div class="sheet" style="padding:8px"><div id="moImg" class="hint" style="text-align:center;padding:20px">بيجهّز صورة الشيت…</div></div>' +
-      '<div class="sheet" id="moExpected" style="text-align:right"><h3>المتوقع</h3><div class="hint">بيتحسب…</div></div>' +
+      '<div class="sheet" id="moExpected" style="text-align:right"><h3>الدفعة اللي جاية يوم ٢٠</h3><div class="hint">بيتحسب…</div></div>' +
       '<div class="row" style="gap:8px;margin:0 0 12px">' +
         '<button class="btn btn-primary" id="moShare" style="flex:1">شير الشهر</button>' +
         '<button class="btn btn-soft" id="moExport" style="flex:1">تصدير</button>' +
