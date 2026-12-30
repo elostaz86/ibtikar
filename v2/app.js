@@ -39,7 +39,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '165';
+  const APP_VERSION = '166';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -7344,6 +7344,7 @@ const CU_FORM_ITEMS = [
       return y + '-' + String(m).padStart(2, '0');
     })());
     out.travelPayMonthName = tsMonthName(out.travelPayMonth);
+    out.openTag = (String(month || '') === String(todayISO()).slice(0, 7)) ? ' (الشهر لسه مفتوح)' : '';
     out.dayRate = base ? Math.round(base / 30) : 0;
     out.extraMoney = Math.round((Number(out.extraDays) || 0) * (Number(out.dayRate) || 0));
     out.expected5 = base ? Math.max(0, base - Math.round(out.leaveDays * base / 30)) : 0;
@@ -7367,14 +7368,17 @@ const CU_FORM_ITEMS = [
       ['بدل السفر', money(d.travelDays) + (Math.round((Number(d.travelDays) || 0) * (Number(d.rates.travel) || 0)) === Math.round(Number(d.travelMoney) || 0) ? ' × ' + money(Number(d.rates.travel) || 0) : '') + ' = ' + money(Number(d.travelMoney) || 0) + ' جنيه'],
       ['أيام إضافي', money(d.extraDays) + (d.dayRate ? ' × ' + money(d.dayRate) + ' = ' + money(d.extraMoney) : '') + ' جنيه'],
       ['الراتب الأساسي', d.base ? money(d.base) + ' جنيه' : 'حدد راتبك'],
-      ['المتوقع يوم ٥', d.expected5 ? money(d.expected5) + ' جنيه' : 'حدد راتبك الأساسي'],
-      ['المتوقع يوم ٢٠ ' + (d.payMonthName || ''), money(d.expected20) + ' جنيه (حوافز + إضافي)'],
-      ['بدل ' + tsMonthName(d.month).split(' ')[0] + ' — المتوقع ٢٠ ' + (d.travelPayMonthName || ''), money(Number(d.travelMoney) || 0) + ' جنيه'],
+      ['§الدفعات المتوقعة', ''],
+      ['يوم ٥ ' + (d.payMonthName || '') + ' — الراتب' + d.openTag, d.expected5 ? money(d.expected5) + ' جنيه' : 'حدد راتبك الأساسي'],
+      ['يوم ٢٠ ' + (d.payMonthName || '') + ' — حوافز ' + money(Number(d.bonusMoney) || 0) + ' + إضافي ' + money(Number(d.extraMoney) || 0) + d.openTag, money(d.expected20) + ' جنيه'],
+      ['يوم ٢٠ ' + (d.travelPayMonthName || '') + ' — بدل ' + tsMonthName(d.month).split(' ')[0] + d.openTag, money(Number(d.travelMoney) || 0) + ' جنيه'],
       ['الإجمالي', money(d.total) + ' جنيه'],
     ];
   }
   function summaryHTML(d) {
-    const rows = summaryRows(d).map((r) => '<div class="kv"><span class="k">' + esc(r[0]) + '</span><span class="v">' + esc(r[1]) + '</span></div>').join('');
+    const rows = summaryRows(d).map((r) => (String(r[0]).charAt(0) === '§')
+      ? '<div class="kv" style="border-bottom:0;padding:14px 0 4px"><span class="k" style="font-weight:800;color:#123c78;font-size:14.5px;max-width:100%">' + esc(String(r[0]).slice(1)) + '</span><span class="v"></span></div>'
+      : '<div class="kv"><span class="k">' + esc(r[0]) + '</span><span class="v">' + esc(r[1]) + '</span></div>').join('');
     return '<div class="sheet" style="text-align:right"><h3>ملخص ' + esc(tsMonthName(d.month)) + '</h3>' + rows +
       '<div class="hint" style="margin-top:8px">تقديري — بيتحسب من السجلات المسجلة على السيرفر.</div></div>';
   }
@@ -7412,6 +7416,16 @@ const CU_FORM_ITEMS = [
       return px;
     };
     rows.forEach((r, i) => {
+      if (String(r[0]).charAt(0) === '§') {
+        g.fillStyle = '#123c78';
+        g.textAlign = 'right';
+        fitFont(String(r[0]).slice(1), '800', W - pad * 2 - 20, 30, 18);
+        g.fillText(String(r[0]).slice(1), W - pad - 14, y);
+        g.strokeStyle = '#cfd8e6'; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(pad, y + lineH / 2 - 6); g.lineTo(W - pad, y + lineH / 2 - 6); g.stroke();
+        y += lineH;
+        return;
+      }
       if (i % 2 === 0) { g.fillStyle = '#f6f9fd'; g.fillRect(pad, y - lineH / 2, W - pad * 2, lineH); }
       const labelW = Math.min(430, (W - pad * 2) * 0.42);
       const valueW = (W - pad * 2) - labelW - 28;
