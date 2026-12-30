@@ -26,6 +26,25 @@ function tsTravelCount(r){
   if (!r) return 0;
   return r.travel === "yes" ? (Number(r.travelNum || 0) || 0) : 0;
 }
+/* v172: مرتب صاحب الحساب بتاريخ معيّن */
+function salaryAt(day){
+  const d = String(day || "").slice(0, 10);
+  let hist = null;
+  try { hist = window.__salaryHist || null; } catch (e) { hist = null; }
+  if (hist && hist.length) {
+    const list = hist.slice().sort((a, b) => String(a.from).localeCompare(String(b.from)));
+    let best = null;
+    list.forEach((h) => { if (!d || String(h.from) <= d) best = h; });
+    const pick = best || list[0];
+    const v = Number(pick && pick.value);
+    if (isFinite(v) && v >= 0) return v;
+  }
+  try { return Number((window.__me && window.__me.salary) || 0) || 0; } catch (e) { return 0; }
+}
+function firstOfMonthISO(){
+  const t = todayISO();
+  return String(t).slice(0, 8) + "01";
+}
 function tsBonusAmount(r, day){
   if (!r) return 0;
   if (tsHasAmt(r.bonusAmt)) return Number(r.bonusAmt) || 0;
@@ -39,7 +58,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '171';
+  const APP_VERSION = '172';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -676,6 +695,8 @@ function tsTravelAmount(r, day){
       state.grants = d.grants || [];
       state.byKind = d.byKind || {};
       if (d.rateHistory) { state.rateHistory = d.rateHistory; window.__rateHist = d.rateHistory; }
+      if (d.salaryHistory) { state.salaryHistory = d.salaryHistory; window.__salaryHist = d.salaryHistory; }
+      window.__me = d.user || null;
     } catch (e) { /* مش مشكلة */ }
   }
 
@@ -723,6 +744,43 @@ function tsTravelAmount(r, day){
     });
   }
 
+  function askEffective(opts) {
+    return new Promise((resolve) => {
+      const el = document.createElement('div');
+      el.className = 'picker';
+      el.style.zIndex = '9997';
+      el.innerHTML = '<div class="picker-box" style="border-radius:18px;max-width:520px;margin:0 auto">' +
+        '<h3>' + esc(opts.title) + '</h3>' +
+        (opts.hint ? '<p class="hint" style="margin:0 4px 12px;font-size:13.5px">' + esc(opts.hint) + '</p>' : '') +
+        (opts.fields || []).map((f) => '<div class="field"><label>' + esc(f.label) + '</label>' +
+          '<input data-k="' + esc(f.key) + '" inputmode="decimal" value="' + esc(String(f.value == null ? '' : f.value)) + '" placeholder="' + esc(f.placeholder || '') + '"></div>').join('') +
+        '<div class="field"><label>' + esc(opts.dateLabel || 'يسري من تاريخ') + '</label>' +
+          '<input type="date" id="effDate" value="' + esc(opts.dateDef || todayISO()) + '" style="' + inpStyle + '"></div>' +
+        '<button class="btn btn-primary btn-wide" id="effOk" type="button">' + esc(opts.okText || 'حفظ') + '</button>' +
+        '<button class="btn btn-soft btn-wide" id="effCancel" type="button" style="margin-top:8px">إلغاء</button>' +
+        '<div class="msg" id="effMsg"></div></div>';
+      document.body.appendChild(el);
+      const msg = el.querySelector('#effMsg');
+      const close = (v) => { try { el.remove(); } catch (e) { } resolve(v); };
+      el.querySelector('#effCancel').onclick = () => close(null);
+      el.querySelector('#effOk').onclick = () => {
+        msg.textContent = '';
+        const vals = {};
+        let bad = '';
+        (opts.fields || []).forEach((f) => {
+          const inp = el.querySelector('[data-k="' + f.key + '"]');
+          const n = Number(String((inp && inp.value) || '').replace(/[^0-9.\-]/g, ''));
+          if (!isFinite(n) || n <= 0) bad = f.label;
+          vals[f.key] = n;
+        });
+        if (bad) { msg.textContent = 'اكتب ' + bad + ' بالأرقام'; return; }
+        const dv = String((el.querySelector('#effDate') || {}).value || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dv)) { msg.textContent = 'اختار تاريخ سريان صحيح'; return; }
+        close({ values: vals, date: dv });
+      };
+    });
+  }
+
   function needSalary() {
     return !!(state.user && !(Number(state.user.salary) > 0));
   }
@@ -738,6 +796,7 @@ function tsTravelAmount(r, day){
         '<p class="hint" style="margin:0 4px 14px;font-size:14px">لازم تسجّل رقمك الوظيفي ومرتبك الشهري قبل ما تكمّل — قيمة اليوم الإضافي بتتحسب من المرتب (÷ ٢٦).</p>' +
         '<div class="field"><label for="sfEmp">الرقم الوظيفي</label><input id="sfEmp" inputmode="numeric" placeholder="مثال: 93" value="' + esc((state.user && state.user.empno) || '') + '"></div>' +
         '<div class="field"><label for="sfSal">المرتب الشهري (جنيه)</label><input id="sfSal" inputmode="decimal" placeholder="مثال: 7500"></div>' +
+        '<div class="field"><label for="sfFrom">المرتب يسري من تاريخ</label><input id="sfFrom" type="date" value="' + esc(firstOfMonthISO()) + '" style="' + inpStyle + '"></div>' +
         '<button class="btn btn-primary" id="sfGo" type="button">حفظ ومتابعة</button>' +
         '<div class="msg" id="sfMsg"></div></div>';
       document.body.appendChild(el);
@@ -749,13 +808,16 @@ function tsTravelAmount(r, day){
         msg.textContent = '';
         const emp = String(eI.value || '').trim();
         const sal = Number(String(sI.value || '').replace(/[^0-9.]/g, ''));
+        const sFrom = String((el.querySelector('#sfFrom') || {}).value || '').trim();
         if (!emp) { msg.textContent = 'اكتب الرقم الوظيفي'; return; }
         if (!isFinite(sal) || sal <= 0) { msg.textContent = 'اكتب المرتب الشهري بالأرقام'; return; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(sFrom)) { msg.textContent = 'اختار تاريخ سريان المرتب'; return; }
         btn.disabled = true;
         btn.textContent = 'بيحفظ…';
         try {
-          const d = await api('/api/me', { method: 'PATCH', body: { empno: emp, salary: sal } });
+          const d = await api('/api/me', { method: 'PATCH', body: { empno: emp, salary: sal, salaryFrom: sFrom } });
           if (d && d.user) { state.user.salary = d.user.salary; state.user.empno = d.user.empno; }
+          if (d && d.salaryHistory) { state.salaryHistory = d.salaryHistory; window.__salaryHist = d.salaryHistory; }
           try { el.remove(); } catch (e) { /* تجاهل */ }
           toast('اتحفظ المرتب');
           resolve();
@@ -1682,7 +1744,7 @@ function tsTravelAmount(r, day){
     groups.sort((x, y) => String(y.month).localeCompare(String(x.month)));
     /* الشهر اللي لسه مجاش — كارت بره القائمة، فوقها */
     /* تقدير دفعة الشهر الجاي — نفس معادلة يوم ٢٠ (حافز الشهر الحالي + بدلات اللي قبله + إضافي الشهر الحالي) */
-    const baseSal = Number(state.user && state.user.salary || 0);
+    const baseSal = Number(salaryAt(cur + '-28') || (state.user && state.user.salary) || 0);
     const rates = (window.__tsRates ? window.__tsRates() : { bonus: 70, travel: 150 });
     const curT = monthTotals(cur, records);
     const prevT = monthTotals(prevMonthOf(cur), records);
@@ -3130,7 +3192,7 @@ const CU_FORM_ITEMS = [
   function paintExpected(month, records) {
     const box = $('#moExpected');
     if (!box) return;
-    const base = Number(state.user && state.user.salary || 0);
+    const base = Number(salaryAt(String(month || '') + '-28') || (state.user && state.user.salary) || 0);
     const rates = (window.__tsRates ? window.__tsRates() : { bonus: 70, travel: 150 });
     const prev = prevMonthOf(month);
     const prevPrev = prevMonthOf(prev);
@@ -7382,7 +7444,8 @@ const CU_FORM_ITEMS = [
     });
     out.sites = Object.keys(siteSet).length;
     const rates = (window.__tsRates ? window.__tsRates() : { bonus: 70, travel: 150 });
-    const base = Number(state.user && state.user.salary || 0);
+    const monthEnd = String(month || '') + '-28';
+    const base = Number(salaryAt(monthEnd) || (state.user && state.user.salary) || 0);
     out.rates = rates;
     out.base = base;
     out.payMonthName = tsMonthName((function () {
@@ -7724,16 +7787,23 @@ const CU_FORM_ITEMS = [
         const d = await api('/api/me', { method: 'PATCH', body: Object.assign({ empno: state.user.empno || '' }, body) });
         if (d && d.user) { state.user.salary = d.user.salary; state.user.bonusRate = d.user.bonusRate; state.user.travelRate = d.user.travelRate; }
         if (d && d.rateHistory) { state.rateHistory = d.rateHistory; window.__rateHist = d.rateHistory; }
+        if (d && d.salaryHistory) { state.salaryHistory = d.salaryHistory; window.__salaryHist = d.salaryHistory; }
+        if (d && d.user) window.__me = d.user;
         toast(msg);
         openSettings();
       } catch (e) { toast(e.message || 'مش قادر أحفظ'); }
     };
     const salBtn = $('#stSalBtn');
-    if (salBtn) salBtn.onclick = () => {
+    if (salBtn) salBtn.onclick = async () => {
       const cur = Number(state.user.salary || 0);
-      const v = prompt('الراتب الأساسي الشهري بالجنيه:', cur ? String(cur) : '');
-      if (v === null) return;
-      saveSelf({ salary: v }, 'اتحفظ الراتب الأساسي');
+      const r = await askEffective({
+        title: 'الراتب الأساسي الشهري',
+        hint: 'الشهور اللي قبل تاريخ السريان بتفضل على قيمتها القديمة.',
+        fields: [{ key: 'salary', label: 'الراتب (جنيه)', value: cur ? String(cur) : '', placeholder: 'مثال: 7500' }],
+        dateDef: todayISO(), okText: 'حفظ الراتب'
+      });
+      if (!r) return;
+      saveSelf({ salary: r.values.salary, salaryFrom: r.date }, 'اتحفظ الراتب — ساري من ' + r.date);
     };
     const seBtn = $('#stSumEmailBtn');
     if (seBtn) seBtn.onclick = async () => {
@@ -7773,15 +7843,18 @@ const CU_FORM_ITEMS = [
     /* سعر البدل والحافز: مسؤول النظام بس */
     const canRates = !!(state.user && state.user.role === 'admin');
     if (ratesBtn) ratesBtn.classList.toggle('hidden', !canRates);
-    if (ratesBtn) ratesBtn.onclick = () => {
-      const b = prompt('سعر حافز الإنتاج (جنيه لكل موقع):', String(Number(state.user.bonusRate == null ? 70 : state.user.bonusRate)));
-      if (b === null) return;
-      const tr = prompt('سعر يوم البدل (جنيه لليوم خارج القاهرة):', String(Number(state.user.travelRate == null ? 150 : state.user.travelRate)));
-      if (tr === null) return;
-      const fromRaw = prompt('السعر الجديد يسري من تاريخ (سنة-شهر-يوم) — الأيام اللي قبله بتفضل بسعرها القديم:', todayISO());
-      if (fromRaw === null) return;
-      const from = /^\d{4}-\d{2}-\d{2}$/.test(String(fromRaw || '').trim()) ? String(fromRaw).trim() : todayISO();
-      saveSelf({ bonusRate: b, travelRate: tr, rateFrom: from }, 'اتحفظت الأسعار — سارية من ' + from);
+    if (ratesBtn) ratesBtn.onclick = async () => {
+      const r = await askEffective({
+        title: 'سعر الحافز والبدل',
+        hint: 'الأيام اللي قبل تاريخ السريان بتفضل بسعرها القديم.',
+        fields: [
+          { key: 'bonus', label: 'حافز الإنتاج (جنيه لكل موقع)', value: String(Number(state.user.bonusRate == null ? 70 : state.user.bonusRate)) },
+          { key: 'travel', label: 'بدل السفر (جنيه لليوم)', value: String(Number(state.user.travelRate == null ? 150 : state.user.travelRate)) }
+        ],
+        dateDef: todayISO(), okText: 'حفظ الأسعار'
+      });
+      if (!r) return;
+      saveSelf({ bonusRate: r.values.bonus, travelRate: r.values.travel, rateFrom: r.date }, 'اتحفظت الأسعار — سارية من ' + r.date);
     };
     const empBtn = $('#stEmpBtn');
     if (empBtn) empBtn.onclick = () => askEmpno(true);
@@ -7861,6 +7934,8 @@ const CU_FORM_ITEMS = [
         state.grants = d.grants || [];
         state.byKind = d.byKind || {};
         if (d.rateHistory) { state.rateHistory = d.rateHistory; window.__rateHist = d.rateHistory; }
+        if (d.salaryHistory) { state.salaryHistory = d.salaryHistory; window.__salaryHist = d.salaryHistory; }
+        window.__me = d.user || null;
         /* v142: لو لسه على الباسورد الافتراضي، الشاشة الإجبارية الأول */
         if (state.user && state.user.mustChangePassword) { try { await forcePasswordChange(); } catch (e) { /* تجاهل */ } }
         if (needSalary()) { try { await forceSalarySetup(); } catch (e) { /* تجاهل */ } }
