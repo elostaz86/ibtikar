@@ -39,7 +39,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '167';
+  const APP_VERSION = '168';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -4340,7 +4340,7 @@ const CU_FORM_ITEMS = [
         '<input id="nwCourse" maxlength="40" placeholder="مثال: سيفتي"></div></div>' +
       '<div id="nwWork">' +
         '<div class="sheet"><h3>الشغل</h3>' +
-          '<div class="field"><label>الموقع</label><input id="nwSite" maxlength="80" placeholder="اسم الموقع أو العميل"></div>' +
+          '<div class="field"><label>الموقع</label><input id="nwSite" maxlength="80" placeholder="اسم الموقع أو العميل — لو أكتر من موقع اكتبهم بينهم -"></div>' +
           '<div class="field"><label>المدينة</label><input id="nwGov" maxlength="40" placeholder="اسم المدينة"></div></div>' +
         '<div class="sheet"><h3>الإضافات</h3>' +
           numSelect('nwBonus', 'حافز إنتاج', 'بدون حافز', 'حافز إنتاج', 'nwBonusHint') +
