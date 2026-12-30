@@ -39,7 +39,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '164';
+  const APP_VERSION = '165';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -7337,11 +7337,25 @@ const CU_FORM_ITEMS = [
     const base = Number(state.user && state.user.salary || 0);
     out.rates = rates;
     out.base = base;
+    out.payMonthName = tsMonthName((function () {
+      const p = String(month || '').split('-');
+      let y = parseInt(p[0], 10), m = parseInt(p[1], 10) + 1;
+      while (m > 12) { m -= 12; y += 1; }
+      return y + '-' + String(m).padStart(2, '0');
+    })());
+    out.travelPayMonthName = tsMonthName(out.travelPayMonth);
     out.dayRate = base ? Math.round(base / 30) : 0;
     out.extraMoney = Math.round((Number(out.extraDays) || 0) * (Number(out.dayRate) || 0));
     out.expected5 = base ? Math.max(0, base - Math.round(out.leaveDays * base / 30)) : 0;
-    out.expected20 = Math.round((Number(out.bonusMoney) || 0) + (Number(out.travelMoney) || 0) + (Number(out.extraMoney) || 0));
-    out.total = out.expected5 + out.expected20;
+    /* v165: يوم ٢٠ = حوافز الشهر + أيام الإضافي. بدل السفر بيتأخر شهرين (بدل ديسمبر ← ٢٠ فبراير) */
+    out.expected20 = Math.round((Number(out.bonusMoney) || 0) + (Number(out.extraMoney) || 0));
+    out.total = out.expected5 + out.expected20 + Math.round((Number(out.travelMoney) || 0));
+    out.travelPayMonth = (function () {
+      const p = String(month || '').split('-');
+      let y = parseInt(p[0], 10), m = parseInt(p[1], 10) + 2;
+      while (m > 12) { m -= 12; y += 1; }
+      return y + '-' + String(m).padStart(2, '0');
+    })();
     out.hasData = !!(out.sites || out.workDays || out.bonusCount || out.travelDays || out.extraDays);
     return out;
   }
@@ -7354,7 +7368,8 @@ const CU_FORM_ITEMS = [
       ['أيام إضافي', money(d.extraDays) + (d.dayRate ? ' × ' + money(d.dayRate) + ' = ' + money(d.extraMoney) : '') + ' جنيه'],
       ['الراتب الأساسي', d.base ? money(d.base) + ' جنيه' : 'حدد راتبك'],
       ['المتوقع يوم ٥', d.expected5 ? money(d.expected5) + ' جنيه' : 'حدد راتبك الأساسي'],
-      ['المتوقع يوم ٢٠', money(d.expected20) + ' جنيه'],
+      ['المتوقع يوم ٢٠ ' + (d.payMonthName || ''), money(d.expected20) + ' جنيه (حوافز + إضافي)'],
+      ['بدل ' + tsMonthName(d.month).split(' ')[0] + ' — المتوقع ٢٠ ' + (d.travelPayMonthName || ''), money(Number(d.travelMoney) || 0) + ' جنيه'],
       ['الإجمالي', money(d.total) + ' جنيه'],
     ];
   }
