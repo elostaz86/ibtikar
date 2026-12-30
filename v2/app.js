@@ -39,7 +39,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '159';
+  const APP_VERSION = '160';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -7285,6 +7285,15 @@ const CU_FORM_ITEMS = [
     d.setMonth(d.getMonth() - 1);
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   }
+  /* v160: أرقام المواقع المختلفة في الشهر — الكود أو اسم الموقع، من غير تكرار */
+  function siteTokensOf(v) {
+    const s = String(v || '').trim();
+    if (!s) return [];
+    return s.split(/[\/\-,،+]+/).map((x) => x.trim()).filter(Boolean).map((t) => {
+      if (/^[A-Za-z]{1,4}[- ]?\d{2,6}$/.test(t) || /^\d{3,6}$/.test(t)) return t.toUpperCase().replace(/\s+/g, '');
+      return t.replace(/\s+/g, ' ');
+    });
+  }
   async function summaryData(month) {
     const [ts, sv] = await Promise.all([
       tsMineRecords().catch(() => []),
@@ -7293,17 +7302,21 @@ const CU_FORM_ITEMS = [
     /* v159: يوم واحد بيتحسب مرة واحدة — نفس قاعدة شاشة الشهر (التكرار ما يضاعفش الحافز ولا البدل) */
     const tAll = dedupeDays((ts || []).filter((r) => String(r.date || '').slice(0, 7) === month));
     const sAll = (sv.records || []).filter((r) => String(r.date || '').slice(0, 7) === month);
-    const out = { month, sites: sAll.length, workDays: 0, bonusCount: 0, travelDays: 0, extraDays: 0, leaveDays: 0, bonusMoney: 0, travelMoney: 0 };
+    const out = { month, sites: 0, surveyCount: sAll.length, workDays: 0, bonusCount: 0, travelDays: 0, extraDays: 0, leaveDays: 0, bonusMoney: 0, travelMoney: 0 };
+    const siteSet = {};
     tAll.forEach((r) => {
       const p = payloadOf(r);
       const k = p.kind || 'work';
       if (k === 'work') {
         out.workDays++;
         if (p.bonus === 'yes') { out.bonusCount += Number(p.bonusNum || 0) || 0; out.bonusMoney += tsBonusAmount(p, r.date); }
-        if (p.travel === 'yes') { out.travelDays += Number(p.travelNum || 0) || 0; out.travelMoney += tsTravelAmount(p, r.date); }
+        /* v160: أيام البدل = عدد الأيام اللي فيها بدل (مش مجموع المعاملات) */
+        if (p.travel === 'yes') { out.travelDays += 1; out.travelMoney += tsTravelAmount(p, r.date); }
         if (p.extra === 'yes') out.extraDays += Number(p.extraNum || 0) || 0;
+        siteTokensOf(p.site).forEach((t) => { siteSet[t] = 1; });
       } else if (k === 'off_unpaid') out.leaveDays++;
     });
+    out.sites = Object.keys(siteSet).length;
     const rates = (window.__tsRates ? window.__tsRates() : { bonus: 70, travel: 150 });
     const base = Number(state.user && state.user.salary || 0);
     out.rates = rates;
@@ -7316,7 +7329,7 @@ const CU_FORM_ITEMS = [
   function summaryRows(d) {
     return [
       ['الشهر', tsMonthName(d.month)],
-      ['سيرفيهات الشهر', money(d.sites)],
+      ['عدد المواقع', money(d.sites)],
       ['أيام الحضور', money(d.workDays) + ' يوم'],
       ['حوافز الإنتاج', money(d.bonusCount) + (Math.round((Number(d.bonusCount) || 0) * (Number(d.rates.bonus) || 0)) === Math.round(Number(d.bonusMoney) || 0) ? ' × ' + money(Number(d.rates.bonus) || 0) : '') + ' = ' + money(Number(d.bonusMoney) || 0) + ' جنيه'],
       ['أيام البدل', money(d.travelDays) + ' يوم' + (Math.round((Number(d.travelDays) || 0) * (Number(d.rates.travel) || 0)) === Math.round(Number(d.travelMoney) || 0) ? ' × ' + money(Number(d.rates.travel) || 0) : '') + ' = ' + money(Number(d.travelMoney) || 0) + ' جنيه'],
@@ -7692,6 +7705,9 @@ const CU_FORM_ITEMS = [
     }
     if (r.name === 'month' && /^\d{4}-\d{2}$/.test(r.arg)) {
       return openMonthView(r.arg);
+    }
+    if (r.name === 'summary' && /^\d{4}-\d{2}$/.test(r.arg)) {
+      return openSummary(r.arg);
     }
     if (r.name === 'list' && r.arg && KIND_LABEL[r.arg]) {
       state.mode = 'list';
