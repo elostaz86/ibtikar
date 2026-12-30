@@ -39,7 +39,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '166';
+  const APP_VERSION = '167';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -7343,7 +7343,6 @@ const CU_FORM_ITEMS = [
       while (m > 12) { m -= 12; y += 1; }
       return y + '-' + String(m).padStart(2, '0');
     })());
-    out.travelPayMonthName = tsMonthName(out.travelPayMonth);
     out.openTag = (String(month || '') === String(todayISO()).slice(0, 7)) ? ' (الشهر لسه مفتوح)' : '';
     out.dayRate = base ? Math.round(base / 30) : 0;
     out.extraMoney = Math.round((Number(out.extraDays) || 0) * (Number(out.dayRate) || 0));
@@ -7357,6 +7356,7 @@ const CU_FORM_ITEMS = [
       while (m > 12) { m -= 12; y += 1; }
       return y + '-' + String(m).padStart(2, '0');
     })();
+    out.travelPayMonthName = tsMonthName(out.travelPayMonth);
     out.hasData = !!(out.sites || out.workDays || out.bonusCount || out.travelDays || out.extraDays);
     return out;
   }
@@ -7369,7 +7369,7 @@ const CU_FORM_ITEMS = [
       ['أيام إضافي', money(d.extraDays) + (d.dayRate ? ' × ' + money(d.dayRate) + ' = ' + money(d.extraMoney) : '') + ' جنيه'],
       ['الراتب الأساسي', d.base ? money(d.base) + ' جنيه' : 'حدد راتبك'],
       ['§الدفعات المتوقعة', ''],
-      ['يوم ٥ ' + (d.payMonthName || '') + ' — الراتب' + d.openTag, d.expected5 ? money(d.expected5) + ' جنيه' : 'حدد راتبك الأساسي'],
+      ['يوم ٥ ' + (d.payMonthName || '') + ' — الراتب', d.expected5 ? money(d.expected5) + ' جنيه' : 'حدد راتبك الأساسي'],
       ['يوم ٢٠ ' + (d.payMonthName || '') + ' — حوافز ' + money(Number(d.bonusMoney) || 0) + ' + إضافي ' + money(Number(d.extraMoney) || 0) + d.openTag, money(d.expected20) + ' جنيه'],
       ['يوم ٢٠ ' + (d.travelPayMonthName || '') + ' — بدل ' + tsMonthName(d.month).split(' ')[0] + d.openTag, money(Number(d.travelMoney) || 0) + ' جنيه'],
       ['الإجمالي', money(d.total) + ' جنيه'],
