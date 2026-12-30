@@ -39,7 +39,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '161';
+  const APP_VERSION = '162';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -3577,6 +3577,7 @@ const CU_FORM_ITEMS = [
       set('#nwBonusNum', p.bonusNum || '1');
       set('#nwTravel', p.travel === 'yes' ? 'yes' : '');
       set('#nwTravelNum', p.travelNum || '1');
+      set('#nwTravelAmt', (p.travelAmt === undefined || p.travelAmt === null || p.travelAmt === '') ? '' : String(p.travelAmt));
       set('#nwExtra', p.extra === 'yes' ? 'yes' : '');
       set('#nwExtraNum', p.extraNum || '1');
       set('#nwExtraWhy', p.extraWhy || 'تطبيق');
@@ -4344,6 +4345,8 @@ const CU_FORM_ITEMS = [
         '<div class="sheet"><h3>الإضافات</h3>' +
           numSelect('nwBonus', 'حافز إنتاج', 'بدون حافز', 'حافز إنتاج', 'nwBonusHint') +
           numSelect('nwTravel', 'بدل سفر', 'بدون بدل سفر', 'بدل سفر', 'nwTravelHint') +
+          '<div class="field hidden" id="nwTravelAmtWrap"><label>مبلغ البدل (جنيه) — اختياري</label>' +
+            '<input id="nwTravelAmt" inputmode="decimal" placeholder="سيبه فاضي = يتحسب أوتوماتيك"></div>' +
           '<div class="field"><label>يوم إضافي</label><select id="nwExtra"><option value="">بدون يوم إضافي</option><option value="yes">يوم إضافي</option></select></div>' +
           '<div class="field hidden" id="nwExtraNumWrap"><label>العدد</label><select id="nwExtraNum">' +
             TS_NUMS.map((n) => '<option value="' + n + '"' + (n === '1' ? ' selected' : '') + '>' + toAr(n.replace('.', '٫')) + '</option>').join('') +
@@ -4368,14 +4371,20 @@ const CU_FORM_ITEMS = [
       const extra = ($('#nwExtra').value || '') === 'yes';
       $('#nwBonusNumWrap').classList.toggle('hidden', !bonus);
       $('#nwTravelNumWrap').classList.toggle('hidden', !travel);
+      const amtWrap = $('#nwTravelAmtWrap');
+      if (amtWrap) amtWrap.classList.toggle('hidden', !travel);
       $('#nwExtraNumWrap').classList.toggle('hidden', !extra);
       $('#nwExtraWhyWrap').classList.toggle('hidden', !extra);
       const bN = bonus ? (Number($('#nwBonusNum').value || 0) || 0) : 0;
       const tN = travel ? (Number($('#nwTravelNum').value || 0) || 0) : 0;
       $('#nwBonusHint').textContent = bN ? ('= ' + money(bN * RATES.bonus) + ' جنيه') : '';
-      $('#nwTravelHint').textContent = tN ? ('= ' + money(tN * RATES.travel) + ' جنيه') : '';
+      const amtEl = $('#nwTravelAmt');
+      const amtV = amtEl ? Number(String(amtEl.value || '').replace(/[^0-9.\-]/g, '')) : NaN;
+      $('#nwTravelHint').textContent = (travel && isFinite(amtV) && amtV > 0)
+        ? ('المبلغ اليدوي: ' + money(amtV) + ' جنيه')
+        : (tN ? ('= ' + money(tN * RATES.travel) + ' جنيه') : '');
     };
-    ['#nwKind', '#nwBonus', '#nwTravel', '#nwExtra', '#nwBonusNum', '#nwTravelNum'].forEach((sel) => {
+    ['#nwKind', '#nwBonus', '#nwTravel', '#nwExtra', '#nwBonusNum', '#nwTravelNum', '#nwTravelAmt'].forEach((sel) => {
       const el = $(sel);
       if (el) el.onchange = sync;
     });
@@ -4595,7 +4604,13 @@ const CU_FORM_ITEMS = [
         d.extraWhy = d.extra ? ($('#nwExtraWhy').value || '') : '';
         /* v156: تجميد مبلغ الحافز/البدل بسعر اليوم المسجّل نفسه — تغيير السعر بعدين مش بيرجع يغيّره */
         if (d.bonus === 'yes') d.bonusAmt = Math.round((Number(d.bonusNum || 0) || 0) * tsRateAt('bonus', date));
-        if (d.travel === 'yes') d.travelAmt = Math.round((Number(d.travelNum || 0) || 0) * tsRateAt('travel', date));
+        if (d.travel === 'yes') {
+          const rawAmt = String(($('#nwTravelAmt') || {}).value || '').replace(/[^0-9.\-]/g, '');
+          const manual = parseFloat(rawAmt);
+          d.travelAmt = (isFinite(manual) && manual > 0)
+            ? Math.round(manual * 100) / 100
+            : Math.round((Number(d.travelNum || 0) || 0) * tsRateAt('travel', date));
+        }
         const hasAny = d.site || d.notes || d.extra || d.bonus || d.travel;
         if (!hasAny) { msg.textContent = 'اليوم فاضي — مفيش حاجة تتحفظ'; return; }
       } else if (kind === 'course') {
