@@ -42,8 +42,10 @@ function salaryAt(day){
   try { return Number((window.__me && window.__me.salary) || 0) || 0; } catch (e) { return 0; }
 }
 function firstOfMonthISO(){
-  const t = todayISO();
-  return String(t).slice(0, 8) + "01";
+  try {
+    const t = new Date(Date.now() + 2 * 3600 * 1000);
+    return t.getUTCFullYear() + "-" + String(t.getUTCMonth() + 1).padStart(2, "0") + "-01";
+  } catch (e) { return ""; }
 }
 function tsBonusAmount(r, day){
   if (!r) return 0;
@@ -58,7 +60,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '172';
+  const APP_VERSION = '173';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
