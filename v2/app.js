@@ -39,7 +39,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '163';
+  const APP_VERSION = '164';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -7367,7 +7367,9 @@ const CU_FORM_ITEMS = [
     const W = 1080, pad = 56;
     const rows = summaryRows(d);
     const lineH = 62;
-    const H = 300 + rows.length * lineH + 90;
+    /* v164: الارتفاع على قد المحتوى بالظبط — هامش سفلي صغير ثابت */
+    const rowsTop = 232 + 8 + lineH / 2;
+    const H = Math.round(rowsTop + rows.length * lineH + 58);
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
@@ -7383,7 +7385,7 @@ const CU_FORM_ITEMS = [
     g.fillText('ملخص ' + tsMonthName(d.month), W - pad, 200);
     g.strokeStyle = '#cfd8e6'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(pad, 232); g.lineTo(W - pad, 232); g.stroke();
-    let y = 232 + lineH / 2 + 8;
+    let y = rowsTop;
     /* v163: كل صف بيتقاس — لو النص طويل بنصغّر الخط بدل ما يتقص */
     const fitFont = (txt, weight, maxW, startPx, minPx) => {
       let px = startPx;
@@ -7409,7 +7411,7 @@ const CU_FORM_ITEMS = [
       y += lineH;
     });
     g.fillStyle = '#5b6a80'; g.font = '400 20px ' + F; g.textAlign = 'center';
-    g.fillText('IBTIKAR for Telecommunication Services · تقديري', W / 2, H - 40);
+    g.fillText('IBTIKAR for Telecommunication Services · تقديري', W / 2, H - 30);
     return cv;
   }
   async function openSummary(month) {
