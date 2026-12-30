@@ -60,7 +60,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '173';
+  const APP_VERSION = '174';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -756,13 +756,22 @@ function tsTravelAmount(r, day){
         (opts.hint ? '<p class="hint" style="margin:0 4px 12px;font-size:13.5px">' + esc(opts.hint) + '</p>' : '') +
         (opts.fields || []).map((f) => '<div class="field"><label>' + esc(f.label) + '</label>' +
           '<input data-k="' + esc(f.key) + '" inputmode="decimal" value="' + esc(String(f.value == null ? '' : f.value)) + '" placeholder="' + esc(f.placeholder || '') + '"></div>').join('') +
-        '<div class="field"><label>' + esc(opts.dateLabel || 'يسري من تاريخ') + '</label>' +
-          '<input type="date" id="effDate" value="' + esc(opts.dateDef || todayISO()) + '" style="' + inpStyle + '"></div>' +
+        '<div class="field"><label>' + esc(opts.dateLabel || 'يسري من تاريخ') + ' (يوم/شهر/سنة)</label>' +
+          '<input type="date" id="effDate" value="' + esc(opts.dateDef || todayISO()) + '" style="' + inpStyle + '">' +
+          '<div class="hint" id="effDateHint" style="margin-top:6px"></div></div>' +
         '<button class="btn btn-primary btn-wide" id="effOk" type="button">' + esc(opts.okText || 'حفظ') + '</button>' +
         '<button class="btn btn-soft btn-wide" id="effCancel" type="button" style="margin-top:8px">إلغاء</button>' +
         '<div class="msg" id="effMsg"></div></div>';
       document.body.appendChild(el);
       const msg = el.querySelector('#effMsg');
+      const dEl = el.querySelector('#effDate');
+      const dHint = el.querySelector('#effDateHint');
+      const paintD = () => {
+        const v = String((dEl && dEl.value) || '');
+        if (dHint) dHint.textContent = /^\d{4}-\d{2}-\d{2}$/.test(v) ? ('يسري من: ' + fmtDate(v)) : 'اختار التاريخ';
+      };
+      if (dEl) dEl.onchange = paintD;
+      paintD();
       const close = (v) => { try { el.remove(); } catch (e) { } resolve(v); };
       el.querySelector('#effCancel').onclick = () => close(null);
       el.querySelector('#effOk').onclick = () => {
@@ -798,7 +807,7 @@ function tsTravelAmount(r, day){
         '<p class="hint" style="margin:0 4px 14px;font-size:14px">لازم تسجّل رقمك الوظيفي ومرتبك الشهري قبل ما تكمّل — قيمة اليوم الإضافي بتتحسب من المرتب (÷ ٢٦).</p>' +
         '<div class="field"><label for="sfEmp">الرقم الوظيفي</label><input id="sfEmp" inputmode="numeric" placeholder="مثال: 93" value="' + esc((state.user && state.user.empno) || '') + '"></div>' +
         '<div class="field"><label for="sfSal">المرتب الشهري (جنيه)</label><input id="sfSal" inputmode="decimal" placeholder="مثال: 7500"></div>' +
-        '<div class="field"><label for="sfFrom">المرتب يسري من تاريخ</label><input id="sfFrom" type="date" value="' + esc(firstOfMonthISO()) + '" style="' + inpStyle + '"></div>' +
+        '<div class="field"><label for="sfFrom">المرتب يسري من تاريخ (يوم/شهر/سنة)</label><input id="sfFrom" type="date" value="' + esc(firstOfMonthISO()) + '" style="' + inpStyle + '"><div class="hint" id="sfFromHint" style="margin-top:6px"></div></div>' +
         '<button class="btn btn-primary" id="sfGo" type="button">حفظ ومتابعة</button>' +
         '<div class="msg" id="sfMsg"></div></div>';
       document.body.appendChild(el);
@@ -806,6 +815,14 @@ function tsTravelAmount(r, day){
       const btn = el.querySelector('#sfGo');
       const eI = el.querySelector('#sfEmp');
       const sI = el.querySelector('#sfSal');
+      const fI = el.querySelector('#sfFrom');
+      const fHint = el.querySelector('#sfFromHint');
+      const paintF = () => {
+        const v = String((fI && fI.value) || '');
+        if (fHint) fHint.textContent = /^\d{4}-\d{2}-\d{2}$/.test(v) ? ('يسري من: ' + fmtDate(v)) : 'اختار التاريخ';
+      };
+      if (fI) fI.onchange = paintF;
+      paintF();
       btn.onclick = async () => {
         msg.textContent = '';
         const emp = String(eI.value || '').trim();
