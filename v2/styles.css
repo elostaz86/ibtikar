@@ -358,3 +358,8 @@ input[type="date"], input[type="month"], input[type="datetime-local"] { directio
   .ob-sub{font-size:13px}
   .inst-ol{font-size:13px;padding-inline-start:18px}
 }
+
+/* v163: صفوف الملخص — ممنوع قص الأرقام من الشمال */
+.kv{flex-wrap:nowrap}
+.kv .k{flex:0 0 auto;max-width:44%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kv .v{flex:1 1 auto;min-width:0;max-width:56%;text-align:left;overflow-wrap:anywhere;unicode-bidi:plaintext}
