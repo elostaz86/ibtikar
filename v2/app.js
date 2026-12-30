@@ -39,7 +39,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '168';
+  const APP_VERSION = '169';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -1640,7 +1640,8 @@ function tsTravelAmount(r, day){
     const rates = (window.__tsRates ? window.__tsRates() : { bonus: 70, travel: 150 });
     const curT = monthTotals(cur, records);
     const prevT = monthTotals(prevMonthOf(cur), records);
-    const extraDayPay = baseSal ? Math.round(baseSal / 30) : 0;
+    /* v169: قيمة اليوم الإضافي = الأساسي ÷ ٢٦ (مش ÷ ٣٠) */
+    const extraDayPay = baseSal ? Math.round((baseSal / 26) * 100) / 100 : 0;
     const daysInCur = new Date(parseInt(cur.slice(0, 4), 10), parseInt(cur.slice(5, 7), 10), 0).getDate();
     const estLabel = 'تقدير دفعة ٢٠ ' + esc(tsMonthName(nxt));
     let estHTML = '';
@@ -3093,7 +3094,7 @@ const CU_FORM_ITEMS = [
     const deduct = base ? Math.round(cur.leaveDays * base / 30) : 0;
     const day5 = Math.max(0, base - deduct);
     /* اليوم الإضافي بيتدفع مع الحوافز يوم ٢٠ بقيمة الأساسي ÷ ٣٠ */
-    const extraDayPay = base ? Math.round(base / 30) : 0;
+    const extraDayPay = base ? Math.round((base / 26) * 100) / 100 : 0;
     const day20 = Math.round(a.bonusMoney + b.travelMoney + a.extraDays * extraDayPay);
     const rows = [];
     rows.push('<div class="kv"><span class="k">يوم ٥ (الأساسي)</span><span class="v">' +
@@ -7344,7 +7345,7 @@ const CU_FORM_ITEMS = [
       return y + '-' + String(m).padStart(2, '0');
     })());
     out.openTag = (String(month || '') === String(todayISO()).slice(0, 7)) ? ' (الشهر لسه مفتوح)' : '';
-    out.dayRate = base ? Math.round(base / 30) : 0;
+    out.dayRate = base ? Math.round((base / 26) * 100) / 100 : 0;
     out.extraMoney = Math.round((Number(out.extraDays) || 0) * (Number(out.dayRate) || 0));
     out.expected5 = base ? Math.max(0, base - Math.round(out.leaveDays * base / 30)) : 0;
     /* v165: يوم ٢٠ = حوافز الشهر + أيام الإضافي. بدل السفر بيتأخر شهرين (بدل ديسمبر ← ٢٠ فبراير) */
