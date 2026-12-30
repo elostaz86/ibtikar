@@ -39,7 +39,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '162';
+  const APP_VERSION = '163';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -7384,11 +7384,27 @@ const CU_FORM_ITEMS = [
     g.strokeStyle = '#cfd8e6'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(pad, 232); g.lineTo(W - pad, 232); g.stroke();
     let y = 232 + lineH / 2 + 8;
+    /* v163: كل صف بيتقاس — لو النص طويل بنصغّر الخط بدل ما يتقص */
+    const fitFont = (txt, weight, maxW, startPx, minPx) => {
+      let px = startPx;
+      g.font = weight + ' ' + px + 'px ' + F;
+      while (g.measureText(txt).width > maxW && px > minPx) {
+        px -= 1;
+        g.font = weight + ' ' + px + 'px ' + F;
+      }
+      return px;
+    };
     rows.forEach((r, i) => {
       if (i % 2 === 0) { g.fillStyle = '#f6f9fd'; g.fillRect(pad, y - lineH / 2, W - pad * 2, lineH); }
-      g.fillStyle = '#33415c'; g.font = '700 26px ' + F; g.textAlign = 'right';
+      const labelW = Math.min(430, (W - pad * 2) * 0.42);
+      const valueW = (W - pad * 2) - labelW - 28;
+      g.textAlign = 'right';
+      g.fillStyle = '#33415c';
+      fitFont(r[0], '700', labelW, 26, 16);
       g.fillText(r[0], W - pad - 14, y);
-      g.fillStyle = '#101a2b'; g.font = '400 26px ' + F;
+      g.fillStyle = '#101a2b';
+      fitFont(r[1], '600', valueW, 26, 15);
+      g.textAlign = 'left';
       g.fillText(r[1], pad + 14, y);
       y += lineH;
     });
