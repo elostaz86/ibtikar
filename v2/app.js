@@ -39,7 +39,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '158';
+  const APP_VERSION = '159';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -174,8 +174,14 @@ function tsTravelAmount(r, day){
     return d + ' ' + MONTHS_AR[m - 1] + ' ' + y;
   }
   function money(n) {
+    /* v159: أرقام لاتينية بفاصل آلاف , وخانتين عشريتين كحد أقصى — من غير رموز غريبة */
     const v = Math.round(Number(n || 0) * 100) / 100;
-    return v.toLocaleString('ar-EG', { maximumFractionDigits: 2 });
+    const neg = v < 0;
+    const a = Math.abs(v);
+    let t = (Math.round(a * 100) % 100 === 0) ? String(Math.round(a)) : a.toFixed(2).replace(/0$/, '');
+    const parts = t.split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (neg ? '-' : '') + parts.join('.');
   }
   /* ---------- التنقل وتاريخ الرجوع (زرار الرجوع في الأندرويد) ---------- */
   let navDepth = 0;
@@ -7284,16 +7290,17 @@ const CU_FORM_ITEMS = [
       tsMineRecords().catch(() => []),
       api('/api/records?kind=survey').catch(() => ({ records: [] })),
     ]);
-    const tAll = (ts || []).filter((r) => String(r.date || '').slice(0, 7) === month);
+    /* v159: يوم واحد بيتحسب مرة واحدة — نفس قاعدة شاشة الشهر (التكرار ما يضاعفش الحافز ولا البدل) */
+    const tAll = dedupeDays((ts || []).filter((r) => String(r.date || '').slice(0, 7) === month));
     const sAll = (sv.records || []).filter((r) => String(r.date || '').slice(0, 7) === month);
-    const out = { month, sites: sAll.length, workDays: 0, bonusCount: 0, travelDays: 0, extraDays: 0, leaveDays: 0 };
+    const out = { month, sites: sAll.length, workDays: 0, bonusCount: 0, travelDays: 0, extraDays: 0, leaveDays: 0, bonusMoney: 0, travelMoney: 0 };
     tAll.forEach((r) => {
       const p = payloadOf(r);
       const k = p.kind || 'work';
       if (k === 'work') {
         out.workDays++;
-        if (p.bonus === 'yes') out.bonusCount += Number(p.bonusNum || 0) || 0;
-        if (p.travel === 'yes') out.travelDays += Number(p.travelNum || 0) || 0;
+        if (p.bonus === 'yes') { out.bonusCount += Number(p.bonusNum || 0) || 0; out.bonusMoney += tsBonusAmount(p, r.date); }
+        if (p.travel === 'yes') { out.travelDays += Number(p.travelNum || 0) || 0; out.travelMoney += tsTravelAmount(p, r.date); }
         if (p.extra === 'yes') out.extraDays += Number(p.extraNum || 0) || 0;
       } else if (k === 'off_unpaid') out.leaveDays++;
     });
@@ -7301,7 +7308,7 @@ const CU_FORM_ITEMS = [
     const base = Number(state.user && state.user.salary || 0);
     out.rates = rates;
     out.expected5 = base ? Math.max(0, base - Math.round(out.leaveDays * base / 30)) : 0;
-    out.expected20 = Math.round((Number(out.bonusCount) || 0) * (Number(rates.bonus) || 0) + (Number(out.travelDays) || 0) * (Number(rates.travel) || 0));
+    out.expected20 = Math.round((Number(out.bonusMoney) || 0) + (Number(out.travelMoney) || 0));
     out.total = out.expected5 + out.expected20;
     out.hasData = !!(out.sites || out.workDays || out.bonusCount || out.travelDays || out.extraDays);
     return out;
@@ -7309,12 +7316,12 @@ const CU_FORM_ITEMS = [
   function summaryRows(d) {
     return [
       ['الشهر', tsMonthName(d.month)],
-      ['عدد المواقع', toAr(d.sites)],
-      ['أيام الحضور', toAr(d.workDays) + ' يوم'],
-      ['حوافز الإنتاج', toAr(d.bonusCount) + ' × ' + money(Number(d.rates.bonus) || 0) + ' = ' + money((Number(d.bonusCount) || 0) * (Number(d.rates.bonus) || 0)) + ' جنيه'],
-      ['أيام البدل', toAr(d.travelDays) + ' يوم × ' + money(Number(d.rates.travel) || 0) + ' = ' + money((Number(d.travelDays) || 0) * (Number(d.rates.travel) || 0)) + ' جنيه'],
-      ['أيام الإضافي', toAr(d.extraDays) + ' يوم (بتتدفع مع الحوافز يوم ٢٠)'],
-      ['إجازات من الراتب', toAr(d.leaveDays) + ' يوم'],
+      ['سيرفيهات الشهر', money(d.sites)],
+      ['أيام الحضور', money(d.workDays) + ' يوم'],
+      ['حوافز الإنتاج', money(d.bonusCount) + (Math.round((Number(d.bonusCount) || 0) * (Number(d.rates.bonus) || 0)) === Math.round(Number(d.bonusMoney) || 0) ? ' × ' + money(Number(d.rates.bonus) || 0) : '') + ' = ' + money(Number(d.bonusMoney) || 0) + ' جنيه'],
+      ['أيام البدل', money(d.travelDays) + ' يوم' + (Math.round((Number(d.travelDays) || 0) * (Number(d.rates.travel) || 0)) === Math.round(Number(d.travelMoney) || 0) ? ' × ' + money(Number(d.rates.travel) || 0) : '') + ' = ' + money(Number(d.travelMoney) || 0) + ' جنيه'],
+      ['أيام الإضافي', money(d.extraDays) + ' يوم (بتتدفع مع الحوافز يوم ٢٠)'],
+      ['إجازات من الراتب', money(d.leaveDays) + ' يوم'],
       ['المتوقع يوم ٥', d.expected5 ? money(d.expected5) + ' جنيه' : 'حدد راتبك الأساسي'],
       ['المتوقع يوم ٢٠', money(d.expected20) + ' جنيه'],
       ['الإجمالي المتوقع', money(d.total) + ' جنيه'],
