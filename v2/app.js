@@ -39,7 +39,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '169';
+  const APP_VERSION = '170';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -7346,11 +7346,11 @@ const CU_FORM_ITEMS = [
     })());
     out.openTag = (String(month || '') === String(todayISO()).slice(0, 7)) ? ' (الشهر لسه مفتوح)' : '';
     out.dayRate = base ? Math.round((base / 26) * 100) / 100 : 0;
-    out.extraMoney = Math.round((Number(out.extraDays) || 0) * (Number(out.dayRate) || 0));
+    out.extraMoney = Math.round((Number(out.extraDays) || 0) * (Number(out.dayRate) || 0) * 100) / 100;
     out.expected5 = base ? Math.max(0, base - Math.round(out.leaveDays * base / 30)) : 0;
     /* v165: يوم ٢٠ = حوافز الشهر + أيام الإضافي. بدل السفر بيتأخر شهرين (بدل ديسمبر ← ٢٠ فبراير) */
-    out.expected20 = Math.round((Number(out.bonusMoney) || 0) + (Number(out.extraMoney) || 0));
-    out.total = out.expected5 + out.expected20 + Math.round((Number(out.travelMoney) || 0));
+    out.expected20 = Math.round(((Number(out.bonusMoney) || 0) + (Number(out.extraMoney) || 0)) * 100) / 100;
+    out.total = Math.round((out.expected5 + out.expected20 + (Number(out.travelMoney) || 0)) * 100) / 100;
     out.travelPayMonth = (function () {
       const p = String(month || '').split('-');
       let y = parseInt(p[0], 10), m = parseInt(p[1], 10) + 2;
