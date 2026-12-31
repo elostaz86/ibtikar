@@ -60,7 +60,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '174';
+  const APP_VERSION = '175';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -834,7 +834,7 @@ function tsTravelAmount(r, day){
         btn.disabled = true;
         btn.textContent = 'بيحفظ…';
         try {
-          const d = await api('/api/me', { method: 'PATCH', body: { empno: emp, salary: sal, salaryFrom: sFrom } });
+          const d = await api('/api/me', { method: 'PATCH', body: { empno: emp, salary: sal, salaryFrom: sFrom, screen: 'onboarding' } });
           if (d && d.user) { state.user.salary = d.user.salary; state.user.empno = d.user.empno; }
           if (d && d.salaryHistory) { state.salaryHistory = d.salaryHistory; window.__salaryHist = d.salaryHistory; }
           try { el.remove(); } catch (e) { /* تجاهل */ }
@@ -7822,7 +7822,7 @@ const CU_FORM_ITEMS = [
         dateDef: todayISO(), okText: 'حفظ الراتب'
       });
       if (!r) return;
-      saveSelf({ salary: r.values.salary, salaryFrom: r.date }, 'اتحفظ الراتب — ساري من ' + r.date);
+      saveSelf({ salary: r.values.salary, salaryFrom: r.date, screen: 'settings' }, 'اتحفظ الراتب — ساري من ' + r.date);
     };
     const seBtn = $('#stSumEmailBtn');
     if (seBtn) seBtn.onclick = async () => {
@@ -7873,7 +7873,7 @@ const CU_FORM_ITEMS = [
         dateDef: todayISO(), okText: 'حفظ الأسعار'
       });
       if (!r) return;
-      saveSelf({ bonusRate: r.values.bonus, travelRate: r.values.travel, rateFrom: r.date }, 'اتحفظت الأسعار — سارية من ' + r.date);
+      saveSelf({ bonusRate: r.values.bonus, travelRate: r.values.travel, rateFrom: r.date, screen: 'settings' }, 'اتحفظت الأسعار — سارية من ' + r.date);
     };
     const empBtn = $('#stEmpBtn');
     if (empBtn) empBtn.onclick = () => askEmpno(true);
