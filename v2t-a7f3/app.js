@@ -6400,7 +6400,7 @@ const CU_FORM_ITEMS = [
         '<option value="' + esc(u.id) + '"' + (u.id === state.permsUser ? ' selected' : '') + '>' + esc(u.name + ' — ' + u.username) + '</option>').join('') +
       '</select></div>' +
       '<p class="hint">لكل قسم ٣ مفاتيح: <b>يشوف</b> يفتح القسم، و<b>يعدّل</b> و<b>يحمّل</b> مايشتغلوش غير لما «يشوف» مفتوح (لو قفلت «يشوف» بيتقفلوا معاه).<br>كل كوردينيتور بيسجل لنفسه في كل الأقسام وبيشوف اللي سجله هو دايماً.</p>' +
-      '<div id="pmKinds" style="margin-top:10px">بيحمّل…</div>' +
+      '<div id="pmKinds" class="full" style="margin-top:10px">بيحمّل…</div>' +
       '<div style="height:14px"></div><button class="btn btn-primary" id="pmSave">حفظ الصلاحيات</button><div class="msg" id="pmMsg"></div>' +
       '</div></div>';
     $('#pmUser').onchange = (e) => { state.permsUser = e.target.value; loadGrants(); };
@@ -6424,19 +6424,19 @@ const CU_FORM_ITEMS = [
     });
     const kinds = Object.keys(KIND_LABEL);
     const q = (k, key) => holder.querySelector('input[data-kind="' + k + '"][data-perm="' + key + '"]');
-    const rowHtml = (k, key, label, hint, off) =>
+    const rowHtml = (k, key, label, hint, off, chk) =>
       '<label class="check" style="cursor:pointer;align-items:flex-start;' + (off ? 'opacity:.45' : '') + '">' +
-      '<input type="checkbox" data-kind="' + k + '" data-perm="' + key + '"' + (off ? ' disabled' : '') + '>' +
+      '<input type="checkbox" data-kind="' + k + '" data-perm="' + key + '"' + (chk ? ' checked' : '') + (off ? ' disabled' : '') + '>' +
       '<div style="flex:1"><b style="font-size:14px">' + label + '</b>' +
       '<span class="hint" style="font-size:12px"> — ' + hint + '</span></div></label>';
     holder.innerHTML = kinds.map((k) => {
       const g = on[k] || { view: false, edit: false, download: false };
-      return '<div style="border:1px solid #ececec;border-radius:12px;padding:10px 12px;margin-bottom:10px">' +
+      return '<div class="full" style="border:1px solid #ececec;border-radius:12px;padding:10px 12px;margin-bottom:10px">' +
         '<b style="font-size:15px">' + esc(KIND_LABEL[k]) + '</b>' +
         '<div style="margin-top:6px">' +
-        rowHtml(k, 'view', 'يشوف', 'شغل كل الناس في ' + esc(KIND_LABEL[k]), false) +
-        rowHtml(k, 'edit', 'يعدّل', 'يعدّل سجلات غيره', !g.view) +
-        rowHtml(k, 'download', 'يحمّل', 'ينزّل أو يشارك سجلات غيره', !g.view) +
+        rowHtml(k, 'view', 'يشوف', 'شغل كل الناس في ' + esc(KIND_LABEL[k]), false, g.view) +
+        rowHtml(k, 'edit', 'يعدّل', 'يعدّل سجلات غيره', !g.view, g.edit) +
+        rowHtml(k, 'download', 'يحمّل', 'ينزّل أو يشارك سجلات غيره', !g.view, g.download) +
         '</div></div>';
     }).join('');
     const sync = () => {
