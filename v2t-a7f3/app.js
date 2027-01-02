@@ -8346,6 +8346,8 @@ const CU_FORM_ITEMS = [
     if (typeof r === 'function') r(true);
   }
   async function obRun() {
+    /* نسخة اختبار بس: تخطّي شاشة التثبيت/الأذونات (?nob=1) */
+    try { if (/[?&]nob=1/.test(location.search)) return true; } catch (e) { /* تجاهل */ }
     const q = [];
     if (!obIsStandalone()) q.push('install');
     const ns = obNotifState();
