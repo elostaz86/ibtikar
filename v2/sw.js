@@ -8,7 +8,7 @@
       نستنى الشبكة في كل فتحة — وده كان سبب بطء الفتح: كل فتحة كانت بتنزّل
       الواجهة كلها من الأول تاني (حوالي ٢٨٥ كيلو).
    ٤) version.json عمره ما يتخزن — بيتقري من الشبكة كل مرة. */
-const SW_VERSION = 'v2-175';
+const SW_VERSION = 'v2-176';
 const CACHE = 'servefy-' + SW_VERSION;
 const V = '?v=155';
 const ASSETS = [

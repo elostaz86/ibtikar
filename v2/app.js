@@ -60,7 +60,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '175';
+  const APP_VERSION = '176';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -1619,7 +1619,8 @@ function tsTravelAmount(r, day){
     const list = $('#hmList');
     if (!list) return;
     const rows = state.kind === 'timesheet' ? (state.records || []) : filteredRecords();
-    if (!rows.length) {
+    /* v176: التايم شيت بيعرض كروت الشهور وكارت التقدير حتى لو الحساب مفيهوش ولا سجل */
+    if (!rows.length && state.kind !== 'timesheet') {
       list.innerHTML = '<div class="empty">' + (String(state.q || '').trim() ? 'مفيش نتايج للبحث ده.' : 'مفيش سجلات هنا لسه.') + '</div>';
       return;
     }
@@ -1771,24 +1772,19 @@ function tsTravelAmount(r, day){
     const extraDayPay = baseSal ? Math.round((baseSal / 26) * 100) / 100 : 0;
     const daysInCur = new Date(parseInt(cur.slice(0, 4), 10), parseInt(cur.slice(5, 7), 10), 0).getDate();
     const estLabel = 'تقدير دفعة ٢٠ ' + esc(tsMonthName(nxt));
-    let estHTML = '';
     const shortName = (m) => String(tsMonthName(m) || '').split(' ')[0];
-    if (curT.days < 3) {
-      estHTML = '<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;width:100%">' +
-        '<div style="width:100%;text-align:right;font-size:13px;color:#334155;font-weight:600">' + estLabel + '</div>' +
-        '<div style="width:100%;text-align:right;font-size:19px;font-weight:800;color:#64748b;line-height:1.35">البيانات لسه مش كفاية</div>' +
-        '<div class="hint" style="width:100%;text-align:right">مسجّل ' + toAr(curT.days) + ' يوم من ' + toAr(daysInCur) + ' — أول ما تكمّل بيانات الشهر الرقم هيظهر هنا</div></div>';
-    } else {
-      const est = Math.round(curT.bonusMoney + prevT.travelMoney + curT.extraDays * extraDayPay);
-      estHTML = '<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;width:100%">' +
-        '<div style="width:100%;text-align:right;font-size:13px;color:#334155;font-weight:600">' + estLabel + '</div>' +
-        '<div style="width:100%;text-align:right;font-size:24px;font-weight:800;color:#1d4ed8;line-height:1.3">' + money(est) + ' <span style="font-size:14px;font-weight:600">جنيه</span></div>' +
-        '<div class="hint" style="width:100%;text-align:right">محسوب على ' + toAr(curT.days) + ' يوم من ' + toAr(daysInCur) + ' · بيتحدّث كل ما تسجّل يوم</div>' +
-        '<div class="hint" style="width:100%;text-align:right">حافز ' + shortName(cur) + ' ' + toAr(curT.bonusCount) + (Math.round(curT.bonusCount * rates.bonus) === Math.round(curT.bonusMoney) ? ' × ' + money(rates.bonus) : '') + ' = ' + money(curT.bonusMoney) +
-          ' · بدلات ' + shortName(prevMonthOf(cur)) + ' ' + toAr(prevT.travelDays) + (Math.round(prevT.travelDays * rates.travel) === Math.round(prevT.travelMoney) ? ' × ' + money(rates.travel) : '') + ' = ' + money(prevT.travelMoney) +
-          (curT.extraDays ? (' · إضافي ' + toAr(curT.extraDays) + ' × ' + money(extraDayPay)) : '') +
-        '</div></div>';
-    }
+    /* v176: الكارت بيطلع رقم دايماً من أول يوم في الشهر — مفيش حالة انتظار خالص */
+    const est = Math.round(curT.bonusMoney + prevT.travelMoney + curT.extraDays * extraDayPay);
+    const estHTML = '<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;width:100%">' +
+      '<div style="width:100%;text-align:right;font-size:13px;color:#334155;font-weight:600">' + estLabel + '</div>' +
+      '<div style="width:100%;text-align:right;font-size:24px;font-weight:800;color:#1d4ed8;line-height:1.3">' + money(est) + ' <span style="font-size:14px;font-weight:600">جنيه</span></div>' +
+      '<div class="hint" style="width:100%;text-align:right">محسوب على ' + toAr(curT.days) + ' يوم من ' + toAr(daysInCur) + ' · بيتحدّث كل ما تسجّل يوم</div>' +
+      (curT.days ? '' : '<div class="hint" style="width:100%;text-align:right;color:#8a5a00">الرقم ده على بدلات ' + shortName(prevMonthOf(cur)) + ' بس — حافز وإضافي ' + shortName(cur) + ' لسه صفر</div>') +
+      '<div class="hint" style="width:100%;text-align:right">' +
+        '<span style="display:inline-block;white-space:nowrap">حافز ' + shortName(cur) + ' ' + toAr(curT.bonusCount) + (Math.round(curT.bonusCount * rates.bonus) === Math.round(curT.bonusMoney) ? ' × ' + money(rates.bonus) : '') + ' = ' + money(curT.bonusMoney) + '</span>' +
+        '<span style="display:inline-block;white-space:nowrap">· بدلات ' + shortName(prevMonthOf(cur)) + ' ' + toAr(prevT.travelDays) + (Math.round(prevT.travelDays * rates.travel) === Math.round(prevT.travelMoney) ? ' × ' + money(rates.travel) : '') + ' = ' + money(prevT.travelMoney) + '</span>' +
+        '<span style="display:inline-block;white-space:nowrap">· إضافي ' + toAr(curT.extraDays) + (curT.extraDays ? (' × ' + money(extraDayPay)) : '') + '</span>' +
+      '</div></div>';
     const upCard = '<div class="rec-card rec-upcoming" style="grid-column:1/-1;margin-bottom:6px">' +
       '<div style="font-size:12px;color:#64748b;margin:0 4px 4px;font-weight:600">الشهر الجاي</div>' +
       '<div class="item" style="cursor:default;border:1.5px dashed #94a3b8;background:#f8fafc;align-items:flex-start">' +
