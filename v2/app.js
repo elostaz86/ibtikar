@@ -60,7 +60,7 @@ function tsTravelAmount(r, day){
 (function () {
   'use strict';
 
-  const APP_VERSION = '176';
+  const APP_VERSION = '177';
   try {
     window.__srvLastTouch = Date.now();
     ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { window.__srvLastTouch = Date.now(); }, { passive: true }));
@@ -108,6 +108,7 @@ function tsTravelAmount(r, day){
     adminTab: 'users',
     permsUser: '',
     permsData: null,
+    perms: {},
   };
 
   const ROLE_LABEL = { admin: 'مسؤول النظام', manager: 'مدير', coordinator: 'كوردينيتور', tech: 'فني', driver: 'سائق' };
@@ -119,6 +120,38 @@ function tsTravelAmount(r, day){
     handover: 'التسليمات',
   };
   const KIND_ICON = { survey: 'س', timesheet: 'ت', custody: 'ع', distribution: 'خ', handover: 'تس' };
+  /* ===== v177: صلاحيات القسم بثلاث مفاتيح — يشوف / يعدّل / يحمّل ===== */
+  function permOf(kind) {
+    const p = (state.perms || {})[kind];
+    if (p) return { view: p.view !== false, edit: p.view !== false && p.edit !== false, download: p.view !== false && p.download !== false };
+    /* سيرفر قديم أو مفيش بيانات: القسم الممنوح = يشوف ويعدّل ويحمّل */
+    const granted = (state.grants || []).indexOf(kind) >= 0;
+    return { view: granted, edit: granted, download: granted };
+  }
+  function setPermsFrom(d) {
+    const list = d && Array.isArray(d.perms) ? d.perms : null;
+    if (!list) return;
+    const out = {};
+    list.forEach((g) => {
+      if (!g || !g.kind) return;
+      const v = Number(g.can_view) !== 0;
+      out[g.kind] = { view: v, edit: v && Number(g.can_edit) !== 0, download: v && Number(g.can_download) !== 0 };
+    });
+    state.perms = out;
+    state.grants = Object.keys(out).filter((k) => out[k].view);
+  }
+  /* مين يقدر ينزّل/يشارك سجلات القسم ده */
+  function canDownloadKindUI(kind) {
+    const role = state.user && state.user.role;
+    if (role === 'admin' || role === 'manager') return true;
+    if (role !== 'coordinator') return true;
+    return permOf(kind).download;
+  }
+  /* سجل واحد: can_download جاي من السيرفر */
+  function canTakeCopy(r) {
+    if (!r) return true;
+    return r.can_download === undefined || Number(r.can_download) !== 0;
+  }
   const FIELDS = [
     ['site', 'رقم الموقع', 'مثال: 1240'],
     ['bldg', 'ارتفاع المبنى', 'مثال: 4 أدوار / 14 متر'],
@@ -695,6 +728,7 @@ function tsTravelAmount(r, day){
       const d = await api('/api/me');
       state.user = d.user;
       state.grants = d.grants || [];
+      setPermsFrom(d);
       state.byKind = d.byKind || {};
       if (d.rateHistory) { state.rateHistory = d.rateHistory; window.__rateHist = d.rateHistory; }
       if (d.salaryHistory) { state.salaryHistory = d.salaryHistory; window.__salaryHist = d.salaryHistory; }
@@ -951,6 +985,7 @@ function tsTravelAmount(r, day){
     state.q = '';
     state.kind = 'survey';
     state.grants = [];
+    state.perms = {};
     state.byKind = {};
     setRoute('login');
     show('scr-login');
@@ -1048,8 +1083,8 @@ function tsTravelAmount(r, day){
     visibleKinds().forEach((k) => out.push({ kind: k, scope: 'mine', label: KIND_LABEL[k] }));
     /* تاب منفصلة لسجلات الآخرين — بس في الأقسام اللي الحساب ليه صلاحية عليها */
     if (state.user && state.user.role === 'coordinator') {
-      /* السيرفيه مفتوح لكل الكوردينيتورز، والباقي بصلاحية القسم */
-      const kinds = Array.from(new Set((state.grants || []).concat(['survey', 'handover'])));
+      /* v177: الأقسام الممنوحة له بس — مفيش سيرفي/تسليم مفتوح تلقائي */
+      const kinds = Array.from(new Set((state.grants || []).filter((k) => permOf(k).view)));
       kinds.forEach((k) => {
         if (KIND_LABEL[k] && k !== 'distribution') out.push({ kind: k, scope: 'others', label: (KIND_LABEL[k] || k) + ' — الآخرون' });
       });
@@ -1382,7 +1417,7 @@ function tsTravelAmount(r, day){
       (state.kind === 'timesheet'
         ? '<div class="search" style="display:flex;gap:8px">' +
             '<input id="hmSearch" placeholder="دوّر بالاسم أو رقم الموقع…" style="flex:1" value="' + esc(state.q) + '">' +
-            '<button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>' +
+            (canDownloadKindUI(state.kind) ? '<button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>' : '') +
           '</div>'
         : '<div class="search" style="display:flex;gap:6px;align-items:stretch">' +
             '<select id="hmSearchBy" aria-label="البحث بإيه" style="flex:none;width:auto;' + inpStyle + '">' +
@@ -1391,7 +1426,7 @@ function tsTravelAmount(r, day){
             '</select>' +
             '<input id="hmSearch" list="hmSearchList" autocomplete="off" placeholder="' + esc(searchPlaceholder()) + '" style="flex:1" value="' + esc(state.q) + '">' +
             '<datalist id="hmSearchList"></datalist>' +
-            '<button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>' +
+            (canDownloadKindUI(state.kind) ? '<button class="btn btn-sm btn-soft" id="hmExport" style="flex:none">تحميل</button>' : '') +
           '</div>') +
       ((state.user && (state.user.role === 'admin' || state.user.role === 'manager'))
         ? '<div class="row" style="gap:8px;margin-bottom:8px">' +
@@ -1434,7 +1469,8 @@ function tsTravelAmount(r, day){
     try { bindDateFields(document); } catch (e) { /* تجاهل */ }
     $('#hmBackHub').onclick = () => { state.mode = 'hub'; state.q = ''; setRoute('home'); renderHome(); };
     paintTabs();
-    $('#hmExport').addEventListener('click', exportCurrent);
+    const hmExp = $('#hmExport');
+    if (hmExp) hmExp.addEventListener('click', exportCurrent);
     const sMine = $('#hmScopeMine');
     if (sMine) sMine.onclick = () => { state.scope = 'mine'; renderList($('#hmBody')); loadRecords(); };
     const sAll = $('#hmScopeAll');
@@ -1502,6 +1538,7 @@ function tsTravelAmount(r, day){
 
   async function exportCurrent() {
     try {
+      if (!canDownloadKindUI(state.kind)) { toast('مالكش صلاحية تحميل القسم ده'); return; }
       const d = await api('/api/export?kind=' + encodeURIComponent(state.kind));
       const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -1532,6 +1569,7 @@ function tsTravelAmount(r, day){
       const sc = (state.kind === 'distribution') ? 'all' : (wantMine && boss ? 'all' : (state.scope || 'mine'));
       const d = await api('/api/records?kind=' + encodeURIComponent(state.kind) + '&scope=' + sc + q);
       if (Array.isArray(d.grants)) state.grants = d.grants;
+      if (d.perms) setPermsFrom(d);
       if (d.byKind) state.byKind = d.byKind;
       const whoNow = currentWho();
       state.records = (wantMine && boss) ? (d.records || []).filter((r) => recBelongsTo(r, whoNow)) : (d.records || []);
@@ -1666,7 +1704,8 @@ function tsTravelAmount(r, day){
   function canDownloadRecord(r) {
     if (!r || r.kind !== 'custody') return false;
     const role = state.user && state.user.role;
-    return role === 'admin' || role === 'manager' || role === 'coordinator';
+    if (!(role === 'admin' || role === 'manager' || role === 'coordinator')) return false;
+    return canTakeCopy(r);
   }
   async function downloadCustodyRecord(id) {
     try {
@@ -4938,10 +4977,10 @@ const CU_FORM_ITEMS = [
         '<div class="sec" style="padding:12px 14px 2px">' +
         (r.kind === 'distribution' ? '<button class="btn btn-primary btn-wide" id="rcShareDist">شارك خطة اليوم (صورة)</button>' +
           '<button class="btn btn-soft btn-wide" id="rcShareSum" style="margin-top:8px">شارك الملخص (صورة)</button>' : '') +
-        (r.kind === 'distribution' ? '' : '<button class="btn btn-primary btn-wide" id="rcShareBig">' +
+        (r.kind === 'distribution' || !canTakeCopy(r) ? '' : '<button class="btn btn-primary btn-wide" id="rcShareBig">' +
         (r.kind === 'custody' ? 'شارك ورقة التسوية' : (r.kind === 'survey' ? 'شارك الملف المضغوط (PDF + صور)' : 'شارك السجل')) +
         '</button>') +
-        (r.kind === 'survey' ? '<button class="btn btn-soft btn-wide" id="rcDownload" style="margin-top:8px">تحميل (تقرير PDF + الصور)</button>' : '') +
+        (r.kind === 'survey' && canTakeCopy(r) ? '<button class="btn btn-soft btn-wide" id="rcDownload" style="margin-top:8px">تحميل (تقرير PDF + الصور)</button>' : '') +
         (r.kind === 'survey' ? '<button class="btn btn-ghost btn-wide" id="rcCompare" style="margin-top:8px">⇄ قارن بسيرفي تاني لنفس الموقع</button>' : '') +
         ((r.kind === 'survey' || r.kind === 'handover') && r.can_edit
           ? '<button class="btn btn-soft btn-wide" id="rcEditSurvey" style="margin-top:8px">تعديل البيانات والملاحظات</button>' : '') +
@@ -5947,7 +5986,8 @@ const CU_FORM_ITEMS = [
     const adminOnly = state.user && state.user.role === 'admin';
     $$('#adTabs .tab').forEach((b) => {
       const tab = b.getAttribute('data-tab');
-      if (tab !== 'users' && !adminOnly) { b.classList.add('hidden'); } else { b.classList.remove('hidden'); }
+      const mgrTab = tab === 'users' || tab === 'perms';
+      if (!mgrTab && !adminOnly) { b.classList.add('hidden'); } else { b.classList.remove('hidden'); }
       b.classList.toggle('on', b.getAttribute('data-tab') === state.adminTab);
       b.onclick = () => { state.adminTab = b.getAttribute('data-tab'); setRoute('admin/' + state.adminTab); paintAdminTabs(); renderAdmin(); };
     });
@@ -5955,7 +5995,7 @@ const CU_FORM_ITEMS = [
 
   function renderAdmin() {
     const box = $('#adBody');
-    if (!(state.user && state.user.role === 'admin') && state.adminTab !== 'users') state.adminTab = 'users';
+    if (!(state.user && state.user.role === 'admin') && state.adminTab !== 'users' && state.adminTab !== 'perms') state.adminTab = 'users';
     if (state.adminTab === 'users') return renderUsers(box);
     if (state.adminTab === 'perms') return renderPerms(box);
     if (state.adminTab === 'usage') return renderUsage(box);
@@ -6359,8 +6399,8 @@ const CU_FORM_ITEMS = [
       '<div class="field"><select id="pmUser">' + users.map((u) =>
         '<option value="' + esc(u.id) + '"' + (u.id === state.permsUser ? ' selected' : '') + '>' + esc(u.name + ' — ' + u.username) + '</option>').join('') +
       '</select></div>' +
-      '<p class="hint">علّم على الأقسام اللي يشوفها. لو القسم مش متعلّم، مش هيشوف منه أي حاجة خالص.<br>كل كوردينيتور بيقدر كمان يسجل لنفسه سيرفي أو تسوية عهدة، وبيشوف اللي سجله هو دايماً.</p>' +
-      '<div id="pmKinds" style="margin-top:10px">بيحمّل…</div>' +
+      '<p class="hint">لكل قسم ٣ مفاتيح: <b>يشوف</b> يفتح القسم، و<b>يعدّل</b> و<b>يحمّل</b> مايشتغلوش غير لما «يشوف» مفتوح (لو قفلت «يشوف» بيتقفلوا معاه).<br>كل كوردينيتور بيسجل لنفسه في كل الأقسام وبيشوف اللي سجله هو دايماً.</p>' +
+      '<div id="pmKinds" class="full" style="margin-top:10px">بيحمّل…</div>' +
       '<div style="height:14px"></div><button class="btn btn-primary" id="pmSave">حفظ الصلاحيات</button><div class="msg" id="pmMsg"></div>' +
       '</div></div>';
     $('#pmUser').onchange = (e) => { state.permsUser = e.target.value; loadGrants(); };
@@ -6379,20 +6419,55 @@ const CU_FORM_ITEMS = [
       return;
     }
     const on = {};
-    (d.grants || []).forEach((g) => { on[g.kind] = true; });
-    holder.innerHTML = Object.keys(KIND_LABEL).map((k) => (
-      '<label class="check" style="cursor:pointer">' +
-      '<input type="checkbox" data-kind="' + k + '"' + (on[k] ? ' checked' : '') + '>' +
-      '<div style="flex:1"><b style="font-size:14.5px">' + esc(KIND_LABEL[k]) + '</b>' +
-      '<div class="hint" style="font-size:12px">يشوف ' + esc(KIND_LABEL[k]) + ' عند كل الناس</div></div></label>'
-    )).join('');
+    (d.grants || []).forEach((g) => {
+      on[g.kind] = { view: Number(g.can_view) !== 0, edit: Number(g.can_edit) !== 0, download: Number(g.can_download) !== 0 };
+    });
+    const kinds = Object.keys(KIND_LABEL);
+    const q = (k, key) => holder.querySelector('input[data-kind="' + k + '"][data-perm="' + key + '"]');
+    const rowHtml = (k, key, label, hint, off, chk) =>
+      '<label class="check" style="cursor:pointer;align-items:flex-start;' + (off ? 'opacity:.45' : '') + '">' +
+      '<input type="checkbox" data-kind="' + k + '" data-perm="' + key + '"' + (chk ? ' checked' : '') + (off ? ' disabled' : '') + '>' +
+      '<div style="flex:1"><b style="font-size:14px">' + label + '</b>' +
+      '<span class="hint" style="font-size:12px"> — ' + hint + '</span></div></label>';
+    holder.innerHTML = kinds.map((k) => {
+      const g = on[k] || { view: false, edit: false, download: false };
+      return '<div class="full" style="border:1px solid #ececec;border-radius:12px;padding:10px 12px;margin-bottom:10px">' +
+        '<b style="font-size:15px">' + esc(KIND_LABEL[k]) + '</b>' +
+        '<div style="margin-top:6px">' +
+        rowHtml(k, 'view', 'يشوف', 'شغل كل الناس في ' + esc(KIND_LABEL[k]), false, g.view) +
+        rowHtml(k, 'edit', 'يعدّل', 'يعدّل سجلات غيره', !g.view, g.edit) +
+        rowHtml(k, 'download', 'يحمّل', 'ينزّل أو يشارك سجلات غيره', !g.view, g.download) +
+        '</div></div>';
+    }).join('');
+    const sync = () => {
+      kinds.forEach((k) => {
+        const v = q(k, 'view');
+        const e = q(k, 'edit');
+        const dl = q(k, 'download');
+        if (!v || !e || !dl) return;
+        if (!v.checked) { e.checked = false; dl.checked = false; }
+        e.disabled = !v.checked;
+        dl.disabled = !v.checked;
+        [e, dl].forEach((el) => { const lb = el.closest('label'); if (lb) lb.style.opacity = el.disabled ? '.45' : '1'; });
+      });
+    };
+    kinds.forEach((k) => { const v = q(k, 'view'); if (v) v.addEventListener('change', sync); });
+    sync();
     $('#pmSave').onclick = async () => {
-      const kinds = $$('#pmKinds input[data-kind]').filter((c) => c.checked).map((c) => c.getAttribute('data-kind'));
+      const perms = [];
+      kinds.forEach((k) => {
+        const v = q(k, 'view');
+        if (!v || !v.checked) return;
+        const e = q(k, 'edit');
+        const dl = q(k, 'download');
+        perms.push({ kind: k, can_view: 1, can_edit: e && e.checked ? 1 : 0, can_download: dl && dl.checked ? 1 : 0 });
+      });
       const btn = $('#pmSave');
       btn.disabled = true;
       try {
-        await api('/api/permissions/bulk', { method: 'POST', body: { user_id: state.permsUser, kinds } });
-        toast('اتحفظت الصلاحيات (' + kinds.length + ' قسم)');
+        await api('/api/permissions/bulk', { method: 'POST', body: { user_id: state.permsUser, perms } });
+        toast('اتحفظت الصلاحيات (' + perms.length + ' قسم)');
+        loadGrants();
       } catch (e) { toast(e.message); }
       btn.disabled = false;
     };
@@ -7947,6 +8022,7 @@ const CU_FORM_ITEMS = [
         const d = await api('/api/me');
         state.user = d.user;
         state.grants = d.grants || [];
+        setPermsFrom(d);
         state.byKind = d.byKind || {};
         if (d.rateHistory) { state.rateHistory = d.rateHistory; window.__rateHist = d.rateHistory; }
         if (d.salaryHistory) { state.salaryHistory = d.salaryHistory; window.__salaryHist = d.salaryHistory; }
